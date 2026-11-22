@@ -23,6 +23,16 @@ session cannot read the old chat; it reads this file. The frame of every plan is
   merge it yourself on "Allow" (merging through the GitHub API works from a cloud session).
 - Test live in a real cloud session when a change touches how sessions start; say plainly what was not tested.
 - Never ask for a token or a secret in chat. No force push. All `.py` files are ASCII (Vietnamese as `\u` escapes).
+- Short simple English, the result first, tables. Say plainly what was not checked.
+- Models: Sonnet is the default (sessions and helper agents); Haiku for orchestra children; Opus only after the user
+  approves it in a form.
+- Never answer a form yourself, never merge without the user's "Allow", never work around a harness refusal.
+- The Drive store only grows: never trash or move a file. Never write a Drive folder id or the user's emails into a
+  repository file, a commit or a pull request.
+- Do not create GitHub repositories (`create_repository` is off limits in the cloud); the user creates them, and the
+  harness makes the first commit of an empty one (#123).
+- A long session's ledger copy grows: one Drive upload carries about 3 MB gzipped. When `ledger export` nears it, hand
+  the work to a fresh session (its ledger starts empty).
 
 ## What is built (all merged to main)
 
@@ -157,28 +167,40 @@ skill texts (#16), `nets/` and `tests/` (now `harness/nets/`, `harness/tests/`; 
 `docs/` stays outside (a doc fix must not be a new release). Run the tests from `.claude/`:
 `python3 -m unittest discover -s . -t .`, and the doctor: `python3 harness/entry/doctor.py`.
 
+## Where we are now (2026-11-22)
+
+**Done (all merged on main):**
+| PR | What |
+|---|---|
+| #123 | `step_done` makes the first commit of a brand-new empty repository (used to start gunnybd02/Aegis) |
+| #124-#127 | The `secret` block: a project's keys from `<project>/.env` in the Drive store live in a hidden vault (`state/secrets/<project>.json`); `secret.expect`, `secret.keys`, `secret.run` with masked output and `# use KEY: programs` lines; keys load only when the user asks |
+| #128 | The store is one tree per project (below); `db/`, `tickets/` and `env/` take no new file (old files stay, not migrated: they were tests) |
+
+The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
+```
+<project>/
+├── .env                                  the project's keys
+├── session-<why>-<date>-<time>-<n>.db.gz copies made with no plan open
+└── P<plan>-<title>/
+    ├── plan-... / parent-...             a normal plan's / an orchestra parent's copies
+    └── <child>/
+        ├── ticket.csv
+        └── child-<why>-....db.gz
+```
+
+**Proven live:** the secret vault per project (load, names only, masked run, a program refused); a session copy in
+the tree (`AISDLC/session-push-2026-11-22-1545-80.db.gz`).
+**Not proven live yet:** `plan-...`, `parent-...`, `ticket.csv` and `child-...` in the tree (unit tests only).
+
 ## What comes next, in this order
 
-1. **A real governed run with the user**: done on 2026-11-15 (the "Approve" click, edit, gate refusals). It fixed
-   verify on a plan without tests and wrote `docs/05b-orchestra-cloud.md`; what it left open is item 5.
-2. **Orchestra in the cloud** (`docs/05b-orchestra-cloud.md`, decided by the user on 2026-11-16: children are cloud
-   sessions, the card rides in the brief and the receipt on the child's branch, at most 3 run). A live probe showed a
-   child acts on a parent's note only because its brief says so; parent and child talk only through the child's branch (#47). All four parts are built (#26, #28, #31, #32, #34),
-   live-tested one child at a time; a run with several children at once is next.
-3. **Spec 05 for the PC** (`docs/05-orchestra.md` to `05-orchestra-4.md`, worktrees and `claude --bg`): set aside for
-   the cloud path the user chose; its card, crew, check and accept rules are the ones the cloud parts follow.
-4. Skills: the three of #19 were written from this code. The user's own skills (their old harness on the PC, such
-   as `orchestrate`) were never in this repository; they go beside these when the user pushes or pastes them. Two
-   rule rows still name the old command (`stop.unverified` and `agent.registry` say `python3 -m entry.cli ...`; it is
-   `python3 <core>/anchor.py cli ...`, as the `refused` skill says).
-   Smaller items: the wiring files use `python3` (a Windows PC with only `python` needs that word changed; never tested on
-   Windows, nor against the user's real ledger); a real GitLab merge request was never opened; `ports.py` is near the
-   400-line cap; the notes block and the gitlab read actions are not built.
-5. Found by the first governed run (2026-11-15). (a) and (b) are fixed by #29: the harness's `verify` failed 22
-   tests in its own environment and the tests wrote to the live ledger, because `HARNESS_HOME`, `HARNESS_CODE` and
-   `HARNESS_SESSION` reached them (an orchestra child's verify met it again on 2026-11-16); `verify` and the test package
-   now drop them. Not fixed: (c) The shell-write gate reads a
-   relative path from the session's kept folder, not from the `cd` in the command. (d) An approved plan cannot have a
-   file path corrected: `add file` needs a behaviour, so a docs plan needs a new plan and a new approval.
-6. For the user to do: delete the merged branches on GitHub (`harness/*`, `install/user-level`,
-   `refactor/block-folders`, `wire/harness-session`, `test/mcp-json`).
+1. **Live test of the project tree**: one orchestra run on gunnybd02/Aegis (attach it with `add_repo`, push access),
+   one delegated plan with ONE child on Haiku (e.g. `greet.py` with `greet(name)` and its test). Then show the user a
+   table of every file under `AI-WORKER/Aegis` and whether it landed where expected; fix through a plan what did not.
+2. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
+   gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
+3. **Tell the user**: the test key files `env/AISDLC.env` and `env/Aegis.env` (fake values) belong in `AISDLC/.env`
+   and `Aegis/.env` now.
+4. Older open items: a run with several children at once; spec 05 for the PC (`docs/05-orchestra.md`) is set aside;
+   two rule rows still name `python3 -m entry.cli` (it is `python3 <core>/anchor.py cli`); the shell-write gate reads a
+   relative path from the session's kept folder, not from a `cd` in the command; `ports.py` is near the 400-line cap.
