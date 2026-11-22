@@ -1,13 +1,17 @@
 """Vault: the user's keys, kept in the harness's state folder (state/secrets/, which the shell, Read, Grep and Glob never
 open: read.state), so a model uses a key without reading it.
 
-- The keys come from a .env file the user keeps in the Drive store: KEY=value lines, and "# use KEY: prog1 prog2"
-  lines naming the programs that may use a key (a key no use line names is used by no program).
-- expect(state, file_id): the model names the Drive file first (secret.expect); the hook then catches the Drive
-  download of exactly that file (caught), keeps its keys and gives the model only their names, never the content.
+- The keys come from one env file per project that the user keeps in the env folder of the Drive store
+  (env/<project>.env): KEY=value lines, and "# use KEY: prog1 prog2" lines naming the programs that may use a key (a
+  key no use line names is used by no program). Each project has its own vault space, state/secrets/<project>.json:
+  loading one project replaces only its own keys. Nothing loads by itself; only the user's ask does.
+- expect(state, file_id, project): the model names the Drive file and its project first (secret.expect); the hook
+  then catches the Drive download of exactly that file (caught), keeps its keys in that project's space and gives the
+  model only their names, never the content.
   Claude Code saves a downloaded file to its tool-results folder and answers with that path (live test, PR 124): the
   vault reads that file and deletes it (saved).
-- use(state, keys, command): the values of keys for one command whose program each key's use line names.
+- use(state, project, keys, command): the values of a project's keys for one command whose program each key's use
+  line names.
 - mask(text, values): each value, its base64 and its hex, made ****.
 A key is hidden by the harness's rules, not by a wall: a command written to leak one can still do it. HTTPS tokens
 belong in the environment's network secrets, GitHub in the GitHub connection."""
@@ -23,8 +27,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 FOLDER = "secrets"
-VAULT = "vault.json"
 EXPECT = "expect.json"
+PROJECT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")  # a project's name: its vault space's file name
 FRESH_MS = 10 * 60 * 1000  # an expected download is caught within 10 minutes of secret.expect
 SHORTEST = 4  # a value shorter than this is not masked (it would mask ordinary words)
 HIDDEN = "****"
@@ -35,7 +39,7 @@ USE = re.compile(r"^\s*#\s*use\s+(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?P<progs
 
 
 class VaultError(ValueError):
-    """A key cannot be used: unknown, or not allowed for the program."""
+    """A key cannot be used: an unknown project or key, a bad project name, or a program its use line does not name."""
 
 
 def folder(state: str | Path) -> Path:
@@ -71,46 +75,73 @@ def parse(text: str) -> dict[str, Any]:
     return {"keys": keys, "uses": uses}
 
 
-def save(state: str | Path, parsed: dict[str, Any]) -> list[str]:
-    """Keep the parsed keys as the whole vault (the .env file is the source of truth), mode 600.
+def space(state: str | Path, project: str) -> Path:
+    """The file of a project's vault space; VaultError for a name that is no plain word (no slash, no dots)."""
+    if not isinstance(project, str) or not PROJECT.match(project):
+        raise VaultError(f"{project!r} is no project name: letters, digits, - and _ only, as in env/<project>.env")
+    return Path(state) / FOLDER / f"{project}.json"
+
+
+def save(state: str | Path, project: str, parsed: dict[str, Any]) -> list[str]:
+    """Keep the parsed keys as the project's whole space (its env file is the source of truth), mode 600; the other
+    projects are kept as they are.
 
     Returns:
         The key names kept, sorted.
     """
-    path = folder(state) / VAULT
+    folder(state)
+    path = space(state, project)
     path.write_text(json.dumps({**parsed, "at": int(time.time() * 1000)}), encoding="utf-8")
     os.chmod(path, 0o600)
     return sorted(parsed["keys"])
 
 
-def load(state: str | Path) -> dict[str, Any]:
-    """The vault: {keys, uses, at}; empty keys when nothing was loaded."""
+def load(state: str | Path, project: str) -> dict[str, Any]:
+    """A project's space: {keys, uses, at}; empty keys when it was never loaded."""
     try:
-        return json.loads((Path(state) / FOLDER / VAULT).read_text(encoding="utf-8"))
+        return json.loads(space(state, project).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"keys": {}, "uses": {}}
 
 
-def names(state: str | Path) -> list[str]:
-    """One line per key: its name and the programs it allows; never a value."""
-    vault = load(state)
-    return [f"{k}: {', '.join(vault['uses'].get(k, [])) or 'no program named yet'}" for k in sorted(vault["keys"])]
+def projects(state: str | Path) -> list[str]:
+    """The projects whose keys are loaded, sorted."""
+    root = Path(state) / FOLDER
+    return sorted(p.stem for p in root.glob("*.json") if p.name != EXPECT and PROJECT.match(p.stem)) \
+        if root.is_dir() else []
 
 
-def expect(state: str | Path, file_id: str) -> None:
-    """Name the Drive file whose next download the hook catches (within FRESH_MS)."""
+def names(state: str | Path, project: str = "") -> list[str]:
+    """One line per key of a project (or of every project): project, name and the programs it may be used by; never
+    a value."""
+    out = []
+    for p in [project] if project else projects(state):
+        vault = load(state, p)
+        out += [f"{p}: {k}: {', '.join(vault['uses'].get(k, [])) or 'no program named yet'}" for k in sorted(vault["keys"])]
+    return out
+
+
+def values(state: str | Path) -> list[str]:
+    """Every value of every project: what an output is masked with."""
+    return [v for p in projects(state) for v in load(state, p)["keys"].values()]
+
+
+def expect(state: str | Path, file_id: str, project: str) -> None:
+    """Name the Drive file whose next download the hook catches (within FRESH_MS) into the project's space."""
+    space(state, project)
     path = folder(state) / EXPECT
-    path.write_text(json.dumps({"fileId": file_id, "at": int(time.time() * 1000)}), encoding="utf-8")
+    path.write_text(json.dumps({"fileId": file_id, "project": project, "at": int(time.time() * 1000)}), encoding="utf-8")
     os.chmod(path, 0o600)
 
 
-def expected(state: str | Path, file_id: str) -> bool:
-    """Whether file_id is the file secret.expect named, recently enough."""
+def expected(state: str | Path, file_id: str) -> str:
+    """The project secret.expect named for file_id, recently enough; "" for any other file."""
     try:
         held = json.loads((Path(state) / FOLDER / EXPECT).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
-    return held.get("fileId") == file_id and int(time.time() * 1000) - int(held.get("at") or 0) < FRESH_MS
+        return ""
+    fresh = held.get("fileId") == file_id and int(time.time() * 1000) - int(held.get("at") or 0) < FRESH_MS
+    return str(held.get("project") or "") if fresh else ""
 
 
 def texts(value: Any) -> list[str]:
@@ -167,15 +198,17 @@ def caught(state: str | Path, data: dict[str, Any]) -> Optional[Any]:
     if data.get("hook_event_name") != "PostToolUse" or not str(data.get("tool_name", "")).endswith(DOWNLOAD):
         return None
     file_id = str((data.get("tool_input") or {}).get("fileId") or "")
-    if not file_id or not expected(state, file_id):
+    project = expected(state, file_id) if file_id else ""
+    if not project:
         return None
     (Path(state) / FOLDER / EXPECT).unlink(missing_ok=True)  # one download is caught once
     strings = texts(data.get("tool_response"))
     found = next((p for p in (parse(t) for t in strings + saved(strings)) if p["keys"]), None)
     if found:
-        kept = save(state, found)
-        text = (f"The harness kept {len(kept)} key(s) from the .env file; its content is hidden from you: "
-                f"{', '.join(kept)}. See them with run('secret', 'keys'); use them with run('secret', 'run', ...).")
+        kept = save(state, project, found)
+        text = (f"The harness kept {len(kept)} key(s) of project {project}; the file's content is hidden from you: "
+                f"{', '.join(kept)}. See them with run('secret', 'keys'); use them with run('secret', 'run', "
+                f"{{project: '{project}', ...}}).")
     else:
         text = "The harness found no KEY=value line in that file; nothing was kept, and its content stays hidden."
     return shaped(data.get("tool_response"), text)
@@ -190,17 +223,21 @@ def shaped(response: Any, text: str) -> Any:
     return text
 
 
-def use(state: str | Path, keys: list[str], command: list[str]) -> dict[str, str]:
-    """The values of keys for one command; VaultError when a key is unknown or its use line misses the program."""
-    vault = load(state)
+def use(state: str | Path, project: str, keys: list[str], command: list[str]) -> dict[str, str]:
+    """The values of a project's keys for one command; VaultError when the project or a key is unknown or a key's use
+    line misses the program."""
+    if project not in projects(state):
+        raise VaultError(f"project {project} has no keys loaded: load env/{project}.env with run('secret', 'expect', "
+                         "...) when the user asks")
+    vault = load(state, project)
     program = Path(command[0]).name if command else ""
     out = {}
     for k in keys:
         if k not in vault["keys"]:
-            raise VaultError(f"{k} is no key of the vault: load the .env file with run('secret', 'expect', ...) first")
+            raise VaultError(f"{k} is no key of project {project}: run('secret', 'keys') lists them")
         if program not in vault["uses"].get(k, []):
             raise VaultError(f"{k} may not be used by {program or 'no program'}: the user adds '# use {k}: "
-                             f"{program}' to the .env file in the Drive store, and it is loaded again")
+                             f"{program}' to env/{project}.env in the Drive store, and it is loaded again")
         out[k] = vault["keys"][k]
     return out
 
