@@ -12,7 +12,6 @@ from typing import Any, Callable
 
 from harness.utils.contracts import now
 from harness.utils.git.github import GitHubError
-from harness.utils.ledger import store
 from harness.utils.orchestra import crew, orders, synced
 from harness.utils.orchestra.card import unit_spec
 from harness.utils.orchestra.draft import DRAFTS, ready
@@ -141,8 +140,7 @@ def close(port: PlanStore, sid: str, folder: str = "") -> str:
                 "with step_done, then run('orchestra', 'close', {}) again.")
     gaps = synced.missing(port, ticket) if folder else []
     if gaps:
-        db = store.place(port, "db") if folder == store.folder() else ""
-        return "Every child is merged or forgotten. " + synced.ask_text(ticket, folder, gaps, db)
+        return "Every child is merged or forgotten. " + synced.ask_text(ticket, folder, gaps)
     sessions = [e["sid"] for e in team.values() if e.get("sid") and e.get("state") != crew.REMOVED]
     lines = [f"Archive the child session {s} now, if it is not archived yet: {ARCHIVE} {json.dumps({'session_id': s})}"
              for s in sessions]
@@ -151,5 +149,5 @@ def close(port: PlanStore, sid: str, folder: str = "") -> str:
                      + ["Delete the check-in if you set one (delete_trigger), and report to the user. GitHub deletes "
                         "each merged branch when the repository deletes head branches on merge."]
                      + ([f"Save your own ledger too: run('ledger', 'export', {{reason: 'plan-close'}}) and upload it "
-                         f"(its name carries orch.{ticket['draft']}.parent; it goes to the plan's own folder of the "
-                         "store, as its answer says)."] if folder else []))
+                         "(it goes to the plan's own folder of the project tree as parent-close-..., as its answer "
+                         "says)."] if folder else []))

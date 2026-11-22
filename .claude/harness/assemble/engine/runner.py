@@ -196,8 +196,7 @@ class Act:
             notes += synced.seen(self.port, event)  # a Drive answer shows copies of this session's orchestra run
             notes += delivery(self.port, event.session, facts.get("git_commit"), facts.get("plan"))
             notes += store.uploaded(self.port, event)  # a Drive tool answered with a copy of the ledger
-            notes += store.placed(self.port, event)  # a Drive tool showed the store's db or tickets folder
-            notes += layout.placed(self.port, event)  # ... or a project, plan or subtask folder the harness asked for
+            notes += layout.placed(self.port, event)  # a Drive tool showed a folder of the project tree the harness asked for
             notes += register.ticket_seen(self.port, event)  # a child's ticket, checked now and not kept
             notes += draft.watch_seen(self.port, event)  # the parent watches a child's draft pull request
             notes += doorbell.rung(self.port, event)  # a GitHub notification read: the doorbell reads the CI result

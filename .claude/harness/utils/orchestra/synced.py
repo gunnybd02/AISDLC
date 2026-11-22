@@ -1,9 +1,10 @@
 """Synced: a delegated plan is done only when every child that ended has its database in the store (the user's rule of
 2026-11-16; docs/05b-orchestra-cloud.md). Harness code cannot call Google Drive; the hook can read Drive's own answer.
 So the parent's model searches the store folder, and seen() reads the answer of that search (not the model's words):
-each file named as a copy of this plan's run, "<session>__...__orch.<plan id>.<child>__...db", is kept on that child's
-crew entry when its session is the child's: its cloud session id, or its own id inside its harness, which its receipt
-names (the two differ in the cloud). A copy older than the child's handback does not count.
+each child copy, "child-<why>-<UTC date>-<time>-<number>.db.gz" (utils/ledger/layout.short_name), is kept on the crew
+entry of the child whose folder holds it (layout.run_path; the folder's id as the hook kept it). That folder is the
+child's own, so the folder tells whose copy it is. A copy older than the child's handback does not count; the name
+says the minute, so a minute of slack.
 
 missing() names who is not synced yet; a child whose session is gone and can never upload passes only with the user's
 "Allow" in the form waiver_question() gives (waiver_accepts keeps it, per plan and child)."""
@@ -17,48 +18,39 @@ import sqlite3
 import time
 from typing import TYPE_CHECKING, Any, Iterator, Optional
 
-from harness.utils.ledger.store import session_part
+from harness.utils.ledger import layout
+from harness.utils.ledger.store import folder_entries
 from harness.utils.plan import tickets
 from harness.utils.shapes import PlanStore, Ticket
 
 if TYPE_CHECKING:
     from harness.utils.ledger.recorder import Recorder
 
-COPY = re.compile(r"^(?P<session>[A-Za-z0-9-]+)__[0-9a-f]{6}-(?P<seq>\d{3})__(?P<stamp>\d{8}T\d{6}Z)__[a-z-]+__"
-                  r"orch\.(?P<draft>pd-[a-z0-9-]+)\.(?P<name>[a-z0-9][a-z0-9-]*)__[0-9a-z]+__s[0-9a-f]{8}\.db(?:\.gz)?$")
+COPY = re.compile(r"^child-[a-z-]+-(?P<stamp>\d{4}-\d\d-\d\d-\d{4})-\d+\.db\.gz$")  # layout.short_name of a child
+SLACK_MS = 60 * 1000  # a copy's name says the minute: one minute of slack against the handback
 WAIVER = re.compile(r"^Close plan (?P<draft>pd-[a-z0-9-]+) without the database of (?P<name>[a-z0-9-]+) "
                     r"\[(?P<code>w[0-9a-f]{12})\]\?$")
 ENDED_HERE = ("accepted", "forgotten", "released", "removed")
 OK_LABEL = "Allow"
 
 
-def files_in(answer: Any) -> Iterator[tuple[str, str]]:
-    """The (id, name) of each file a Drive tool's answer holds, at any depth (title or name; a JSON text is read).
+def files_in(answer: Any) -> Iterator[tuple[str, str, str]]:
+    """The (id, name, parent folder id) of each file a Drive tool's answer holds, at any depth (a JSON text is read).
 
     Args:
         answer: the tool's response (a dict, a list, or text).
 
     Yields:
-        (file id, file name) pairs.
+        (file id, file name, its parentId or first parent; "" when the answer names none) triples.
     """
-    if isinstance(answer, str):
-        try:
-            answer = json.loads(answer)
-        except ValueError:
-            return
-    if isinstance(answer, dict):
-        name = answer.get("title") or answer.get("name")
-        if isinstance(answer.get("id"), str) and isinstance(name, str):
-            yield answer["id"], name
-        for value in answer.values():
-            yield from files_in(value)
-    elif isinstance(answer, list):
-        for value in answer:
-            yield from files_in(value)
+    for entry in folder_entries(answer):
+        parents = entry.get("parents")
+        parent = entry.get("parentId") or (parents[0] if isinstance(parents, list) and parents else "")
+        yield str(entry["id"]), str(entry.get("title") or entry.get("name")), str(parent or "")
 
 
 def stamp_ms(stamp: str) -> int:
-    """A copy's UTC time stamp (20261116T095800Z) in ms.
+    """A copy's UTC time stamp (2026-11-16-0958, layout.short_name) in ms.
 
     Args:
         stamp: the stamp of a copy's name.
@@ -66,12 +58,31 @@ def stamp_ms(stamp: str) -> int:
     Returns:
         Milliseconds since the epoch.
     """
-    return calendar.timegm(time.strptime(stamp, "%Y%m%dT%H%M%SZ")) * 1000
+    return calendar.timegm(time.strptime(stamp, "%Y-%m-%d-%H%M")) * 1000
+
+
+def child_folders(port: PlanStore, ticket: Ticket) -> dict[str, str]:
+    """{Drive id of a child's folder: the child's name} for each child whose whole folder path the hook kept.
+
+    Args:
+        port: the ledger port.
+        ticket: the parent's ticket.
+
+    Returns:
+        The map; {} when no folder is known yet.
+    """
+    out = {}
+    for card in (ticket.get("plan") or {}).get("children", []):
+        path = layout.run_path(ticket["plan"], card["name"])
+        found, known = layout.held_path(port, path) if path else ("", 0)
+        if path and known == len(path):
+            out[found] = card["name"]
+    return out
 
 
 def seen(port: PlanStore, event: Any) -> list[str]:
-    """Keep each copy of this session's delegated plan that a Drive tool's answer shows, on its child's crew entry
-    (the newest by time; only when the copy's session is the child's own). The answer is Drive's, read by the hook.
+    """Keep each child copy that a Drive tool's answer shows in a child's folder of this session's delegated plan, on
+    that child's crew entry (the newest by time). The answer is Drive's, read by the hook.
 
     Args:
         port: the ledger port.
@@ -83,21 +94,21 @@ def seen(port: PlanStore, event: Any) -> list[str]:
     if not str(event.tool or "").startswith("mcp__"):
         return []
     text = event.response if isinstance(event.response, str) else json.dumps(event.response, ensure_ascii=False)
-    if "__orch.pd-" not in (text or ""):
+    if "child-" not in (text or ""):
         return []
     ticket = port.ticket(event.session) if event.session else None
     if not ticket or not (ticket.get("plan") or {}).get("children") or not ticket.get("crew"):
         return []
+    folders = child_folders(port, ticket)
+    asked = layout.PARENT_ASKED.search(json.dumps(event.input or {}, ensure_ascii=False))
     found = {}
-    for file_id, name in files_in(event.response):
+    for file_id, name, parent in files_in(event.response):
         m = COPY.match(name)
-        entry = ticket["crew"].get(m["name"]) if m and m["draft"] == ticket.get("draft") else None
-        own = {session_part(entry.get("sid")), session_part((entry.get("receipt") or {}).get("session"))} \
-            if entry else set()
-        if entry and m["session"] in own - {"nosession"}:
+        child = folders.get(parent or (asked.group(1) if asked else "")) if m else None
+        if child and child in ticket["crew"]:
             copy = {"fileId": file_id, "title": name, "at": stamp_ms(m["stamp"])}
-            if copy["at"] >= found.get(m["name"], {}).get("at", -1):
-                found[m["name"]] = copy
+            if copy["at"] >= found.get(child, {}).get("at", -1):
+                found[child] = copy
 
     def keep(con: sqlite3.Connection, rec: Recorder) -> list[str]:
         fresh, notes = tickets.latest(con, event.session), []
@@ -175,7 +186,7 @@ def synced(port: PlanStore, ticket: Ticket, name: str) -> Optional[str]:
     """
     entry = (ticket.get("crew") or {}).get(name, {})
     stored, handed = entry.get("stored") or {}, int((entry.get("receipt") or {}).get("at") or 0)
-    if stored and stored.get("at", 0) >= handed - 1000:
+    if stored and stored.get("at", 0) >= handed - SLACK_MS:
         return None
     if port.rows("SELECT 1 AS x FROM pl_asks WHERE sid = '' AND key = ?", (code_of(ticket["draft"], name),)):
         return None
@@ -202,16 +213,15 @@ def missing(port: PlanStore, ticket: Ticket) -> list[tuple[str, str]]:
 
 
 def ask_text(ticket: Ticket, folder: str, gaps: list[tuple[str, str]], db: str = "") -> str:
-    """What the parent does for the children not synced: search the whole store by the copies' names (a child's final
-    copy is in its subtask folder, its safety copies in the db folder, older runs' copies in the store folder; the
-    hook reads the answers), search again later, or ask the user's waiver for a child that did not upload (no message
-    reaches a child).
+    """What the parent does for the children not synced: search the store for child copies (each is in its child's
+    folder of the project tree; the hook reads the answer and tells whose by the folder), search again later, or ask
+    the user's waiver for a child that did not upload (no message reaches a child).
 
     Args:
         ticket: the parent's ticket.
         folder: the store's Drive folder id.
         gaps: (name, why) of each child not synced.
-        db: the store's db folder's id (store.place); kept for the callers, the search reads every folder.
+        db: kept for the callers; unused (there is no db folder).
 
     Returns:
         The text for the model.
@@ -220,8 +230,8 @@ def ask_text(ticket: Ticket, folder: str, gaps: list[tuple[str, str]], db: str =
     lines = [f"Not synced yet: {', '.join(f'{n} ({w})' for n, w in gaps)}. The plan is done only when each child's "
              "database is in the store.",
              f"1. Search the store with your Google Drive tool: search_files with the query: title contains "
-             f"'orch.{draft}.' and '{folder}' in ancestors. The harness reads Drive's answer itself; then run the same "
-             "action again."]
+             f"'child-' and '{folder}' in ancestors. The harness reads Drive's answer itself (each copy's folder says "
+             "whose it is); then run the same action again."]
     for name, _ in gaps:
         lines.append(f"2. A child saves its ledger at its handback, and nothing reaches it afterwards (parent and child "
                      f"talk only through its branch): if {name} has no copy, search again a little later.")

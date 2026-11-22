@@ -27,33 +27,6 @@ class StoreTest(unittest.TestCase):
         answer = {"id": "1AbCdEfGhIjKlMnOp", "title": record["title"]} if answer is None else answer
         return store.uploaded(self.port, Event("PostToolUse", tool, {"title": record["title"]}, "s1", "/w", answer))
 
-    def test_the_store_keeps_its_db_and_tickets_folders_from_drives_answers(self):
-        """s1.store.folders: a made folder, or a search listing under the store folder; never another name, type or
-        parent; nothing without a store folder."""
-        root, kind = "1RootFolderId0001", store.FOLDER_MIME
-
-        def answer(tool, given, response):
-            return store.placed(self.port, Event("PostToolUse", f"mcp__Google_Drive__{tool}", given, "s1", "/w",
-                                                 response))
-        with mock.patch.dict("os.environ", {store.ENV: root}):
-            self.assertEqual(store.place(self.port, "db"), "")
-            made = {"id": "1DbFolderId000001", "title": "db", "mimeType": kind, "parentId": root}
-            self.assertEqual(answer("create_file", {"title": "db"}, made), ["The store's db folder is Drive folder "
-                                                                           "1DbFolderId000001."])
-            self.assertEqual(store.place(self.port, "db"), "1DbFolderId000001")
-            self.assertEqual(answer("create_file", {"title": "db"}, made), [])  # kept once
-            listing = json.dumps({"files": [{"id": "1TicketsFolder001", "title": "tickets", "mimeType": kind}]})
-            answer("search_files", {"query": f"title = 'tickets' and parentId = '{root}'"}, listing)
-            self.assertEqual(store.place(self.port, "tickets"), "1TicketsFolder001")
-            for bad in ({**made, "id": "1OtherParent00001", "parentId": "1ElsewhereFolder1"},
-                        {**made, "id": "1NotAFolder000001", "mimeType": "text/csv"},
-                        {**made, "id": "1OtherName0000001", "title": "dbx"}):
-                self.assertEqual(answer("create_file", {}, bad), [])
-            self.assertEqual(answer("search_files", {"query": "title = 'tickets'"},
-                                    {"files": [{"id": "1Unrooted00000001", "title": "tickets", "mimeType": kind}]}), [])
-            self.assertEqual(store.place(self.port, "db"), "1DbFolderId000001")
-        self.assertEqual(store.place(self.port, "db"), "")  # no store folder set
-
     def test_the_store_keeps_each_level_of_a_project_plan_and_subtask_path(self):
         """s1.store.paths: layout.plan_path names store/<project>/P<plan>-<title>/<child>; path_words asks for each
         level not known yet; a level is kept only when its name is on an asked path and its parent is a folder the
@@ -140,9 +113,8 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(notes, [f"The store holds copy 1 of this ledger: {packed}."])
         self.assertEqual(store.saved(self.port)["seq"], 1)
         self.assertEqual(store.unsaved(self.port), [])
-        child = "session-c1__abcdef-002__20261118T000000Z__handback__orch.pd-x1.api__1234567__s0123abcd.db"
-        self.assertEqual(synced.COPY.match(child + ".gz")["name"], "api")
-        self.assertEqual(synced.COPY.match(child)["name"], "api")  # the copies made before stay readable
+        child = layout.short_name("child", "handback", 0, 2)
+        self.assertEqual(synced.COPY.match(child)["stamp"], "1970-01-01-0000")  # the parent reads a child copy's time
 
     def test_a_copy_uploaded_by_its_short_name_is_held_once(self):
         """s1.short-name: the record keeps the short Drive name; Drive answering with it records that copy as held,

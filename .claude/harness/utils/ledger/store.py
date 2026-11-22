@@ -9,8 +9,9 @@ kept as rows of pl_notes, so the schema stays the pinned one and every copy carr
                   the hook sees an MCP tool's create_file answer with that file
   store.asked     key = the mark a turn was held for, so a turn is held once for the same work
   store.folder    target = a folder's name, key = its parent's Drive id, text = its own Drive id; written when the
-                  hook sees a Drive answer show it (made, or listed by a search): db or tickets under the store folder
-                  (placed), or a level of a project, plan or subtask path (layout.py, with its store.path rows)
+                  hook sees a Drive answer show it (made, or listed by a search): a level of a project, plan or child
+                  path of the project tree (layout.py, with its store.path rows); the old db and tickets folders take
+                  no new file
   store.ticket    target = a ticket file's name, key = its sha256 (utils/orchestra/issues.py); store.ticket_uploaded
                   its Drive id, when the hook sees create_file answer with it
 
@@ -43,7 +44,7 @@ COUNTED = (("commit", "SELECT COUNT(*) AS n FROM rec_commits"),
            ("push or merge request", "SELECT COUNT(*) AS n FROM pl_git_audit"))
 NEWEST = "SELECT key, target, text, at FROM pl_notes WHERE kind = ? ORDER BY at DESC, rowid DESC LIMIT 1"
 FILE_ID = re.compile(r'\\*"id\\*"\s*:\s*\\*"([A-Za-z0-9_-]{10,})')
-FOLDER, PLACES = "store.folder", ("db", "tickets")  # the store's subfolders: ledger copies, ticket files
+FOLDER = "store.folder"  # a folder of the project tree (layout.py)
 FOLDER_MIME = "application/vnd.google-apps.folder"
 TICKET, TICKET_UP = "store.ticket", "store.ticket_uploaded"  # a ticket file made (key: its sha256), and uploaded
 
@@ -298,21 +299,6 @@ def ticket_held(port: PlanStore, title: str) -> str:
     return rows[0]["text"] if rows else ""
 
 
-def place(port: PlanStore, name: str) -> str:
-    """The Drive id of a subfolder of the store (db or tickets), as a Drive answer showed it under the store folder.
-
-    Args:
-        port: the harness ledger (plans, tickets, audit rows).
-        name: db or tickets.
-
-    Returns:
-        Its id; "" when no answer showed it yet, or no store folder is set.
-    """
-    rows = port.rows("SELECT text FROM pl_notes WHERE kind = ? AND target = ? AND key = ? ORDER BY at DESC, rowid DESC "
-                     "LIMIT 1", (FOLDER, name, folder())) if folder() else []
-    return rows[0]["text"] if rows else ""
-
-
 def folder_entries(answer: object) -> list[dict[str, object]]:
     """Each object of a Drive answer that has an id and a title (or name), at any depth; a JSON text is read.
 
@@ -337,35 +323,6 @@ def folder_entries(answer: object) -> list[dict[str, object]]:
         for value in answer:
             out += folder_entries(value)
     return out
-
-
-def placed(port: PlanStore, event: Event) -> list[str]:
-    """Keep the id of a subfolder of the store (db or tickets) that a Drive tool's answer shows: a folder of that name
-    whose parent is the store folder (its parentId or parents), or listed by a call that names the store folder. The
-    folders of a project, plan or subtask are layout.placed's.
-
-    Args:
-        port: the harness ledger (plans, tickets, audit rows).
-        event: the PostToolUse hook call of an MCP tool; its input and response are read.
-
-    Returns:
-        A note per subfolder newly kept.
-    """
-    root = folder()
-    if not root or not str(event.tool or "").startswith("mcp__") or event.kind != "PostToolUse":
-        return []
-    asked = json.dumps(event.input or {}, ensure_ascii=False)
-    found = {}
-    for entry in folder_entries(event.response):
-        name, parents = entry.get("title") or entry.get("name"), entry.get("parents")
-        parent = entry.get("parentId") or (parents[0] if isinstance(parents, list) and parents else None)
-        if name in PLACES and entry.get("mimeType") == FOLDER_MIME and (parent == root or (not parent and root in asked)):
-            found[str(name)] = str(entry["id"])
-    news = {n: i for n, i in found.items() if place(port, n) != i}
-    at = int(time.time() * 1000)
-    if news:
-        port.write(lambda con, rec: [note(con, FOLDER, n, root, i, event.session, at) for n, i in news.items()])
-    return [f"The store's {n} folder is Drive folder {i}." for n, i in news.items()]
 
 
 def status(port: PlanStore) -> str:
