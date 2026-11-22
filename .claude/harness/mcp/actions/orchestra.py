@@ -216,8 +216,7 @@ class Tickets(McpAction):
         except issues.IssueError as e:
             raise ActionError(str(e)) from e
         plan = port.ticket(sid)["plan"]
-        return "\n".join(lines + [issues.upload_words(port, sid, plan, files, store.folder(),
-                                                      store.place(port, "tickets"))])
+        return "\n".join(lines + [issues.upload_words(port, sid, plan, files, store.folder())])
 
 
 class Started(McpAction):

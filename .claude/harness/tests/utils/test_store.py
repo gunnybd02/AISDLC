@@ -52,7 +52,6 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(answer("search_files", {"query": "title = 'tickets'"},
                                     {"files": [{"id": "1Unrooted00000001", "title": "tickets", "mimeType": kind}]}), [])
             self.assertEqual(store.place(self.port, "db"), "1DbFolderId000001")
-            self.assertIn(f"parentId = '{root}'", store.find_or_make("db", root))
         self.assertEqual(store.place(self.port, "db"), "")  # no store folder set
 
     def test_the_store_keeps_each_level_of_a_project_plan_and_subtask_path(self):

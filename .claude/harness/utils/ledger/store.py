@@ -259,7 +259,8 @@ def keep_ticket(port: PlanStore, sid: str, title: str, sha256: str, path: str) -
 
 
 def ticket_uploaded(port: PlanStore, event: Event, title: str, file_id: str) -> list[str]:
-    """Keep that the store holds a ticket file the harness made, when Drive answered its create_file with it.
+    """Keep that the store holds a ticket file the harness made, when Drive answered its create_file with it. A ticket
+    is ticket.csv in its child's folder: the file's sha256 in the call (its base64Content reference) tells which.
 
     Args:
         port: the harness ledger (plans, tickets, audit rows).
@@ -268,14 +269,19 @@ def ticket_uploaded(port: PlanStore, event: Event, title: str, file_id: str) -> 
         file_id: the Drive id in the answer.
 
     Returns:
-        ["The store holds the ticket file <title>."] when it is a ticket file the harness made; else [].
+        ["The store holds the ticket file <its local name>."] when it is a ticket file the harness made; else [].
     """
-    if not port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ? AND target = ?", (TICKET, title)):
+    sha = re.match(r"sha256:([0-9a-f]{64}):", str((event.input or {}).get("base64Content") or ""))
+    rows = port.rows("SELECT target FROM pl_notes WHERE kind = ? AND key = ? ORDER BY at DESC LIMIT 1",
+                     (TICKET, sha.group(1))) if sha else []
+    rows = rows or port.rows("SELECT target FROM pl_notes WHERE kind = ? AND target = ?", (TICKET, title))
+    if not rows:
         return []
-    if not ticket_held(port, title):
-        port.write(lambda con, rec: note(con, TICKET_UP, title, file_id, file_id, event.session,
+    name = rows[0]["target"]
+    if not ticket_held(port, name):
+        port.write(lambda con, rec: note(con, TICKET_UP, name, file_id, file_id, event.session,
                                          int(time.time() * 1000)))
-    return [f"The store holds the ticket file {title} (Drive file {file_id})."]
+    return [f"The store holds the ticket file {name} as {title} (Drive file {file_id})."]
 
 
 def ticket_held(port: PlanStore, title: str) -> str:
@@ -305,22 +311,6 @@ def place(port: PlanStore, name: str) -> str:
     rows = port.rows("SELECT text FROM pl_notes WHERE kind = ? AND target = ? AND key = ? ORDER BY at DESC, rowid DESC "
                      "LIMIT 1", (FOLDER, name, folder())) if folder() else []
     return rows[0]["text"] if rows else ""
-
-
-def find_or_make(name: str, root: str) -> str:
-    """The words of the Drive calls that find a subfolder of the store, or make it when Drive has none.
-
-    Args:
-        name: db or tickets.
-        root: the store folder's id.
-
-    Returns:
-        The text for the model.
-    """
-    return (f"First find the store's {name} folder: search_files with the query: title = '{name}' and mimeType = "
-            f"'{FOLDER_MIME}' and parentId = '{root}'. If Drive lists none, make it: create_file with title {name}, "
-            f"contentMimeType {FOLDER_MIME}, parentId {root}. The harness reads Drive's answer and keeps the folder's "
-            f"id; that id is the parentId below.")
 
 
 def folder_entries(answer: object) -> list[dict[str, object]]:
