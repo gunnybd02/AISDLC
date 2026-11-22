@@ -3,6 +3,7 @@ the blocks by name, select.py picks the pipeline by the session's plan, the pipe
 detectors."""
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import replace
 from pathlib import Path
@@ -15,6 +16,7 @@ from harness.assemble.engine.runner import Act, Runner
 from harness.assemble.engine.select import select
 from harness.utils.contracts import Detector, Translator
 from harness.utils.gateway.release import anchor
+from harness.utils.secret.vault import DOWNLOAD, caught
 from harness.utils.shapes import ApprovedPlan
 
 CLAUDE_DIR = Path(__file__).resolve().parents[3]
@@ -149,11 +151,17 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
         waive: the guards are off: the call is recorded and passes (Runner.run).
 
     Returns:
-        The JSON text for stdout, or "".
+        The JSON text for stdout, or "". The Drive download of the .env file secret.expect named is kept in the vault
+        and is recorded and shown as its key names only (utils/secret/vault.caught, updatedMCPToolOutput).
     """
     items = items_of(claude_dir)
     hook_io = Loader.resolve(items["hook_io"])
+    port = LedgerPort(claude_dir)
+    shown = caught(port.path.parent, json.loads(text)) if DOWNLOAD in text else None
+    if shown is not None:
+        text = json.dumps({**json.loads(text), "tool_response": shown}, ensure_ascii=False)
     event = hook_io.read(text)
-    outcome = build_runner(claude_dir, items, LedgerPort(claude_dir).approved(event.session)).run(event, waive)
+    outcome = build_runner(claude_dir, items, port.approved(event.session)).run(event, waive)
     verdict = replace(outcome.verdict, reason=with_hint(outcome.verdict.reason, claude_dir))
-    return hook_io.write(event, verdict, outcome.notes)
+    out = hook_io.write(event, verdict, outcome.notes)
+    return out if shown is None else hook_io.with_mcp_output(out, shown)

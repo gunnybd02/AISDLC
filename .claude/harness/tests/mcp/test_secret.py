@@ -1,9 +1,10 @@
-"""s1.mask and s1.allow: run('secret', ...) gives a key to a command the .env allows and masks it in the output;
-a program it does not allow is refused."""
+"""s1.mask, s1.allow and s2.catch: run('secret', ...) gives a key to a command the .env allows and masks it in the output;
+a program it does not allow is refused; the hook keeps the expected .env download and the model sees only key names."""
 import base64
 import json
 import unittest
 
+from harness.assemble.engine.build import run_hook
 from harness.assemble.engine.ports import LedgerPort
 from harness.tests.e2e import copy_tree
 from harness.tests.mcp import caller
@@ -39,6 +40,20 @@ class SecretBlockTest(unittest.TestCase):
         out = self.run("secret", "keys")
         self.assertIn("DEMO_SECRET: sh", out.text)
         self.assertNotIn("hello-secret-42", out.text)
+
+    def test_the_hook_keeps_the_expected_download_and_shows_only_names(self):
+        self.run("secret", "expect", fileId="f1")
+        env = "# use NEW_KEY: sh\nNEW_KEY=fresh-value-77\n"
+        payload = {"hook_event_name": "PostToolUse", "tool_name": "mcp__Google_Drive__download_file_content",
+                   "session_id": "s1", "cwd": str(self.claude_dir), "tool_input": {"fileId": "f1"},
+                   "tool_response": [{"type": "text", "text": json.dumps({"content": base64.b64encode(env.encode()).decode()})}]}
+        out = json.loads(run_hook(json.dumps(payload), self.claude_dir))
+        shown = out["hookSpecificOutput"]["updatedMCPToolOutput"]
+        self.assertIn("NEW_KEY", shown[0]["text"])
+        self.assertNotIn("fresh-value-77", json.dumps(out))
+        self.assertEqual(vault.load(self.state)["keys"], {"NEW_KEY": "fresh-value-77"})
+        other = {**payload, "tool_input": {"fileId": "f2"}}
+        self.assertNotIn("updatedMCPToolOutput", run_hook(json.dumps(other), self.claude_dir))
 
 
 if __name__ == "__main__":

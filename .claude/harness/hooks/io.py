@@ -54,6 +54,22 @@ class HookIO:
                      str(data.get("permission_mode") or ""), str(data.get("tool_use_id") or ""))
 
     @staticmethod
+    def with_mcp_output(out: str, shown: object) -> str:
+        """The answer of a PostToolUse with updatedMCPToolOutput: what the model sees in place of an MCP tool's answer (a
+        .env download the vault kept, utils/secret/vault.caught); the rest of the answer is kept.
+
+        Args:
+            out: the harness's answer ("" or its JSON text).
+            shown: the tool answer the model sees instead.
+
+        Returns:
+            The JSON text with hookSpecificOutput.updatedMCPToolOutput set.
+        """
+        data = json.loads(out) if out.strip() else {}
+        data.setdefault("hookSpecificOutput", {"hookEventName": AFTER})["updatedMCPToolOutput"] = shown
+        return json.dumps(data, ensure_ascii=False)
+
+    @staticmethod
     def write(event: Event, verdict: Verdict, notes: Sequence[str] = ()) -> str:
         """What Claude Code reads back for a verdict on an event.
 
