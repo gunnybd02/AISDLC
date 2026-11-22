@@ -1,8 +1,8 @@
 """Vault: the user's keys, kept in the harness's state folder (state/secrets/, which the shell, Read, Grep and Glob never
 open: read.state), so a model uses a key without reading it.
 
-- The keys come from one env file per project that the user keeps in the env folder of the Drive store
-  (env/<project>.env): KEY=value lines, and "# use KEY: prog1 prog2" lines naming the programs that may use a key (a
+- The keys come from one env file per project that the user keeps in its project folder of the Drive store
+  (<project>/.env): KEY=value lines, and "# use KEY: prog1 prog2" lines naming the programs that may use a key (a
   key no use line names is used by no program). Each project has its own vault space, state/secrets/<project>.json:
   loading one project replaces only its own keys. Nothing loads by itself; only the user's ask does.
 - expect(state, file_id, project): the model names the Drive file and its project first (secret.expect); the hook
@@ -80,7 +80,7 @@ def parse(text: str) -> dict[str, Any]:
 def space(state: str | Path, project: str) -> Path:
     """The file of a project's vault space; VaultError for a name that is no plain word (no slash, no dots)."""
     if not isinstance(project, str) or not PROJECT.match(project) or project == LEGACY:
-        raise VaultError(f"{project!r} is no project name: letters, digits, - and _ only, as in env/<project>.env, "
+        raise VaultError(f"{project!r} is no project name: letters, digits, - and _ only, as in <project>/.env, "
                          f"and not {LEGACY}")
     return Path(state) / FOLDER / f"{project}.json"
 
@@ -232,7 +232,7 @@ def use(state: str | Path, project: str, keys: list[str], command: list[str]) ->
     """The values of a project's keys for one command; VaultError when the project or a key is unknown or a key's use
     line misses the program."""
     if project not in projects(state):
-        raise VaultError(f"project {project} has no keys loaded: load env/{project}.env with run('secret', 'expect', "
+        raise VaultError(f"project {project} has no keys loaded: load {project}/.env with run('secret', 'expect', "
                          "...) when the user asks")
     vault = load(state, project)
     program = Path(command[0]).name if command else ""
@@ -242,7 +242,7 @@ def use(state: str | Path, project: str, keys: list[str], command: list[str]) ->
             raise VaultError(f"{k} is no key of project {project}: run('secret', 'keys') lists them")
         if program not in vault["uses"].get(k, []):
             raise VaultError(f"{k} may not be used by {program or 'no program'}: the user adds '# use {k}: "
-                             f"{program}' to env/{project}.env in the Drive store, and it is loaded again")
+                             f"{program}' to {project}/.env in the Drive store, and it is loaded again")
         out[k] = vault["keys"][k]
     return out
 

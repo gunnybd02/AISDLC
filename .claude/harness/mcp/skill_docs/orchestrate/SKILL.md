@@ -111,8 +111,9 @@ A repository with no CI skips the CI phase. When only the user can decide, ask t
 When every child is merged or forgotten: `run("orchestra", "close", {})`.
 - Your own files: commit them with `step_done`, then close again.
 - **The children's databases.** With a store folder set (`HARNESS_DRIVE_FOLDER`), the plan is done only when every
-  child that ended has its database in the store. Each child uploads its own at handback (named
-  `...__orch.<plan id>.<child>__...db`). When close says "Not synced yet": search the store folder with the Drive tool
+  child that ended has its database in the store. Each child uploads its own at handback, as `child-...db.gz` in its
+  own folder `<project>/P<plan>-<title>/<child>/` (beside its `ticket.csv`). When close says "Not synced yet": search
+  the store folder with the Drive tool
   as it says; the harness reads Drive's answer itself; close again. A child with no copy: wait a little and search
   again. Only for a child whose session can never upload, ask the user the "Close plan ... without the database"
   form.

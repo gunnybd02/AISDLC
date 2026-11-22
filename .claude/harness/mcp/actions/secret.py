@@ -1,5 +1,5 @@
 """secret: the user's keys, used without being read (utils/secret/vault.py), one vault space per project. Nothing loads
-by itself: when the user asks, expect names env/<project>.env of the Drive store and its project, and the hook keeps
+by itself: when the user asks, expect names <project>/.env of the Drive store and its project, and the hook keeps
 its next download in that project's space (the model sees only the key names); keys lists projects, names and the
 programs each key may be used by; run gives chosen keys of one project to one command, as environment variables, and
 masks every loaded value in its output."""
@@ -26,7 +26,7 @@ def state_of(ctx: ActionContext) -> Path:
 class Expect(McpAction):
     """secret.expect: the Drive file whose next download the hook keeps in a project's space."""
     block, name, effect = "secret", "expect", WRITE
-    summary = ("When the user asks to load a project's keys: name env/<project>.env of the Drive store (its fileId) and "
+    summary = ("When the user asks to load a project's keys: name <project>/.env of the Drive store (its fileId) and "
                "the project before downloading it; the hook keeps its keys in that project's space and you see only "
                "their names, never the content")
     args_schema = {"type": "object", "properties": {"fileId": {"type": "string"}, "project": {"type": "string"}},
@@ -37,7 +37,7 @@ class Expect(McpAction):
         """Keep the expected file id and project; answer the one Drive call to make next."""
         file_id = str(args["fileId"]).strip()
         if not file_id or "/" in file_id:
-            raise ActionError("fileId is the Drive id of env/<project>.env (search_files finds it)")
+            raise ActionError("fileId is the Drive id of <project>/.env (search_files finds it)")
         try:
             vault.expect(state_of(ctx), file_id, args["project"])
         except vault.VaultError as e:
@@ -60,7 +60,7 @@ class Keys(McpAction):
         except vault.VaultError as e:
             raise ActionError(str(e)) from e
         return "\n".join(lines) if lines else ("No keys are loaded. Keys load only when the user asks: find "
-                                               "env/<project>.env in the Drive store, run('secret', 'expect', "
+                                               "<project>/.env in the Drive store, run('secret', 'expect', "
                                                "{fileId, project}) and download it.")
 
 

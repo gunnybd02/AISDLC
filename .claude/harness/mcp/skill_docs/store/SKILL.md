@@ -25,14 +25,14 @@ One upload covers everything before it: at most one per checkpoint, never one pe
    is exactly the harness's, gzips it (`<name>.db.gz`: one Drive call carries about 3 MB of file), and answers with
    one Drive call.
 2. Make that call with the Google Drive tool `create_file` (its name may show the connector's id in place of
-   `Google_Drive`), with exactly the values of the answer. Copies go into the store's `db` folder; the final copy of
-   an orchestra run goes to its plan or subtask folder (the table below). When no Drive answer showed `db` yet, the answer first says to find it (`search_files`, `title = 'db'` under the store folder)
-   or make it (`create_file` with `contentMimeType application/vnd.google-apps.folder`); the harness reads Drive's
-   answer and keeps its id, so the next export names it.
+   `Google_Drive`), with exactly the values of the answer. Each copy goes to its folder of the project tree (the
+   table below). When no Drive answer showed a level of that folder yet, the answer first says to find it
+   (`search_files`) or make it (`create_file` with `contentMimeType application/vnd.google-apps.folder`), one level at
+   a time; the harness reads Drive's answer and keeps each id, so the next export names it.
    | Field | Value |
    |---|---|
-   | `title` | the name the answer gives |
-   | `parentId` | the `db` folder's id |
+   | `title` | the short name the answer gives |
+   | `parentId` | its folder's id (or the placeholder the answer names, filled with the id Drive gave) |
    | `contentMimeType` | `application/gzip` |
    | `disableConversionToGoogleType` | `true` |
    | `base64Content` | `sha256:<hash>:<path>`, as given: the app reads the file itself; never type the file's bytes |
@@ -41,13 +41,15 @@ One upload covers everything before it: at most one per checkpoint, never one pe
 4. `run("ledger", "store_status", {})` says the newest copy the store holds and the work that is in no copy yet.
 
 ## Which session, and when
-`<session>__<ledger>-<number>__<UTC time>__<reason>__<newest commit>__s<schema>.db.gz` (copies made before PR 65
-end in `.db`, not gzipped). To read one, unzip it first: `gunzip <name>.db.gz` gives the SQLite file `<name>.db`.
-- `<ledger>-<number>`: the ledger's id (6 characters) and the copy's number. The highest number of a ledger is its
-  whole content; lower numbers are its history. A session that starts again on a new machine has a new ledger id.
-- Inside each copy, the table `pl_notes` holds its record (`kind = 'store.export'`: ledger, number, session, reason,
-  time, commit, repository, branch) and the ledger's id (`kind = 'store.ledger'`).
-- Copies whose last part (`s` and 8 characters) is the same have exactly the same schema.
+A copy's name in Drive is short: `<scope>-<why>-<UTC date>-<time>-<number>.db.gz`, e.g.
+`child-stop-2026-11-22-1030-12.db.gz`. To read one, unzip it first: `gunzip <name>.db.gz` gives the SQLite file.
+- `<scope>`: `child` (a child of an orchestra run), `parent` (its parent), `plan` (a normal plan), `session` (no plan
+  open). `<why>`: `stop`, `close` (plan-close), `push`, `turn` (turn-end), `handback`, `manual`.
+- `<number>`: the copy's number in its ledger; the highest number of a ledger is its whole content.
+- Inside each copy, the table `pl_notes` holds its record (`kind = 'store.export'`: its long name, ledger, number,
+  session, reason, time, commit, repository, branch, schema) and the ledger's id (`kind = 'store.ledger'`). The
+  local file in `.harness-export/` keeps the long name
+  `<session>__<ledger>-<number>__<UTC time>__<reason>__<newest commit>__s<schema>.db.gz`.
 
 ## When it cannot be done
 | Answer | Meaning | Move |
@@ -65,23 +67,27 @@ end in `.db`, not gzipped). To read one, unzip it first: `gunzip <name>.db.gz` g
 - Never upload the live ledger file, and never read `.claude/state/`.
 - The folder id is the user's own: never write it into a file of a repository, a commit or a pull request.
 
-## The folders of the store
-| Folder | Holds |
-|---|---|
-| `<project>/P<plan>-<title>/` | the parent's final copy of a delegated plan (`plan-close`); `<project>` is the repository's name |
-| `<project>/P<plan>-<title>/<child>/` | that child's ticket file `<plan id>__<child>__<plan sha>.csv` (one row; `run("orchestra", "tickets", {})` writes it, you only upload it by its hash) and its final copy (`stop`) |
-| `db/` | every other ledger copy: turn ends, handbacks, pushes, sessions with no delegated plan (the safety net while a run works) |
-| `tickets/` | the ticket files of plans before the project folders (kept as they are) |
-| the store folder itself | the copies made before `db/` existed; they stay (the store only grows) |
+## The folders of the store: one tree per project
+```
+<store>/
+└── <project>/                      the repository's name
+    ├── .env                        the project's keys (guide("secret", "skills"))
+    ├── session-<why>-....db.gz     copies made while no plan is open
+    └── P<plan>-<title>/            one plan
+        ├── plan-... / parent-...   the plan's copies (a normal plan's, an orchestra parent's)
+        └── <child>/                one child of an orchestra plan
+            ├── ticket.csv          its task (`run("orchestra", "tickets", {})` writes it; upload it as answered)
+            └── child-....db.gz     its copies
+```
+Every copy and every ticket goes in this tree. Older folders (`db/`, `tickets/`, `env/`, files in the store folder
+itself) take no new file and stay as they are: the store only grows.
 
 The answers name each folder to find or make, one level at a time (`search_files`, then `create_file` with
 `contentMimeType application/vnd.google-apps.folder` when Drive lists none); the hook reads Drive's answers and keeps
 each folder's id, so the next call names it.
 
 ## Copies of an orchestra run
-A session of a delegated plan adds its plan marker to every copy's name: `...__orch.<plan id>.<child name>__...db`
-for a child, `...__orch.<plan id>.parent__...db` for the parent; the record says it too (`plan`). A Drive search,
-name contains `orch.<plan id>.` and the store folder in its ancestors, lists every database of that run, in whatever
-folder. The parent's plan
-is delivered, and a child's session archived, only once that child's copy is in the store
+A child's copies are `child-...` files in its own folder; the folder tells whose they are. A Drive search, name
+contains `child-` and the store folder in its ancestors, lists them; the hook reads the answer. The parent's plan is
+delivered, and a child's session archived, only once that child's copy is in the store
 (`guide("orchestrate", "skills")`).
