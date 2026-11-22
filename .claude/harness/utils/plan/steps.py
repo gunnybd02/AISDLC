@@ -2,12 +2,14 @@
 the last step moves the ticket to deliver, and a home plan then closes delivered with no form (close_home). The
 harness is the one writer of these commits. Refused, in order:
 - step-no-message: no message;            - no plan in force, or the ticket is not in execute;
-- the repository moved: HEAD is not the commit of the approval or the plan's own last commit;
+- the repository moved: HEAD is not the commit of the approval or the plan's own last commit (a new repository,
+  utils/git/facts.new_repo, has none: its first step makes the root commit, on main too, and git.run pushes it
+  after the user's form);
 - step-nothing-to-commit: no changed file the plan allows (step_skip gives a step up);
 - step-other-files: a changed file only another step names (not when fixing);
 - step-owed: a behaviour of the step without its test, a test file that is gone, no green verify, or a file changed
   after the last verify;
-- step-protected-branch: the branch is protected;
+- step-protected-branch: the branch is protected (not for the root commit of a new repository);
 - the commit guards (judge: the rules on the commit, gear/detect/secret.py, mark.py, agent.py): a secret in an
   added line, an AI mark or a banned word in the message, agent files in a unit's commit.
 A fix: the step was committed, the ticket went back to execute (a write in deliver), and plan files changed again.
@@ -23,7 +25,7 @@ from harness.utils.orchestra.brief import child_subject
 from harness.utils.orchestra.child import expected_after
 from harness.utils.git.branches import current
 from harness.utils.git.commit import commit
-from harness.utils.git.facts import blob, head, top
+from harness.utils.git.facts import blob, head, new_repo, top
 from harness.utils.git.run import GitError, git
 from harness.utils.plan.files import matches
 from harness.utils.plan.grants import test_missing
@@ -151,7 +153,8 @@ def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional
     noted = ticket.get("noted", [])
     expected = (ticket["commits"] + noted)[-1] if ticket["commits"] + noted else plan.get("base")
     expected = expected_after(repo, ticket, expected) if expected else expected  # a child's own signal commits
-    if not expected or head(repo) != expected:
+    first = not expected and new_repo(repo)  # the root commit of a new repository: nothing before it to protect
+    if not first and (not expected or head(repo) != expected):
         raise StepError("the repository moved since the approval or the plan's last commit (or had no commit): "
                         "present a new plan")
     fixing = bool(ticket.get("stepCommits", {}).get(str(n)))
@@ -177,7 +180,7 @@ def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional
     problems = owed(port, plan, n, changed_files)
     if problems:
         raise StepError("step-owed: " + "; ".join(problems))
-    if port.protected(current(repo), repo):
+    if not first and port.protected(current(repo), repo):
         raise StepError(f"step-protected-branch: {current(repo)} is protected; work on a branch of the plan")
     prefix = os.path.relpath(os.path.realpath(plan["root"]), os.path.realpath(repo)).replace("\\", "/")
     paths = [f if prefix == "." else f"{prefix}/{f}" for f in changed_files]

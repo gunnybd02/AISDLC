@@ -39,6 +39,24 @@ def head(repo: str | Path) -> Optional[str]:
         return None
 
 
+def new_repo(repo: str | Path, remote: str = "origin") -> bool:
+    """Whether a repository is new: no commit here, and its remote holds no branch (a project made empty on the forge).
+
+    Args:
+        repo: the repository.
+        remote: the remote asked.
+
+    Returns:
+        True only when HEAD names no commit and the remote answers with no branch; False when it cannot be asked.
+    """
+    if head(repo) is not None:
+        return False
+    try:
+        return not git(repo, "ls-remote", "--heads", remote).strip()
+    except GitError:
+        return False
+
+
 def raw_changes(repo: str | Path, *args: str) -> dict[str, RawChange]:
     """{path from the repository root: (old mode, new mode, new blob id)}, a mode None where the path is absent and the
     blob None when the change deletes it; from `git diff --raw` with renames off (a rename shows as the path it takes
