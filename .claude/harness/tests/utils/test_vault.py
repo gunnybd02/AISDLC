@@ -1,0 +1,66 @@
+"""s1.vault: the vault reads KEY=value and "# use KEY: programs" lines and keeps them in the state folder, mode 600; it
+masks a value in its plain, base64 and hex forms; the hook's catch keeps only the expected download (s2.catch)."""
+import base64
+import json
+import os
+import stat
+import unittest
+
+from harness.tests import tree
+from harness.utils.secret import vault
+
+ENV = "# the project's keys\n# use DB_PASS: psql sh\nDB_PASS=\"s3cr3t-value\"\nexport TOKEN=tok-12345\n"
+
+
+class VaultTest(unittest.TestCase):
+    def setUp(self):
+        self.state = tree(self, {})
+
+    def test_it_reads_keys_and_allow_lines(self):
+        parsed = vault.parse(ENV)
+        self.assertEqual(parsed["keys"], {"DB_PASS": "s3cr3t-value", "TOKEN": "tok-12345"})
+        self.assertEqual(parsed["uses"], {"DB_PASS": ["psql", "sh"]})
+
+    def test_it_keeps_the_vault_in_state_with_mode_600(self):
+        self.assertEqual(vault.save(self.state, vault.parse(ENV)), ["DB_PASS", "TOKEN"])
+        path = self.state / vault.FOLDER / vault.VAULT
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        self.assertEqual(vault.names(self.state), ["DB_PASS: psql, sh", "TOKEN: no program named yet"])
+
+    def test_a_key_is_used_only_by_a_program_it_allows(self):
+        vault.save(self.state, vault.parse(ENV))
+        self.assertEqual(vault.use(self.state, ["DB_PASS"], ["/usr/bin/psql", "-c", "x"]), {"DB_PASS": "s3cr3t-value"})
+        for keys, command in ((["DB_PASS"], ["curl"]), (["TOKEN"], ["sh"]), (["NOPE"], ["sh"])):
+            with self.assertRaises(vault.VaultError):
+                vault.use(self.state, keys, command)
+
+    def test_a_value_is_masked_plain_in_base64_and_in_hex(self):
+        value = "s3cr3t-value"
+        text = f"a {value} b {base64.b64encode(value.encode()).decode()} c {value.encode().hex()} d"
+        self.assertEqual(vault.mask(text, [value, "ab"]), "a **** b **** c **** d")
+
+    def download(self, file_id, response):
+        return {"hook_event_name": "PostToolUse", "tool_name": "mcp__Google_Drive__download_file_content",
+                "tool_input": {"fileId": file_id}, "tool_response": response}
+
+    def test_the_expected_download_is_kept_and_hidden_once(self):
+        content = base64.b64encode(ENV.encode()).decode()
+        response = [{"type": "text", "text": json.dumps({"content": content, "mimeType": "text/plain"})}]
+        self.assertIsNone(vault.caught(self.state, self.download("f1", response)))  # nothing expected yet
+        vault.expect(self.state, "f1")
+        self.assertIsNone(vault.caught(self.state, self.download("f2", response)))  # another file
+        seen = vault.caught(self.state, self.download("f1", response))
+        self.assertEqual(len(seen), 1)
+        self.assertIn("DB_PASS, TOKEN", seen[0]["text"])
+        self.assertNotIn("s3cr3t", json.dumps(seen))
+        self.assertEqual(vault.load(self.state)["keys"]["TOKEN"], "tok-12345")
+        self.assertIsNone(vault.caught(self.state, self.download("f1", response)))  # caught once
+
+    def test_an_expected_file_with_no_key_still_stays_hidden(self):
+        vault.expect(self.state, "f1")
+        seen = vault.caught(self.state, self.download("f1", "just some words"))
+        self.assertIn("no KEY=value line", seen)
+
+
+if __name__ == "__main__":
+    unittest.main()
