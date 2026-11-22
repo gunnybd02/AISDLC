@@ -13,6 +13,7 @@
     "harness/utils/gateway/*.py",
     "harness/utils/orchestra/*.py",
     "harness/utils/forge/*.py",
+  "harness/utils/secret/*.py",
     "harness/utils/ledger/schema.sql",
     "harness/hooks/*.py",
     "harness/mcp/__init__.py",
