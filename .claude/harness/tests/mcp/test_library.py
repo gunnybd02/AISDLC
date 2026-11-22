@@ -97,14 +97,20 @@ class SkillsTest(unittest.TestCase):
             for part in ("acTests", 'run("orchestra", "lock", {})', "own copy"):
                 self.assertIn(part, text, name)
 
-    def test_the_skills_name_the_tickets_and_the_stores_folders(self):
-        """s6.docs.tickets: orchestrate names orchestra.tickets after lock; store names db/ and tickets/."""
+    def test_the_skills_name_the_tickets_and_the_project_tree(self):
+        """s6.docs.tickets and s4.docs: orchestrate names orchestra.tickets after lock; store shows the project tree
+        (project, plan, child, ticket.csv, .env) and the short names; no guide sends a file to db/, tickets/ or env/."""
         lib = Skills(CLAUDE_DIR / "harness" / "mcp" / "skill_docs")
-        orchestrate, store_text = lib.get("orchestrate").text, lib.get("store").text
+        orchestrate, store_text, secret = lib.get("orchestrate").text, lib.get("store").text, lib.get("secret").text
         self.assertIn('run("orchestra", "tickets", {})', orchestrate)
         self.assertLess(orchestrate.index('run("orchestra", "lock", {})'), orchestrate.index('run("orchestra", "tickets"'))
-        for part in ("`db/`", "`tickets/`", "the `db` folder's id"):
+        for part in ("<project>/", "P<plan>-<title>/", "<child>/", "ticket.csv", ".env", "child-", "parent-",
+                     "session-", "<scope>-<why>-<UTC date>-<time>-<number>.db.gz", "take no new file"):
             self.assertIn(part, store_text)
+        self.assertIn("<project>/.env", secret)
+        for text in (orchestrate, secret):
+            for old in ("`db/`", "db folder", "tickets folder", "env/<project>.env", "orch.<plan id>"):
+                self.assertNotIn(old, text)
 
     def test_the_work_skill_says_a_child_registers_at_take(self):
         """s4.docs.register: what a child does at take, and when it is refused."""

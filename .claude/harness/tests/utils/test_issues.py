@@ -42,7 +42,8 @@ class IssuesTest(LockedScenario):
         self.port.write(lambda con, rec: plan_tickets.save(con, {**self.port.ticket("s1"), "crew": {}}))  # not started
 
     def test_the_ticket_file_has_a_row_per_child_and_its_upload_is_recorded(self):
-        """s4.ticket.csv and s4.ticket.uploaded: harness code writes the CSV; the hook records Drive's answer."""
+        """s4.ticket.csv, s4.ticket.uploaded and s2.ticket: harness code writes the CSV; it goes to Drive as ticket.csv
+        in the child's folder (never a tickets folder); the hook knows its upload by the file's sha256."""
         root = "1RootFolderId0001"
         with mock.patch.dict("os.environ", {store.ENV: root}):
             text = self.tickets()
@@ -56,14 +57,18 @@ class IssuesTest(LockedScenario):
                                        held["sha"], f"orch/p{self.plan}/hello", "orch-probe/hello.py",
                                        "orch-probe/test_hello_ac.py"])
         self.assertRegex(rows[1][9], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
-        self.assertIn("First find the store's tickets folder", text)
+        self.assertIn("First find the store's folder project/P", text)  # no repo URL: a project folder
+        self.assertIn("  title: ticket.csv", text.splitlines())
+        self.assertNotIn("tickets folder", text)
         self.assertIn(f"  base64Content: sha256:{made['sha256']}:{made['path']}", text.splitlines())
         self.assertIn("  contentMimeType: text/csv", text.splitlines())
         self.assertEqual(store.ticket_held(self.port, made["title"]), "")
-        answer = {"id": "1TicketFileId0001", "title": made["title"]}
-        notes = store.uploaded(self.port, Event("PostToolUse", "mcp__Google_Drive__create_file",
-                                                {"title": made["title"]}, "s1", "/w", answer))
-        self.assertEqual(notes, [f"The store holds the ticket file {made['title']} (Drive file 1TicketFileId0001)."])
+        answer = {"id": "1TicketFileId0001", "title": "ticket.csv"}
+        given = {"title": "ticket.csv", "base64Content": f"sha256:{made['sha256']}:{made['path']}"}
+        notes = store.uploaded(self.port, Event("PostToolUse", "mcp__Google_Drive__create_file", given, "s1", "/w",
+                                                answer))
+        self.assertEqual(notes, [f"The store holds the ticket file {made['title']} as ticket.csv (Drive file "
+                                 "1TicketFileId0001)."])
         self.assertEqual(store.ticket_held(self.port, made["title"]), "1TicketFileId0001")
         other = Event("PostToolUse", "mcp__Google_Drive__create_file", {"title": "x.csv"}, "s1", "/w",
                       {"id": "1OtherFileId00001", "title": "x.csv"})

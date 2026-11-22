@@ -171,17 +171,17 @@ class Export(McpAction):
     block, name, effect = "ledger", "export", WRITE
     summary = ("Copy the whole ledger for the store outside this machine (same schema as every copy; it records and is "
                "named by ledger, number, session, time, reason and commit) into .harness-export/ of the working folder "
-               "(or of the folder into) and say the one Google Drive call that uploads it; reason is one of "
-               f"{', '.join(store.REASONS)}; a session of an orchestra run adds its plan marker "
-               "orch.<plan id>.<child or parent> to the name; refused with no store folder")
+               "(or of the folder into) and say the one Google Drive call that uploads it, with a short name, into its "
+               "folder of the project tree (project, plan, child); reason is one of "
+               f"{', '.join(store.REASONS)}; refused with no store folder")
     args_schema = {"type": "object", "properties": {"folder": {"type": "string"}, "into": {"type": "string"},
                                                     "reason": {"type": "string"}}, "required": []}
     needs = ("ledger", "session", "store", "plans")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
         """Copy the whole ledger into <into>/.harness-export/ for the store and answer the one Drive call that uploads
-        it into the store's db folder, or for a final copy of an orchestra run into its plan or subtask folder
-        (layout.copy_path); first the calls that find or make that folder when no Drive answer showed it yet.
+        it, with its short name, into its folder of the project tree: its child's, its plan's or its project's
+        (layout.scope_path); first the calls that find or make that folder when no Drive answer showed it yet.
         ActionError with no store folder, into not a folder, an unknown reason, or no ledger yet."""
         folder = str(args.get("folder") or ctx.ports["store"]() or "").strip()
         if not FOLDER_ID.match(folder):
@@ -199,16 +199,17 @@ class Export(McpAction):
         try:
             sid = ctx.ports["session"]()
             ticket = ctx.ports["plans"].ticket(sid) if "plans" in ctx.ports and sid else None
-            record = store.begin(port, sid, reason, where(into), tag=crew.store_tag(ticket))
+            at = where(into)
+            scope, path = layout.scope_path(ticket, reason, at.get("repo", ""))
+            record = store.begin(port, sid, reason, at, tag=crew.store_tag(ticket),
+                                 name=lambda seq, ms: layout.short_name(scope, reason, ms, seq))
             copy = snapshot(port.path, into / FOLDER, record)
         except LedgerError as e:
             raise ActionError(str(e)) from e
-        if folder != store.folder():  # a folder given by hand: its db and paths are not known
-            return upload_call(copy, folder)
-        path = layout.copy_path(ticket, reason)  # a final copy of an orchestra run: its plan or subtask folder
-        if path:
-            return upload_call(copy, folder, place=layout.path_words(port, sid, path))
-        return upload_call(copy, folder, store.place(port, "db"))
+        named = {**copy, "title": record["name"]}  # its short Drive name; the local file keeps the long one
+        if folder != store.folder():  # a folder given by hand: its tree is not known
+            return upload_call(named, folder)
+        return upload_call(named, folder, place=layout.path_words(port, sid, path))
 
 
 class StoreStatus(McpAction):

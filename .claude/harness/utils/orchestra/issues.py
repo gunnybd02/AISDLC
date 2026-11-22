@@ -157,8 +157,11 @@ def format_problems(body: str) -> list[str]:
     return problems
 
 
+DRIVE_TICKET = "ticket.csv"  # a child's ticket file's name in its folder of the store; the local file keeps ticket_title
+
+
 def ticket_title(draft: str, plan_sha: str, child: str) -> str:
-    """The file name of a child's ticket file in its subtask folder.
+    """The local file name of a child's ticket file (one of a kind on this machine; in Drive it is DRIVE_TICKET).
 
     Args:
         draft: the plan's desk id.
@@ -205,7 +208,7 @@ def write_ticket(port: PlanStore, sid: str, into: str) -> dict[str, dict[str, st
         into: a folder of the session's working folder (the Drive tool reads files only there).
 
     Returns:
-        {child name: {title, sha256, path}}, in the plan's order.
+        {child name: {title (the local name), drive (its name in Drive), sha256, path}}, in the plan's order.
 
     Raises:
         IssueError: no delegated plan, or a child without its issue.
@@ -230,7 +233,7 @@ def write_ticket(port: PlanStore, sid: str, into: str) -> dict[str, dict[str, st
         title = ticket_title(ticket["draft"], plan.get("sha", ""), card["name"])
         path = folder / title
         path.write_text(ticket_csv(plan, held, approved_at, only=card["name"]), encoding="utf-8")
-        made = {"title": title, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        made = {"title": title, "drive": DRIVE_TICKET, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "path": path.resolve().as_posix()}
         store.keep_ticket(port, sid, title, made["sha256"], made["path"])
         files[card["name"]] = made
@@ -239,19 +242,17 @@ def write_ticket(port: PlanStore, sid: str, into: str) -> dict[str, dict[str, st
     return files
 
 
-def upload_words(port: PlanStore, sid: str, plan: ApprovedPlan, files: dict[str, dict[str, str]], root: str,
-                 place: str) -> str:
-    """The words of the Drive calls that upload each child's ticket file into its subtask folder of the store
-    (layout.run_path; first the calls that find or make the folders not known yet), or into the tickets folder for a
-    plan that names no repo URL.
+def upload_words(port: PlanStore, sid: str, plan: ApprovedPlan, files: dict[str, dict[str, str]], root: str) -> str:
+    """The words of the Drive calls that upload each child's ticket file, as ticket.csv, into its child folder of the
+    project tree (layout.run_path, or the project folder named project for a plan that names no repo URL; first the
+    calls that find or make the folders not known yet). The hook knows each upload by the file's sha256.
 
     Args:
         port: the ledger port.
         sid: the parent's session.
         plan: the delegated plan in force.
-        files: each child's ticket file {title, sha256, path} (write_ticket).
+        files: each child's ticket file {title, drive, sha256, path} (write_ticket).
         root: the store folder's id ("" when none is set).
-        place: the tickets folder's id (store.place); "" when no Drive answer showed it yet.
 
     Returns:
         The text for the model.
@@ -262,14 +263,10 @@ def upload_words(port: PlanStore, sid: str, plan: ApprovedPlan, files: dict[str,
                 "machine only.")
     lines = [f"Ticket files are written: {names}. Upload each now, once, with the Google Drive tool create_file:"]
     for n, (name, made) in enumerate(files.items()):
-        path = layout.run_path(plan, name)
-        if path:
-            words, parent = layout.path_words(port, sid, path, last_only=n > 0)
-        else:
-            words = "" if place else store.find_or_make("tickets", root)
-            parent = place or "<the id of the tickets folder Drive gave>"
+        path = layout.run_path(plan, name) or layout.plan_path("", plan.get("id", ""), plan.get("title", ""), name)
+        words, parent = layout.path_words(port, sid, path, last_only=n > 0)
         lines += ([words] if words else []) + [
-            f"Then create_file, exactly:\n  title: {made['title']}\n  parentId: {parent}\n"
+            f"Then create_file, exactly:\n  title: {made.get('drive') or made['title']}\n  parentId: {parent}\n"
             f"  contentMimeType: {CSV_MIME}\n  disableConversionToGoogleType: true\n"
             f"  base64Content: sha256:{made['sha256']}:{made['path']}"]
     return "\n".join(lines + ["The harness reads Drive's answers and records each upload; spawn waits for them."])

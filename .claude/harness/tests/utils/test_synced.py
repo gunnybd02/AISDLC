@@ -1,31 +1,54 @@
-"""orchestra and the store: every copy of an orchestra run carries its plan marker; the hook reads Drive's own answer
-to find each child's copy; a plan is delivered and a child archived only once its database is in the store (newer
-than its handback), or the user waived it for a child that can never upload."""
+"""orchestra and the store: each child's copies are in its own folder of the project tree with a short child- name;
+the hook reads Drive's own answer and tells whose copy it is by that folder; a plan is delivered and a child archived
+only once its database is in the store (newer than its handback, a minute of slack), or the user waived it for a child
+that can never upload."""
 import time
 import unittest
 from unittest import mock
 
 from harness.assemble.engine.runner import Act
 from harness.utils.contracts import Event, Verdict
-from harness.utils.ledger import store
+from harness.utils.ledger import layout, store
 from harness.utils.orchestra import cleanup, crew, land, review, synced
+from harness.utils.plan import tickets
 from harness.tests.utils.test_review import UNITS, FakeGitHub, Scenario
 
 FOLDER = "1AbCdEfGhIjKlMnOpQrStUv"
 
 
-def title(sid, draft, name, seconds=None):
-    """A store copy's name for a child of a plan, as store.begin makes it."""
-    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(time.time() + 5 if seconds is None else seconds))
-    return f"{store.session_part(sid)}__abcdef-002__{stamp}__handback__orch.{draft}.{name}__1234567__s0123abcd.db"
+def title(seconds=None, seq=2):
+    """A child copy's Drive name, as layout.short_name makes it."""
+    return layout.short_name("child", "handback", int((time.time() + 5 if seconds is None else seconds) * 1000), seq)
 
 
 class SyncedTest(Scenario):
-    def drive_answer(self, files, sid="s1"):
-        """The hook's Act on a Drive search whose answer lists files."""
-        answer = {"files": [{"id": f"1File{i:06d}xyz", "title": t} for i, t in enumerate(files)]}
-        return Act(self.port).run(Event("PostToolUse", "mcp__caaed075-x__search_files", {"query": "q"}, sid, "/w",
-                                        answer), {}, Verdict("allow"))
+    def setUp(self):
+        super().setUp()
+        env = mock.patch.dict("os.environ", {store.ENV: FOLDER})
+        env.start()
+        self.addCleanup(env.stop)
+        self.child_folder = self.known_folders()
+
+    def known_folders(self):
+        """The child's folder of the project tree, as the hook kept it when its ticket was uploaded."""
+        ticket = self.port.ticket("s1")
+        if not layout.run_path(ticket["plan"], "hello"):
+            plan = {**ticket["plan"], "repos": {"probe": {"url": "https://github.com/o/r"}}}
+            self.port.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, "s1"), "plan": plan}))
+        parent = FOLDER
+        for i, name in enumerate(layout.run_path(self.port.ticket("s1")["plan"], "hello")):
+            made = f"1KeptFolder{i:06d}x"
+            self.port.write(lambda con, rec, n=name, p=parent, m=made: store.note(con, store.FOLDER, n, p, m, "s1", 1))
+            parent = made
+        return parent
+
+    def drive_answer(self, files, sid="s1", parent=None, given=None):
+        """The hook's Act on a Drive search whose answer lists files (in the child's folder unless said)."""
+        where = self.child_folder if parent is None else parent
+        answer = {"files": [{"id": f"1File{i:06d}xyz", "title": t, **({"parentId": where} if where else {})}
+                            for i, t in enumerate(files)]}
+        return Act(self.port).run(Event("PostToolUse", "mcp__caaed075-x__search_files", given or {"query": "q"}, sid,
+                                        "/w", answer), {}, Verdict("allow"))
 
     def accepted_and_merged(self):
         github = FakeGitHub(self.repo)
@@ -47,22 +70,18 @@ class SyncedTest(Scenario):
         self.assertNotIn("orch", store.begin(self.port, "s1", "manual", tag="bad tag")["title"])
 
     def test_the_hook_keeps_a_childs_copy_from_drives_own_answer(self):
-        draft = self.port.ticket("s1")["draft"]
-        notes = self.drive_answer([title("session_child0001", draft, "hello"),
-                                   title("session_other999", draft, "hello"),   # another session's copy
-                                   title("session_child0001", "pd-other", "hello")])  # another plan's
+        """s3.synced: a child- copy in the child's folder is its copy; the folder tells whose, not the name."""
+        notes = self.drive_answer([title(), "parent-close-2026-11-22-1030-3.db.gz", "notes.txt"])
         self.assertEqual(len(notes), 1)
         stored = self.port.ticket("s1")["crew"]["hello"]["stored"]
         self.assertEqual(stored["fileId"], "1File000000xyz")
-        self.assertEqual(self.drive_answer([title("session_child0001", draft, "hello")], sid="s9"), [])
+        self.assertEqual(self.drive_answer([title(seq=9)], parent="1SomeOtherFolder01"), [])  # not a child's folder
+        self.assertEqual(self.drive_answer([title(seq=9)], sid="s9"), [])  # not this session's plan
 
-    def test_a_copy_named_by_the_childs_own_id_from_its_receipt_is_its_own(self):
-        """In the cloud a child's harness knows itself by another id than its cloud session's (found live)."""
-        self.hand_back(receipt={"session": "8aa3f275-9f8b-56b3"})
-        self.check()
-        draft = self.port.ticket("s1")["draft"]
-        self.assertEqual(len(self.drive_answer([title("8aa3f275-9f8b-56b3", draft, "hello")])), 1)
-        self.assertEqual(self.drive_answer([title("someone-else", draft, "hello")]), [])
+    def test_a_search_in_the_childs_folder_tells_whose_copy_it_is(self):
+        """An answer that names no parent: the folder the search names (parentId = ...) is the copy's."""
+        given = {"query": f"title contains 'child-' and parentId = '{self.child_folder}'"}
+        self.assertEqual(len(self.drive_answer([title()], parent="", given=given)), 1)
 
     def test_close_delivers_only_when_every_child_is_in_the_store(self):
         self.accepted_and_merged()
@@ -70,30 +89,23 @@ class SyncedTest(Scenario):
         self.assertIn("Not synced yet: hello (no copy found)", text)
         self.assertNotIn("send_message", text)  # no message reaches a child: search again, then ask the user
         self.assertIn("search again a little later", text)
-        self.assertIn(f"title contains 'orch.{self.port.ticket('s1')['draft']}.' and '{FOLDER}' in ancestors", text)
+        self.assertIn(f"title contains 'child-' and '{FOLDER}' in ancestors", text)
         self.assertEqual(self.port.ticket("s1")["state"], "open")
-        draft = self.port.ticket("s1")["draft"]
-        self.drive_answer([title("session_child0001", draft, "hello", seconds=time.time() - 3600)])
+        self.drive_answer([title(seconds=time.time() - 3600)])
         self.assertIn("older than its handback", land.close(self.port, "s1", folder=FOLDER))
-        self.drive_answer([title("session_child0001", draft, "hello")])
+        self.drive_answer([title(seq=3)])
         text = land.close(self.port, "s1", folder=FOLDER)
         self.assertIn("is delivered", text)
-        self.assertIn(f"orch.{draft}.parent", text)  # the parent saves its own ledger too
+        self.assertIn("parent-close", text)  # the parent saves its own ledger too, in the plan's folder
 
-    def test_the_search_reads_every_folder_of_the_store(self):
-        """s4.synced.anywhere: a child's final copy is in its subtask folder, its safety copies in db, older runs' in
-        the store folder: one search by name under the store folder finds them all, with or without db known."""
+    def test_one_search_under_the_store_finds_every_child_copy(self):
+        """s4.synced.anywhere: one search for child- copies under the store folder; no db folder is named."""
         self.accepted_and_merged()
-        draft = self.port.ticket("s1")["draft"]
-        with mock.patch.dict("os.environ", {store.ENV: FOLDER}):
-            for db in ("", "1DbFolderId000001"):
-                if db:
-                    self.port.write(lambda con, rec: store.note(con, store.FOLDER, "db", FOLDER, db, "s1", 1))
-                text = land.close(self.port, "s1", folder=FOLDER)
-                self.assertIn(f"search_files with the query: title contains 'orch.{draft}.' and '{FOLDER}' in "
-                              "ancestors", text)
-                self.assertNotIn("parentId", text)
-        self.drive_answer([title("session_child0001", draft, "hello")])  # found by its name, in whatever folder
+        text = land.close(self.port, "s1", folder=FOLDER)
+        self.assertIn(f"search_files with the query: title contains 'child-' and '{FOLDER}' in ancestors", text)
+        self.assertNotIn("db folder", text)
+        self.assertNotIn("parentId", text)
+        self.drive_answer([title()])
         self.assertIn("is delivered", land.close(self.port, "s1", folder=FOLDER))
 
     def test_a_child_that_can_never_upload_passes_only_with_the_users_allow(self):
@@ -116,7 +128,7 @@ class SyncedTest(Scenario):
         Act(self.port).run(Event("PostToolUse", "AskUserQuestion", {}, "s1", "/w"),
                            {"answers": {form["question"]: "hello"}}, Verdict("allow"))
         self.assertIn("not archived yet", cleanup.remove(self.port, "s1", FOLDER))
-        self.drive_answer([title("session_child0001", self.port.ticket("s1")["draft"], "hello")])
+        self.drive_answer([title()])
         self.assertIn("archive_session", cleanup.remove(self.port, "s1", FOLDER))  # the tick waited
 
 

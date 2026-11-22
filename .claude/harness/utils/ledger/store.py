@@ -2,14 +2,16 @@
 kept as rows of pl_notes, so the schema stays the pinned one and every copy carries its own story:
 
   store.ledger    key = the ledger's id, given once: a ledger that starts again on a new machine is another ledger
-  store.export    key = the copy's number, target = its file name, text = who and when (ledger, seq, session, reason,
-                  at, commit, repo, branch, harness, mark); written before the copy is made, so the copy holds it
-  store.uploaded  key = the copy's number, target = its file name, text = the Drive file's id; written when the
-                  hook sees an MCP tool's create_file answer with that file
+  store.export    key = the copy's number, target = its long name, text = who and when (ledger, seq, session, reason,
+                  at, commit, repo, branch, harness, mark, name: its short Drive name); written before the copy is made,
+                  so the copy holds it
+  store.uploaded  key = the copy's number, target = the name it has in Drive, text = the Drive file's id; written when
+                  the hook sees an MCP tool's create_file answer with that file
   store.asked     key = the mark a turn was held for, so a turn is held once for the same work
   store.folder    target = a folder's name, key = its parent's Drive id, text = its own Drive id; written when the
-                  hook sees a Drive answer show it (made, or listed by a search): db or tickets under the store folder
-                  (placed), or a level of a project, plan or subtask path (layout.py, with its store.path rows)
+                  hook sees a Drive answer show it (made, or listed by a search): a level of a project, plan or child
+                  path of the project tree (layout.py, with its store.path rows); the old db and tickets folders take
+                  no new file
   store.ticket    target = a ticket file's name, key = its sha256 (utils/orchestra/issues.py); store.ticket_uploaded
                   its Drive id, when the hook sees create_file answer with it
 
@@ -24,7 +26,7 @@ import re
 import sqlite3
 import time
 import uuid
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from harness.utils.ledger.db import pinned
 from harness.utils.shapes import PlanStore, SavedCopy, StoreRecord
@@ -42,7 +44,7 @@ COUNTED = (("commit", "SELECT COUNT(*) AS n FROM rec_commits"),
            ("push or merge request", "SELECT COUNT(*) AS n FROM pl_git_audit"))
 NEWEST = "SELECT key, target, text, at FROM pl_notes WHERE kind = ? ORDER BY at DESC, rowid DESC LIMIT 1"
 FILE_ID = re.compile(r'\\*"id\\*"\s*:\s*\\*"([A-Za-z0-9_-]{10,})')
-FOLDER, PLACES = "store.folder", ("db", "tickets")  # the store's subfolders: ledger copies, ticket files
+FOLDER = "store.folder"  # a folder of the project tree (layout.py)
 FOLDER_MIME = "application/vnd.google-apps.folder"
 TICKET, TICKET_UP = "store.ticket", "store.ticket_uploaded"  # a ticket file made (key: its sha256), and uploaded
 
@@ -110,7 +112,7 @@ def mark(port: PlanStore) -> list[int]:
 
 
 def begin(port: PlanStore, sid: str, reason: str, where: Optional[dict[str, str]] = None,
-          now: Optional[float] = None, tag: str = "") -> StoreRecord:
+          now: Optional[float] = None, tag: str = "", name: Optional[Callable[[int, int], str]] = None) -> StoreRecord:
     """Keep the record of a new copy (and the ledger's id, the first time) and answer it: {ledger, seq, title, ...}.
 
     Args:
@@ -122,6 +124,8 @@ def begin(port: PlanStore, sid: str, reason: str, where: Optional[dict[str, str]
         tag: the plan marker of a session of an orchestra run, "orch.<plan id>.<child name or parent>"
             (utils/orchestra/crew.store_tag); it goes in the title before the commit, so one Drive search lists
             every copy of a run; "" for none (a tag of another shape is left out).
+        name: name(seq, at ms) -> the copy's short Drive name (layout.short_name), kept as the record's name; None
+            keeps none.
 
     Returns:
         The record kept in pl_notes (StoreRecord): its title is the copy's file name.
@@ -143,7 +147,7 @@ def begin(port: PlanStore, sid: str, reason: str, where: Optional[dict[str, str]
                  f"{commit}__{schema}.db")
         record = {"ledger": ledger, "seq": seq, "title": title, "session": str(sid or ""), "reason": reason, "at": at,
                   "commit": commit, "schema": schema, "mark": mark_of(con), **({"plan": plan} if plan else {}),
-                  **(where or {})}
+                  **({"name": name(seq, at)} if name else {}), **(where or {})}
         note(con, EXPORT, title, seq, json.dumps(record, sort_keys=True), sid, at)
         return record
     return port.write(change)
@@ -208,8 +212,8 @@ def asked(port: PlanStore, sid: str) -> None:
 
 
 def uploaded(port: PlanStore, event: Event) -> list[str]:
-    """Keep that the store holds a copy, when an MCP tool's create_file answered with a file of a copy's name; the
-    note for the model. Anything else (another file, an answer without the file) keeps nothing. The server is not
+    """Keep that the store holds a copy, when an MCP tool's create_file answered with a file of a copy's long name or
+    its short Drive name (the record's name); the note for the model. Anything else (another file, an answer without the file) keeps nothing. The server is not
     told by its name: Claude Code names a connector's tools by its name (mcp__Google_Drive__create_file) or by an id
     (mcp__caaed075-...__create_file); a copy's name is its own, so the name of the file is what tells.
 
@@ -226,6 +230,9 @@ def uploaded(port: PlanStore, event: Event) -> list[str]:
     title = str((event.input or {}).get("title") or "")
     name = title[:-3] if title.endswith(".db.gz") else title  # a gzipped copy (export.py) is the copy of its name
     made = port.rows("SELECT key FROM pl_notes WHERE kind = ? AND target = ?", (EXPORT, name)) if title else []
+    made = made or (port.rows("SELECT key FROM pl_notes WHERE kind = ? AND text LIKE ? ESCAPE '!' ORDER BY at DESC",
+                              (EXPORT, '%"name": ' + re.sub(r"([!%_])", r"!\1", json.dumps(title)) + "%"))
+                    if title else [])
     answer = event.response if isinstance(event.response, str) else json.dumps(event.response, ensure_ascii=False)
     found = FILE_ID.search(answer or "")
     if not found or not re.search(r'\\*"title\\*"\s*:\s*\\*"' + re.escape(title), answer or ""):
@@ -253,7 +260,8 @@ def keep_ticket(port: PlanStore, sid: str, title: str, sha256: str, path: str) -
 
 
 def ticket_uploaded(port: PlanStore, event: Event, title: str, file_id: str) -> list[str]:
-    """Keep that the store holds a ticket file the harness made, when Drive answered its create_file with it.
+    """Keep that the store holds a ticket file the harness made, when Drive answered its create_file with it. A ticket
+    is ticket.csv in its child's folder: the file's sha256 in the call (its base64Content reference) tells which.
 
     Args:
         port: the harness ledger (plans, tickets, audit rows).
@@ -262,14 +270,19 @@ def ticket_uploaded(port: PlanStore, event: Event, title: str, file_id: str) -> 
         file_id: the Drive id in the answer.
 
     Returns:
-        ["The store holds the ticket file <title>."] when it is a ticket file the harness made; else [].
+        ["The store holds the ticket file <its local name>."] when it is a ticket file the harness made; else [].
     """
-    if not port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ? AND target = ?", (TICKET, title)):
+    sha = re.match(r"sha256:([0-9a-f]{64}):", str((event.input or {}).get("base64Content") or ""))
+    rows = port.rows("SELECT target FROM pl_notes WHERE kind = ? AND key = ? ORDER BY at DESC LIMIT 1",
+                     (TICKET, sha.group(1))) if sha else []
+    rows = rows or port.rows("SELECT target FROM pl_notes WHERE kind = ? AND target = ?", (TICKET, title))
+    if not rows:
         return []
-    if not ticket_held(port, title):
-        port.write(lambda con, rec: note(con, TICKET_UP, title, file_id, file_id, event.session,
+    name = rows[0]["target"]
+    if not ticket_held(port, name):
+        port.write(lambda con, rec: note(con, TICKET_UP, name, file_id, file_id, event.session,
                                          int(time.time() * 1000)))
-    return [f"The store holds the ticket file {title} (Drive file {file_id})."]
+    return [f"The store holds the ticket file {name} as {title} (Drive file {file_id})."]
 
 
 def ticket_held(port: PlanStore, title: str) -> str:
@@ -284,37 +297,6 @@ def ticket_held(port: PlanStore, title: str) -> str:
     """
     rows = port.rows("SELECT text FROM pl_notes WHERE kind = ? AND target = ? ORDER BY at DESC LIMIT 1", (TICKET_UP, title))
     return rows[0]["text"] if rows else ""
-
-
-def place(port: PlanStore, name: str) -> str:
-    """The Drive id of a subfolder of the store (db or tickets), as a Drive answer showed it under the store folder.
-
-    Args:
-        port: the harness ledger (plans, tickets, audit rows).
-        name: db or tickets.
-
-    Returns:
-        Its id; "" when no answer showed it yet, or no store folder is set.
-    """
-    rows = port.rows("SELECT text FROM pl_notes WHERE kind = ? AND target = ? AND key = ? ORDER BY at DESC, rowid DESC "
-                     "LIMIT 1", (FOLDER, name, folder())) if folder() else []
-    return rows[0]["text"] if rows else ""
-
-
-def find_or_make(name: str, root: str) -> str:
-    """The words of the Drive calls that find a subfolder of the store, or make it when Drive has none.
-
-    Args:
-        name: db or tickets.
-        root: the store folder's id.
-
-    Returns:
-        The text for the model.
-    """
-    return (f"First find the store's {name} folder: search_files with the query: title = '{name}' and mimeType = "
-            f"'{FOLDER_MIME}' and parentId = '{root}'. If Drive lists none, make it: create_file with title {name}, "
-            f"contentMimeType {FOLDER_MIME}, parentId {root}. The harness reads Drive's answer and keeps the folder's "
-            f"id; that id is the parentId below.")
 
 
 def folder_entries(answer: object) -> list[dict[str, object]]:
@@ -341,35 +323,6 @@ def folder_entries(answer: object) -> list[dict[str, object]]:
         for value in answer:
             out += folder_entries(value)
     return out
-
-
-def placed(port: PlanStore, event: Event) -> list[str]:
-    """Keep the id of a subfolder of the store (db or tickets) that a Drive tool's answer shows: a folder of that name
-    whose parent is the store folder (its parentId or parents), or listed by a call that names the store folder. The
-    folders of a project, plan or subtask are layout.placed's.
-
-    Args:
-        port: the harness ledger (plans, tickets, audit rows).
-        event: the PostToolUse hook call of an MCP tool; its input and response are read.
-
-    Returns:
-        A note per subfolder newly kept.
-    """
-    root = folder()
-    if not root or not str(event.tool or "").startswith("mcp__") or event.kind != "PostToolUse":
-        return []
-    asked = json.dumps(event.input or {}, ensure_ascii=False)
-    found = {}
-    for entry in folder_entries(event.response):
-        name, parents = entry.get("title") or entry.get("name"), entry.get("parents")
-        parent = entry.get("parentId") or (parents[0] if isinstance(parents, list) and parents else None)
-        if name in PLACES and entry.get("mimeType") == FOLDER_MIME and (parent == root or (not parent and root in asked)):
-            found[str(name)] = str(entry["id"])
-    news = {n: i for n, i in found.items() if place(port, n) != i}
-    at = int(time.time() * 1000)
-    if news:
-        port.write(lambda con, rec: [note(con, FOLDER, n, root, i, event.session, at) for n, i in news.items()])
-    return [f"The store's {n} folder is Drive folder {i}." for n, i in news.items()]
 
 
 def status(port: PlanStore) -> str:
