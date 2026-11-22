@@ -200,5 +200,46 @@ class StepsTest(unittest.TestCase):
         self.assertEqual(self.port.ticket("s1")["phase"], "execute")
 
 
+class NewRepoTest(unittest.TestCase):
+    """s1.first-commit and s1.not-new: the root commit of a new repository (no commit here, none on its remote) is
+    made on main; a remote that holds a branch keeps main protected."""
+    README = {"title": "Add the readme", "what": ["the first commit"], "files": ["README.md"], "tests": []}
+
+    def setUp(self):
+        from harness.tests.e2e import tree
+        self.claude_dir = copy_tree(self)
+        self.port = LedgerPort(self.claude_dir)
+        self.origin, self.repo = tree(self, {}), tree(self, {})
+        git(self.origin, "init", "-q", "--bare", "-b", "main")
+        for args in (("init", "-q", "-b", "main"), ("config", "user.name", "t"), ("config", "user.email", "t@t"),
+                     ("remote", "add", "origin", str(self.origin))):
+            git(self.repo, *args)
+
+    def take(self):
+        from harness.utils.plan import desk
+        normal = {**desk.normalize(desk.clean(self.README)), "root": str(self.repo)}
+        plan_id, _, q = self.port.present(normal, sid="s1")
+        approvals(self.port, "s1", {q: YES})
+        (self.repo / "README.md").write_text("# New\n", encoding="utf-8")
+        verify(self.port, ["{python}", "-c", "pass"], plan_id)
+
+    def test_the_first_commit_of_a_new_repository_is_made_on_main(self):
+        self.take()
+        self.assertIn("Committed", step_done(self.port, "s1", "Add README"))
+        self.assertEqual(git(self.repo, "log", "--format=%s %P").split("\n")[:-1], ["Add README "])  # a root commit
+        self.assertEqual(git(self.repo, "symbolic-ref", "--short", "HEAD").strip(), "main")
+        self.assertEqual(len(self.port.ticket("s1")["commits"]), 1)
+
+    def test_a_repo_whose_remote_has_a_branch_is_no_new_repository(self):
+        from harness.tests.e2e import git_repo
+        work = git_repo(self, {"a.py": "X = 1\n"})
+        git(work, "push", "-q", str(self.origin), "work:main")
+        self.take()
+        with self.assertRaises(StepError) as caught:
+            step_done(self.port, "s1", "Add README")
+        self.assertIn("the repository moved", str(caught.exception))
+        self.assertEqual(git(self.repo, "ls-files"), "")
+
+
 if __name__ == "__main__":
     unittest.main()
