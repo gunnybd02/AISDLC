@@ -2,10 +2,11 @@
 kept as rows of pl_notes, so the schema stays the pinned one and every copy carries its own story:
 
   store.ledger    key = the ledger's id, given once: a ledger that starts again on a new machine is another ledger
-  store.export    key = the copy's number, target = its file name, text = who and when (ledger, seq, session, reason,
-                  at, commit, repo, branch, harness, mark); written before the copy is made, so the copy holds it
-  store.uploaded  key = the copy's number, target = its file name, text = the Drive file's id; written when the
-                  hook sees an MCP tool's create_file answer with that file
+  store.export    key = the copy's number, target = its long name, text = who and when (ledger, seq, session, reason,
+                  at, commit, repo, branch, harness, mark, name: its short Drive name); written before the copy is made,
+                  so the copy holds it
+  store.uploaded  key = the copy's number, target = the name it has in Drive, text = the Drive file's id; written when
+                  the hook sees an MCP tool's create_file answer with that file
   store.asked     key = the mark a turn was held for, so a turn is held once for the same work
   store.folder    target = a folder's name, key = its parent's Drive id, text = its own Drive id; written when the
                   hook sees a Drive answer show it (made, or listed by a search): db or tickets under the store folder
@@ -24,7 +25,7 @@ import re
 import sqlite3
 import time
 import uuid
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from harness.utils.ledger.db import pinned
 from harness.utils.shapes import PlanStore, SavedCopy, StoreRecord
@@ -110,7 +111,7 @@ def mark(port: PlanStore) -> list[int]:
 
 
 def begin(port: PlanStore, sid: str, reason: str, where: Optional[dict[str, str]] = None,
-          now: Optional[float] = None, tag: str = "") -> StoreRecord:
+          now: Optional[float] = None, tag: str = "", name: Optional[Callable[[int, int], str]] = None) -> StoreRecord:
     """Keep the record of a new copy (and the ledger's id, the first time) and answer it: {ledger, seq, title, ...}.
 
     Args:
@@ -122,6 +123,8 @@ def begin(port: PlanStore, sid: str, reason: str, where: Optional[dict[str, str]
         tag: the plan marker of a session of an orchestra run, "orch.<plan id>.<child name or parent>"
             (utils/orchestra/crew.store_tag); it goes in the title before the commit, so one Drive search lists
             every copy of a run; "" for none (a tag of another shape is left out).
+        name: name(seq, at ms) -> the copy's short Drive name (layout.short_name), kept as the record's name; None
+            keeps none.
 
     Returns:
         The record kept in pl_notes (StoreRecord): its title is the copy's file name.
@@ -143,7 +146,7 @@ def begin(port: PlanStore, sid: str, reason: str, where: Optional[dict[str, str]
                  f"{commit}__{schema}.db")
         record = {"ledger": ledger, "seq": seq, "title": title, "session": str(sid or ""), "reason": reason, "at": at,
                   "commit": commit, "schema": schema, "mark": mark_of(con), **({"plan": plan} if plan else {}),
-                  **(where or {})}
+                  **({"name": name(seq, at)} if name else {}), **(where or {})}
         note(con, EXPORT, title, seq, json.dumps(record, sort_keys=True), sid, at)
         return record
     return port.write(change)
@@ -208,8 +211,8 @@ def asked(port: PlanStore, sid: str) -> None:
 
 
 def uploaded(port: PlanStore, event: Event) -> list[str]:
-    """Keep that the store holds a copy, when an MCP tool's create_file answered with a file of a copy's name; the
-    note for the model. Anything else (another file, an answer without the file) keeps nothing. The server is not
+    """Keep that the store holds a copy, when an MCP tool's create_file answered with a file of a copy's long name or
+    its short Drive name (the record's name); the note for the model. Anything else (another file, an answer without the file) keeps nothing. The server is not
     told by its name: Claude Code names a connector's tools by its name (mcp__Google_Drive__create_file) or by an id
     (mcp__caaed075-...__create_file); a copy's name is its own, so the name of the file is what tells.
 
@@ -226,6 +229,9 @@ def uploaded(port: PlanStore, event: Event) -> list[str]:
     title = str((event.input or {}).get("title") or "")
     name = title[:-3] if title.endswith(".db.gz") else title  # a gzipped copy (export.py) is the copy of its name
     made = port.rows("SELECT key FROM pl_notes WHERE kind = ? AND target = ?", (EXPORT, name)) if title else []
+    made = made or (port.rows("SELECT key FROM pl_notes WHERE kind = ? AND text LIKE ? ESCAPE '!' ORDER BY at DESC",
+                              (EXPORT, '%"name": ' + re.sub(r"([!%_])", r"!\1", json.dumps(title)) + "%"))
+                    if title else [])
     answer = event.response if isinstance(event.response, str) else json.dumps(event.response, ensure_ascii=False)
     found = FILE_ID.search(answer or "")
     if not found or not re.search(r'\\*"title\\*"\s*:\s*\\*"' + re.escape(title), answer or ""):

@@ -1,13 +1,16 @@
-"""Layout: the folders of the store for delegated plans (the user's design of 2026-11-21):
+"""Layout: the store as one tree per project (the user's design of 2026-11-22). Every ledger copy and ticket goes in
+it; the store's old db and tickets folders take no new file:
 
-  store/<project>/P<plan>-<title>/            the parent's final ledger copy (plan-close)
-  store/<project>/P<plan>-<title>/<child>/    the child's ticket CSV and its final ledger copy (stop)
+  store/<project>/                             a copy made while no plan is open (session-...)
+  store/<project>/P<plan>-<title>/             a normal plan's copies (plan-...), an orchestra parent's (parent-...)
+  store/<project>/P<plan>-<title>/<child>/     a child's ticket.csv and its copies (child-...)
 
-The project is the repository's name. Copies made along the way (turn-end, handback, push) stay in the store's db
-folder as the safety net (store.py). Harness code cannot call Drive: path_words gives the model the calls that find or
-make each level not known yet, and keeps the path as asked (store.path rows); placed, run by the hook on each Drive
-answer, keeps a level's id (store.folder rows: target its name, key its parent's id) when its name is on an asked path
-and its parent is the store folder or a folder already kept. The first folder seen for a name and parent counts."""
+The project is the repository's name. A copy's Drive name is short (short_name): <scope>-<why>-<UTC date>-<time>-<copy
+number>.db.gz; its long name stays its record's title and its local file's name (store.begin). Harness code cannot call
+Drive: path_words gives the model the calls that find or make each level not known yet, and keeps the path as asked
+(store.path rows); placed, run by the hook on each Drive answer, keeps a level's id (store.folder rows: target its
+name, key its parent's id) when its name is on an asked path and its parent is the store folder or a folder already
+kept. The first folder seen for a name and parent counts."""
 from __future__ import annotations
 
 import json
@@ -21,6 +24,7 @@ from harness.utils.shapes import PlanStore, Ticket
 if TYPE_CHECKING:
     from harness.utils.contracts import Event
 
+WHY = {"plan-close": "close", "turn-end": "turn"}  # a reason's word in a copy's name; the others are their own
 PATH = "store.path"  # target = a folder path the harness asked for (names joined by /), key = the store folder's id
 SLUG = re.compile(r"[^a-z0-9]+")
 PARENT_ASKED = re.compile(r"parentId\s*=\s*\\*'([A-Za-z0-9_-]{10,})")  # the folder a search call names
@@ -67,24 +71,45 @@ def plan_path(repo_url: str, plan: int | str, title: str, child: str = "") -> li
     return [project_of(repo_url), f"P{plan}-{slug(title)}"] + ([child] if child else [])
 
 
-def copy_path(ticket: Optional[Ticket], reason: str) -> list[str]:
-    """The folder a ledger copy goes to, when it is a final copy of an orchestra run: a child's stop copy to its
-    subtask folder (the path its brief names), a parent's plan-close copy to its plan's folder. Every other copy goes
-    to the store's db folder ([]): the safety net while the work runs.
+def scope_path(ticket: Optional[Ticket], reason: str, repo: str = "") -> tuple[str, list[str]]:
+    """The scope of a ledger copy and the folder it goes to: a child's copy to its subtask folder (the path its brief
+    names), an orchestra parent's or a normal plan's to its plan's folder while the plan is open (and at its close),
+    any other copy to its project's folder.
 
     Args:
         ticket: the session's newest ticket.
         reason: the copy's reason (store.REASONS).
+        repo: the name of the repository the copy is asked from; the project when no plan names one.
 
     Returns:
-        The path's names from the store folder down; [] for the db folder.
+        (child, parent, plan or session; the path's names from the store folder down).
     """
-    role = (ticket or {}).get("child")
+    ticket = ticket or {}
+    plan = ticket.get("plan") or {}
+    project = (run_path(plan) or [project_of(repo)])[0]
+    role = ticket.get("child")
     if isinstance(role, dict):
         path = ((role.get("record") or {}).get("store") or {}).get("path")
-        return [str(n) for n in path] if reason == "stop" and isinstance(path, list) and path else []
-    plan = (ticket or {}).get("plan") or {}
-    return run_path(plan) if reason == "plan-close" and plan.get("children") else []
+        return "child", ([str(n) for n in path] if isinstance(path, list) and path else [project])
+    if plan and (ticket.get("state") == "open" or reason == "plan-close") and run_path(plan):
+        return ("parent" if plan.get("children") else "plan"), run_path(plan)
+    return "session", [project]
+
+
+def short_name(scope: str, reason: str, at_ms: int, seq: int) -> str:
+    """A copy's Drive name: <scope>-<why>-<UTC date>-<time>-<copy number>.db.gz, e.g. child-stop-2026-11-22-1030-12.db.gz.
+
+    Args:
+        scope: child, parent, plan or session (scope_path).
+        reason: the copy's reason (store.REASONS); plan-close is close, turn-end is turn.
+        at_ms: when the copy was asked, in ms.
+        seq: the copy's number in its ledger, which keeps the name one of a kind.
+
+    Returns:
+        The name.
+    """
+    stamp = time.strftime("%Y-%m-%d-%H%M", time.gmtime(at_ms / 1000))
+    return f"{scope}-{WHY.get(reason, reason)}-{stamp}-{seq}.db.gz"
 
 
 def run_path(plan: dict, child: str = "") -> list[str]:

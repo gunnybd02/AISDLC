@@ -145,6 +145,23 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(synced.COPY.match(child + ".gz")["name"], "api")
         self.assertEqual(synced.COPY.match(child)["name"], "api")  # the copies made before stay readable
 
+    def test_a_copy_uploaded_by_its_short_name_is_held_once(self):
+        """s1.short-name: the record keeps the short Drive name; Drive answering with it records that copy as held,
+        once, and two copies of the same minute keep their own names (the copy number)."""
+        first = store.begin(self.port, "s1", "turn-end", now=0,
+                            name=lambda seq, ms: layout.short_name("child", "turn-end", ms, seq))
+        second = store.begin(self.port, "s1", "turn-end", now=1,
+                             name=lambda seq, ms: layout.short_name("child", "turn-end", ms, seq))
+        self.assertEqual((first["name"], second["name"]),
+                         ("child-turn-1970-01-01-0000-1.db.gz", "child-turn-1970-01-01-0000-2.db.gz"))
+        answer = {"id": "1ShortNameFile001", "title": second["name"]}
+        event = Event("PostToolUse", DRIVE, {"title": second["name"]}, "s1", "/w", answer)
+        self.assertEqual(store.uploaded(self.port, event), [f"The store holds copy 2 of this ledger: {second['name']}."])
+        store.uploaded(self.port, event)
+        self.assertEqual(len(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = 'store.uploaded'")), 1)
+        self.assertEqual((store.saved(self.port)["seq"], store.saved(self.port)["title"]), (2, second["name"]))
+        self.assertEqual(layout.short_name("plan", "plan-close", 0, 7), "plan-close-1970-01-01-0000-7.db.gz")
+
     def test_work_is_unsaved_until_a_copy_made_after_it_is_in_the_store(self):
         self.assertEqual(store.unsaved(self.port), [])  # an empty ledger owes nothing
         self.commit("aaaaaaa1")

@@ -80,13 +80,15 @@ class ExportActionTest(unittest.TestCase):
         self.assertIn("is not a folder", lost.text)
 
     def test_the_answer_is_the_drive_call_of_a_copy_that_holds_its_own_record(self):
-        for result, folder in ((self.export("folder-from-env-1"), "folder-from-env-1"),
-                               (self.export("folder-from-env-1", folder="folder-given-22", reason="push"),
-                                "folder-given-22")):
-            self.assertFalse(result.is_error, result.text)
-            self.assertIn(f"parentId = '{folder}'", result.text)  # db is found (or made) in that folder first
-            self.assertIn("  parentId: <the id of the db folder Drive gave>", result.text.splitlines())
-            self.assertIn("create_file", result.text)
+        first = self.export("folder-from-env-1")
+        self.assertFalse(first.is_error, first.text)
+        self.assertIn("parentId = 'folder-from-env-1'", first.text)  # its project folder is found (or made) first
+        self.assertIn("  parentId: <the id Drive gave for project>", first.text.splitlines())
+        self.assertRegex(first.text, r"  title: session-manual-\d{4}-\d\d-\d\d-\d{4}-1\.db\.gz\n")
+        result = self.export("folder-from-env-1", folder="folder-given-22", reason="push")
+        self.assertFalse(result.is_error, result.text)
+        self.assertIn("  parentId: folder-given-22", result.text.splitlines())  # a folder given by hand: directly
+        self.assertIn("create_file", result.text)
         (copy,) = (self.work / ".harness-export").glob("s-export-test__*.db.gz")  # one copy a session, gzipped
         self.assertRegex(copy.name,
                          r"^s-export-test__[0-9a-f]{6}-002__\d{8}T\d{6}Z__push__nocommit__s[0-9a-f]{8}\.db\.gz$")
@@ -103,35 +105,45 @@ class ExportActionTest(unittest.TestCase):
                          (copy.name, 2, "s-export-test", "push"))
         self.assertTrue(self.export("folder-from-env-1", reason="later").is_error)
 
-    def test_a_final_copy_of_an_orchestra_run_goes_to_its_plan_or_subtask_folder(self):
-        """s2.export.place: a child's stop copy goes to the subtask folder its brief names, the parent's plan-close
-        copy to its plan folder; every other copy, and a session with no run, goes to the db folder."""
+    def test_each_copy_goes_to_its_folder_of_the_project_tree(self):
+        """s1.scope-folder and s1.short-name: a child's copies go to the subtask folder its brief names, a plan's (an
+        orchestra parent's or a normal one's) to its plan folder while it is open and at its close, any other copy to
+        its project's folder; each has a short Drive name. No copy goes to the db folder."""
         from harness.utils.plan import tickets
         sid, sub = "s-export-test", ["AISDLC", "P51-login", "api"]
 
         def ticket(**keys):
             self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank(sid), **keys}))
 
-        def parent_id(**args):
+        def placed(**args):
             result = self.export("1RootFolderId0001", **args)
             self.assertFalse(result.is_error, result.text)
-            return result.text.split("parentId: ", 1)[1].split("\n", 1)[0], result.text
-        self.assertEqual(parent_id(reason="stop")[0], "<the id of the db folder Drive gave>")  # no run: db
+            self.assertNotIn("db folder", result.text)
+            return (result.text.split("parentId: ", 1)[1].split("\n", 1)[0],
+                    result.text.split("  title: ", 1)[1].split("\n", 1)[0], result.text)
+        where, name, _ = placed(reason="stop")  # no plan, no role: the project's own folder
+        self.assertEqual(where, "<the id Drive gave for project>")
+        self.assertRegex(name, r"^session-stop-\d{4}-\d\d-\d\d-\d{4}-\d+\.db\.gz$")
         ticket(draft="pd-abc", child={"name": "api", "draft": "pd-abc", "record": {"store": {"path": sub}}})
-        where, text = parent_id(reason="stop")
-        self.assertEqual(where, "<the id Drive gave for api>")
+        for reason, word in (("stop", "stop"), ("turn-end", "turn"), ("handback", "handback"), ("push", "push")):
+            where, name, text = placed(reason=reason)
+            self.assertEqual(where, "<the id Drive gave for api>")
+            self.assertTrue(name.startswith(f"child-{word}-"), name)
         self.assertIn("First find the store's folder AISDLC/P51-login/api", text)
         self.assertIn("title = 'AISDLC' and mimeType = 'application/vnd.google-apps.folder' and parentId = "
                       "'1RootFolderId0001'", text)
-        for reason in ("turn-end", "handback", "push"):  # the safety net while the work runs
-            self.assertEqual(parent_id(reason=reason)[0], "<the id of the db folder Drive gave>")
-        plan = {"id": 51, "title": "Login", "children": [{"name": "api"}],
-                "repos": {"probe": {"url": "https://github.com/gunnybd02/AISDLC"}}}
-        ticket(draft="pd-abc", plan=plan)
-        where, text = parent_id(reason="plan-close")
-        self.assertEqual(where, "<the id Drive gave for P51-login>")
-        self.assertIn("First find the store's folder AISDLC/P51-login,", text)
-        self.assertEqual(parent_id(reason="turn-end")[0], "<the id of the db folder Drive gave>")
+        repos = {"probe": {"url": "https://github.com/gunnybd02/AISDLC"}}
+        for plan, scope in (({"id": 51, "title": "Login", "children": [{"name": "api"}], "repos": repos}, "parent"),
+                            ({"id": 52, "title": "Fix it", "repos": repos}, "plan")):
+            ticket(draft="pd-abc", plan=plan)
+            for reason, word in (("plan-close", "close"), ("turn-end", "turn"), ("push", "push")):
+                where, name, _ = placed(reason=reason)
+                self.assertEqual(where, f"<the id Drive gave for P{plan['id']}-{'login' if scope == 'parent' else 'fix-it'}>")
+                self.assertTrue(name.startswith(f"{scope}-{word}-"), name)
+        ticket(draft="pd-abc", plan={"id": 52, "title": "Fix it", "repos": repos}, state=tickets.CLOSED)
+        where, name, _ = placed(reason="turn-end")  # the plan is closed: the project's folder
+        self.assertEqual(where, "<the id Drive gave for AISDLC>")
+        self.assertTrue(name.startswith("session-turn-"), name)
 
     def test_every_reason_a_harness_text_names_is_one_export_takes(self):
         """s1.export.stop-reason: the stop order asks for reason stop (live run 11: the child fell back to manual);
