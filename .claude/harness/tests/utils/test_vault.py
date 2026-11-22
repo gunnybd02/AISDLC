@@ -36,6 +36,16 @@ class VaultTest(unittest.TestCase):
                 vault.expect(self.state, "f1", bad)
         self.assertEqual(vault.projects(self.state), [])
 
+    def test_the_old_flat_vault_is_removed_and_its_name_reserved(self):
+        """s1.legacy: the flat vault.json of PR 124 is deleted on the next call and never listed as a project."""
+        vault.save(self.state, "Aegis", vault.parse(ENV))
+        old = self.state / vault.FOLDER / "vault.json"
+        old.write_text(json.dumps(vault.parse(ENV)), encoding="utf-8")
+        self.assertEqual(vault.projects(self.state), ["Aegis"])
+        self.assertFalse(old.exists())
+        with self.assertRaises(vault.VaultError):
+            vault.save(self.state, "vault", vault.parse(ENV))
+
     def test_a_key_is_used_only_by_a_program_its_use_line_names(self):
         vault.save(self.state, "Aegis", vault.parse(ENV))
         self.assertEqual(vault.use(self.state, "Aegis", ["DB_PASS"], ["/usr/bin/psql", "-c", "x"]),
