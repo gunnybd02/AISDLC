@@ -5,6 +5,8 @@ open: read.state), so a model uses a key without reading it.
   lines naming the programs that may use a key (a key no use line names is used by no program).
 - expect(state, file_id): the model names the Drive file first (secret.expect); the hook then catches the Drive
   download of exactly that file (caught), keeps its keys and gives the model only their names, never the content.
+  Claude Code saves a downloaded file to its tool-results folder and answers with that path (live test, PR 124): the
+  vault reads that file and deletes it (saved).
 - use(state, keys, command): the values of keys for one command whose program each key's use line names.
 - mask(text, values): each value, its base64 and its hex, made ****.
 A key is hidden by the harness's rules, not by a wall: a command written to leak one can still do it. HTTPS tokens
@@ -27,6 +29,7 @@ FRESH_MS = 10 * 60 * 1000  # an expected download is caught within 10 minutes of
 SHORTEST = 4  # a value shorter than this is not masked (it would mask ordinary words)
 HIDDEN = "****"
 DOWNLOAD = "download_file_content"
+SAVED = re.compile(r"(/[^\s\"'{}]*/tool-results/mcp-[^\s\"'/{}]*blob-[^\s\"'/{}]+)")  # where Claude Code saves a file
 LINE = re.compile(r"^\s*(?:export\s+)?(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>.*?)\s*$")
 USE = re.compile(r"^\s*#\s*use\s+(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?P<progs>.+?)\s*$", re.I)
 
@@ -128,6 +131,28 @@ def texts(value: Any) -> list[str]:
         return [value]
 
 
+def saved(strings: list[str]) -> list[str]:
+    """The texts of the files Claude Code saved a download to (it answers "saved to <tool-results>/mcp-...blob-..."),
+    each file deleted once read, so no copy of the download stays on disk for the model to open.
+
+    Args:
+        strings: the strings of the tool's answer (texts).
+
+    Returns:
+        The text of each saved file named; [] when none is named.
+    """
+    out = []
+    for path in sorted({p for s in strings for p in SAVED.findall(s)}):
+        file = Path(path)
+        try:
+            out.append(file.read_bytes().decode("utf-8", "replace"))
+        except OSError:
+            continue
+        finally:
+            file.unlink(missing_ok=True)
+    return out
+
+
 def caught(state: str | Path, data: dict[str, Any]) -> Optional[Any]:
     """For the PostToolUse of the Drive download of the expected file: keep its keys and give what the model sees in
     place of the answer (the key names only, in the answer's own shape); None for any other call.
@@ -145,7 +170,8 @@ def caught(state: str | Path, data: dict[str, Any]) -> Optional[Any]:
     if not file_id or not expected(state, file_id):
         return None
     (Path(state) / FOLDER / EXPECT).unlink(missing_ok=True)  # one download is caught once
-    found = next((p for p in (parse(t) for t in texts(data.get("tool_response"))) if p["keys"]), None)
+    strings = texts(data.get("tool_response"))
+    found = next((p for p in (parse(t) for t in strings + saved(strings)) if p["keys"]), None)
     if found:
         kept = save(state, found)
         text = (f"The harness kept {len(kept)} key(s) from the .env file; its content is hidden from you: "

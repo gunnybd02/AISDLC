@@ -56,6 +56,20 @@ class VaultTest(unittest.TestCase):
         self.assertEqual(vault.load(self.state)["keys"]["TOKEN"], "tok-12345")
         self.assertIsNone(vault.caught(self.state, self.download("f1", response)))  # caught once
 
+    def test_a_download_saved_to_disk_is_read_and_its_copy_deleted(self):
+        """The live shape (PR 124): Claude Code saves the file and answers with its path."""
+        copy = self.state / "tool-results" / "mcp-Google_Drive-blob-1795339955389-xtknsn.txt"
+        copy.parent.mkdir()
+        copy.write_text(ENV, encoding="utf-8")
+        answer = (f"[Resource from Google_Drive at googledrive://file/f1] Binary content (text/plain, 80 bytes) saved "
+                  f"to {copy}" + '{"id":"f1","title":".env","mimeType":"text/plain","content":"(file sent separately)"}')
+        vault.expect(self.state, "f1")
+        seen = vault.caught(self.state, self.download("f1", answer))
+        self.assertIn("DB_PASS, TOKEN", seen)
+        self.assertNotIn("s3cr3t", seen)
+        self.assertFalse(copy.exists())
+        self.assertEqual(vault.load(self.state)["keys"]["DB_PASS"], "s3cr3t-value")
+
     def test_an_expected_file_with_no_key_still_stays_hidden(self):
         vault.expect(self.state, "f1")
         seen = vault.caught(self.state, self.download("f1", "just some words"))
