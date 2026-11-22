@@ -18,7 +18,7 @@ import re
 import time
 from typing import TYPE_CHECKING, Optional
 
-from harness.utils.ledger.store import FOLDER, FOLDER_MIME, folder, folder_entries, note
+from harness.utils.ledger.store import EXPORT, FOLDER, FOLDER_MIME, UPLOADED, folder, folder_entries, note
 from harness.utils.shapes import PlanStore, Ticket
 
 if TYPE_CHECKING:
@@ -94,6 +94,33 @@ def scope_path(ticket: Optional[Ticket], reason: str, repo: str = "") -> tuple[s
     if plan and (ticket.get("state") == "open" or reason == "plan-close") and run_path(plan):
         return ("parent" if plan.get("children") else "plan"), run_path(plan)
     return "session", [project]
+
+
+def since_of(port: PlanStore, ticket: Optional[Ticket], scope: str) -> int:
+    """Where a copy's slice starts (export.sliced): a plan, parent or child copy from its plan's first event (the
+    ticket's draft: presented, revised, approved...); a session copy from when the newest session copy the store holds
+    was made (a copy from before slices counts as one), so session copies follow one another with no gap and each
+    holds only what is new; 0 (the whole ledger) when the store holds none.
+
+    Args:
+        port: the harness ledger.
+        ticket: the session's newest ticket.
+        scope: the copy's scope (scope_path).
+
+    Returns:
+        The time in ms, or 0.
+    """
+    if scope == "session":
+        for row in port.rows("SELECT key FROM pl_notes WHERE kind = ? ORDER BY at DESC, rowid DESC", (UPLOADED,)):
+            made = port.rows("SELECT text FROM pl_notes WHERE kind = ? AND key = ? LIMIT 1", (EXPORT, row["key"]))
+            record = json.loads(made[0]["text"]) if made else {}
+            if str(record.get("name") or "session-").startswith("session-"):
+                return int(record.get("at") or 0)
+        return 0
+    draft = (ticket or {}).get("draft") or ((ticket or {}).get("child") or {}).get("draft") or ""
+    rows = port.rows("SELECT MIN(at) AS at FROM (SELECT at FROM pl_plan_events WHERE plan_id = ? UNION ALL "
+                     "SELECT at FROM pl_plan_revs WHERE plan_id = ?)", (draft, draft)) if draft else []
+    return int(rows[0]["at"] or 0) if rows else 0
 
 
 def short_name(scope: str, reason: str, at_ms: int, seq: int) -> str:

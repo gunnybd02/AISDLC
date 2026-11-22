@@ -201,9 +201,11 @@ class Export(McpAction):
             ticket = ctx.ports["plans"].ticket(sid) if "plans" in ctx.ports and sid else None
             at = where(into)
             scope, path = layout.scope_path(ticket, reason, at.get("repo", ""))
-            record = store.begin(port, sid, reason, at, tag=crew.store_tag(ticket),
+            since = layout.since_of(port, ticket, scope)  # a slice: this plan's rows, or a session's new rows
+            record = store.begin(port, sid, reason, {**at, **({"since": since} if since else {})},
+                                 tag=crew.store_tag(ticket),
                                  name=lambda seq, ms: layout.short_name(scope, reason, ms, seq))
-            copy = snapshot(port.path, into / FOLDER, record)
+            copy = snapshot(port.path, into / FOLDER, record, since)
         except LedgerError as e:
             raise ActionError(str(e)) from e
         named = {**copy, "title": record["name"]}  # its short Drive name; the local file keeps the long one

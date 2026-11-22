@@ -29,7 +29,26 @@ GZ = ".gz"
 MOST = 3_000_000  # bytes of a gzipped copy one Drive connector call carries (its limit is about 3.1 MB of files)
 
 
-def snapshot(db_path: str | Path, out_dir: str | Path, record: StoreRecord) -> ExportCopy:
+def sliced(con: sqlite3.Connection, since: int) -> None:
+    """Keep in a copy only the rows from since on: in each table that has an at column, rows older than since go (the
+    store's own pl_notes rows stay: the ledger's id and the copies' records); tables with no at column stay whole.
+    The schema is not touched, so the copy is still a ledger copy; join merges slices back, each row once.
+
+    Args:
+        con: the copy, open.
+        since: the time in ms the slice starts at.
+    """
+    names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
+    for table in names:
+        if "at" not in [r[1] for r in con.execute(f'PRAGMA table_info("{table}")')]:
+            continue
+        keep = " AND kind NOT LIKE 'store.%'" if table == "pl_notes" else ""
+        con.execute(f'DELETE FROM "{table}" WHERE at < ?{keep}', (since,))
+    con.commit()
+    con.execute("VACUUM")
+
+
+def snapshot(db_path: str | Path, out_dir: str | Path, record: StoreRecord, since: int = 0) -> ExportCopy:
     """{path, title, sha256, size} of a new gzipped copy of the ledger db_path in out_dir, named by the store's record
     {title, session} with .gz; LedgerError when there is no ledger, the copy's schema is not the pinned one, or the
     gzipped copy is over MOST bytes (the copy is then taken away).
@@ -38,6 +57,7 @@ def snapshot(db_path: str | Path, out_dir: str | Path, record: StoreRecord) -> E
         db_path: the live ledger's file.
         out_dir: the folder the copy goes to (made, with a .gitignore of "*", when missing).
         record: the store's record of the copy (store.begin); its title and session are read.
+        since: when given (ms), the copy is a slice: only the rows from since on (sliced); 0 copies the whole ledger.
 
     Returns:
         The copy (ExportCopy): title <record title>.gz, the hash and size of the gz file; an older copy of the same
@@ -59,6 +79,8 @@ def snapshot(db_path: str | Path, out_dir: str | Path, record: StoreRecord) -> E
     dst, same = sqlite3.connect(work), False
     try:
         src.backup(dst)
+        if since:
+            sliced(dst, since)
         same = fingerprint(dst) == pinned()
     except sqlite3.Error as e:
         raise LedgerError(f"the ledger could not be copied ({type(e).__name__}: {e})") from e
