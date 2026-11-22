@@ -33,10 +33,11 @@ DEMO_SECRET=change-me
 ```
 
 ## Steps
-1. Find the file: the Drive tool `search_files` with `title = '.env' and '<store folder id>' in parents`.
+1. Find the file: the Drive tool `search_files` with `title = '.env' and parentId = '<store folder id>'`.
 2. `run("secret", "expect", {"fileId": "<its id>"})`.
 3. Download it once with the Drive tool `download_file_content` and that fileId, within 10 minutes. The hook keeps
-   the keys; you see only their names. Never download the .env file any other way.
+   the keys; you see only their names. Claude Code saves a downloaded file to its tool-results folder: the hook reads
+   that copy and deletes it. Never download the .env file any other way.
 4. `run("secret", "keys")` lists the names and the programs each may be used by.
 5. `run("secret", "run", {"keys": ["DATABASE_URL"], "command": ["psql", "-c", "select 1"]})`: the keys are
    environment variables of that one command; the value, its base64 and its hex are `****` in its output.
