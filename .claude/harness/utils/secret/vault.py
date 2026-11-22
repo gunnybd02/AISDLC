@@ -28,6 +28,7 @@ from typing import Any, Optional
 
 FOLDER = "secrets"
 EXPECT = "expect.json"
+LEGACY = "vault"  # the flat vault of PR 124 (vault.json): deleted on sight, and no project's name
 PROJECT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")  # a project's name: its vault space's file name
 FRESH_MS = 10 * 60 * 1000  # an expected download is caught within 10 minutes of secret.expect
 SHORTEST = 4  # a value shorter than this is not masked (it would mask ordinary words)
@@ -43,10 +44,11 @@ class VaultError(ValueError):
 
 
 def folder(state: str | Path) -> Path:
-    """The vault's folder in the state folder, made with mode 700 when missing."""
+    """The vault's folder in the state folder, made with mode 700 when missing; the old flat vault is deleted."""
     path = Path(state) / FOLDER
     path.mkdir(parents=True, exist_ok=True)
     os.chmod(path, 0o700)
+    (path / f"{LEGACY}.json").unlink(missing_ok=True)
     return path
 
 
@@ -77,8 +79,9 @@ def parse(text: str) -> dict[str, Any]:
 
 def space(state: str | Path, project: str) -> Path:
     """The file of a project's vault space; VaultError for a name that is no plain word (no slash, no dots)."""
-    if not isinstance(project, str) or not PROJECT.match(project):
-        raise VaultError(f"{project!r} is no project name: letters, digits, - and _ only, as in env/<project>.env")
+    if not isinstance(project, str) or not PROJECT.match(project) or project == LEGACY:
+        raise VaultError(f"{project!r} is no project name: letters, digits, - and _ only, as in env/<project>.env, "
+                         f"and not {LEGACY}")
     return Path(state) / FOLDER / f"{project}.json"
 
 
@@ -107,8 +110,10 @@ def load(state: str | Path, project: str) -> dict[str, Any]:
 def projects(state: str | Path) -> list[str]:
     """The projects whose keys are loaded, sorted."""
     root = Path(state) / FOLDER
-    return sorted(p.stem for p in root.glob("*.json") if p.name != EXPECT and PROJECT.match(p.stem)) \
-        if root.is_dir() else []
+    if not root.is_dir():
+        return []
+    folder(state)  # the old flat vault goes
+    return sorted(p.stem for p in root.glob("*.json") if p.name != EXPECT and PROJECT.match(p.stem) and p.stem != LEGACY)
 
 
 def names(state: str | Path, project: str = "") -> list[str]:
