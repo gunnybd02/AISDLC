@@ -210,8 +210,9 @@ class SayTest(unittest.TestCase):
         text = Question().run(self.ctx(), {"question": "Which status code for a closed account?"})
         self.assertIn("Question 1 is the comment https://github.com/o/r/pull/5#issuecomment-1 on your draft", text)
         Handback().run(self.ctx(), self.REPORT)
-        (m1, p1, f1), (m2, p2, f2) = self.calls
+        (m1, p1, f1), (m2, p2, f2), (m3, p3, _) = self.calls  # the third: the handback makes its draft ready
         self.assertEqual((m1, p1, p2), ("POST", "repos/o/r/issues/5/comments", "repos/o/r/issues/5/comments"))
+        self.assertEqual((m3, p3), ("POST", "repos/o/r/pulls/5/ccr/ready_for_review"))
         self.assertEqual(f1["body"].split("\n\n")[:2], ["**Question of api** (plan 7)",
                                                          "Which status code for a closed account?"])
         meta = talk.read({"body": f1["body"]})
@@ -221,7 +222,7 @@ class SayTest(unittest.TestCase):
         rows = self.port.rows("SELECT key, target, text FROM pl_notes WHERE kind = 'talk.said' ORDER BY rowid")
         self.assertEqual([r["key"] for r in rows], ["question", "handback"])
         self.assertEqual(json.loads(rows[0]["text"])["id"], 901)
-        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(len(self.calls), 3)
 
 
 if __name__ == "__main__":

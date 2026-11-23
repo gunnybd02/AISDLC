@@ -5,6 +5,7 @@ origin."""
 import json
 import subprocess
 import unittest
+from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
 from harness.assemble.engine.runner import Act
@@ -23,14 +24,20 @@ PR = {"repo": "o/r", "number": 5, "url": "https://github.com/o/r/pull/5"}  # the
 
 
 class Talk:
-    """GitHub REST for the comments of the draft #5 of o/r: each post is kept; refuse makes GitHub refuse it."""
+    """GitHub REST for the comments of the draft #5 of o/r: each post is kept; refuse makes GitHub refuse it. The draft
+    made ready (the cloud route) is kept in readied; no_ready makes GitHub refuse only that."""
 
-    def __init__(self, refuse=False):
-        self.posts, self.refuse = [], refuse
+    def __init__(self, refuse=False, no_ready=False):
+        self.posts, self.refuse, self.no_ready, self.readied = [], refuse, no_ready, []
 
     def __call__(self, method, path, fields=None):
         if self.refuse:
             raise GitHubError("gh api POST: Bad Gateway (HTTP 502)")
+        if path.endswith("/ready_for_review"):
+            if self.no_ready:
+                raise GitHubError("gh api POST: Forbidden (HTTP 403)")
+            self.readied.append((method, path))
+            return {}
         assert (method, path) == ("POST", "repos/o/r/issues/5/comments"), (method, path)
         n = 901 + len(self.posts)
         self.posts.append({"id": n, "html_url": f"https://github.com/o/r/pull/5#issuecomment-{n}", "body": fields["body"]})
@@ -259,6 +266,26 @@ class WorkTest(unittest.TestCase):
         self.assertNotIn(".harness", git(self.origin, "ls-tree", "-r", "--name-only", "orch/p7/api"))
         with self.assertRaisesRegex(work.WorkError, "commit is stopped"):
             work.handback(self.port, "c1", REPORT, lambda *a: Verdict("refuse", "a secret"), lambda *a: ALLOW, github)
+
+    def test_the_handback_makes_the_draft_ready_before_its_push(self):
+        """s1.child.ready: at its handback the child makes its draft ready before it pushes, so a CI that skips drafts
+        runs on the handback commit and the parent's check needs no second ring; a refusal is said, the handback goes
+        on and the parent's check makes it ready."""
+        github = Talk()
+        self.take()
+        pushed = []
+        real = work.push
+        with mock.patch.object(work, "push", side_effect=lambda *a: pushed.append(list(github.readied)) or real(*a)):
+            text = work.handback(self.port, "c1", REPORT, lambda *a: ALLOW, lambda *a: ALLOW, github)
+        self.assertEqual(pushed, [[("POST", "repos/o/r/pulls/5/ccr/ready_for_review")]])  # ready before the push
+        self.assertIn("Your draft #5 is ready for review now, so the project's CI runs on your handback.", text)
+        refused = Talk(no_ready=True)
+        self.port.write(lambda con, rec: __import__("harness.utils.plan.tickets", fromlist=["x"]).save(
+            con, {k: v for k, v in self.port.ticket("c1").items() if k != "handback"}))
+        text = work.handback(self.port, "c1", REPORT, lambda *a: ALLOW, lambda *a: ALLOW, refused)
+        self.assertIn("Your draft #5 could not be made ready (gh api POST: Forbidden (HTTP 403)); the orchestrator's "
+                      "check does it.", text)
+        self.assertEqual(len(refused.posts), 1)  # the handback was posted all the same
 
     def test_the_card_plan_stays_open_after_its_last_step_and_the_child_stays_a_child(self):
         self.take()
