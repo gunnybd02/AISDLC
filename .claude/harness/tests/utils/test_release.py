@@ -2,7 +2,7 @@
 current names the one in force and only a whole release can be."""
 import unittest
 
-from harness.utils.gateway.release import build, current, entry_of, publish, release_dir, stamp
+from harness.utils.gateway.release import build, current, entry_of, home_of, publish, release_dir, stamp, work_code
 from harness.tests import tree
 
 CODE = {"harness/a.py": "A = 1\n", "entry/boot.py": "x\n", "harness/entry/hook.py": "h\n", "harness/nets/n.py": "n\n", "harness/tests/test_a.py": "t\n",
@@ -23,6 +23,21 @@ class ReleaseTest(unittest.TestCase):
         self.assertNotEqual(after_test, sha)  # the nets and the tests are inside the harness: part of the release
         (home / "harness" / "a.py").write_text("A = 2\n")
         self.assertNotEqual(stamp(home), after_test)
+
+    def test_the_code_is_found_with_harness_inside_the_home_or_beside_it(self):
+        """s1.code.work: the old layout (.claude/harness/) and the one with harness/ at the repository root give the
+        same code, the same sha and the same release; a home's code folder and a code folder's home go both ways."""
+        code = {k: v for k, v in CODE.items() if k.startswith("harness/")}
+        old = tree(self, {f".claude/{k}": v for k, v in code.items()})
+        new = tree(self, {**code, ".claude/project.json": "{}"})
+        self.assertEqual((work_code(old / ".claude"), work_code(new / ".claude")), (old / ".claude", new))
+        self.assertEqual((home_of(old / ".claude"), home_of(new)), (old / ".claude", new / ".claude"))
+        self.assertEqual(stamp(new / ".claude"), stamp(old / ".claude"))
+        sha = build(new / ".claude")
+        copy = release_dir(new / ".claude", sha)
+        self.assertEqual((copy / "harness" / "a.py").read_text(), "A = 1\n")
+        self.assertEqual([p.name for p in copy.iterdir()], ["harness"])  # the same shape in both layouts
+        self.assertEqual(work_code(copy), copy)
 
     def test_build_copies_the_code_and_publish_puts_it_in_force(self):
         home = tree(self, CODE)
