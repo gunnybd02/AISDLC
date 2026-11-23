@@ -120,12 +120,14 @@ HARNESS_ENV = ("HARNESS_HOME", "HARNESS_CODE", "HARNESS_SESSION")
 def project_env() -> dict[str, str]:
     """The environment a project's tests run with: this process's, without the variables that point at the harness
     in force (its home, its release, its session). With them, a test that starts a harness entry would write to the
-    live home's ledger (found by orchestra's live run: a child's verify left test plans in its live ledger).
+    live home's ledger (found by orchestra's live run: a child's verify left test plans in its live ledger). Python
+    writes no bytecode files: a project without .gitignore kept __pycache__ folders a child's check counted as
+    uncommitted (found by the Aegis live run). The parent's rerun of a child's tests uses it too (orchestra/fetch.py).
 
     Returns:
-        A copy of os.environ without HARNESS_ENV.
+        A copy of os.environ without HARNESS_ENV, with PYTHONDONTWRITEBYTECODE set.
     """
-    return {k: v for k, v in os.environ.items() if k not in HARNESS_ENV}
+    return {**{k: v for k, v in os.environ.items() if k not in HARNESS_ENV}, "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 NOTHING_TO_RUN = ["{python}", "-c", "pass"]  # a plan with no tests: its files' receipt is kept, no test runs
