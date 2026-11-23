@@ -100,8 +100,9 @@ A repository with no CI skips the CI phase. When only the user can decide, ask t
 ## 4. Check, then accept or send back
 The doorbell runs these by itself; call them by hand only when it says so or the user asks.
 1. `run("orchestra", "check", {"name"})`: the head of the pull request must be its handback's commit; the project's CI
-   on it must not be red (red: send it back) and must have finished (running: wait); no CI: skipped. A draft that
-   shows no CI yet is made ready once, so a CI that skips drafts runs. Then it clones the branch merged with the
+   on it must not be red (red: send it back) and must have finished (running: wait); no CI: skipped. The child makes
+   its draft ready at its handback, before it pushes, so a CI that skips drafts runs on the handback commit; a draft
+   that still shows no CI is made ready once here (the fallback), so a CI that skips drafts runs. Then it clones the branch merged with the
    newest base (a conflict names the files: send it back), writes **your own copy** of the locked tests over it (a
    child's changed copy is named and red), and runs them with the unit's command. A card without `acTests` is
    checked the old way: one behaviour per AC, and its own tests run again.

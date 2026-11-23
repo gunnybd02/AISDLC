@@ -21,7 +21,9 @@ from typing import TYPE_CHECKING, Any, Optional
 from harness.utils.contracts import asked, now, refused
 from harness.utils.git.facts import head, top
 from harness.utils.git.run import GitError, git, run_git
+from harness.utils.git.github import GitHubError
 from harness.utils.orchestra import child, talk
+from harness.utils.orchestra import draft as drafts
 from harness.utils.plan import tickets
 from harness.utils.plan.ship import audit
 from harness.utils.shapes import ChildRole, CommitJudge, GitJudge, PlanStore, Ticket
@@ -360,8 +362,31 @@ def handback(port: PlanStore, sid: str, report: dict[str, Any], commit_judge: Co
         raise WorkError(str(e)) from e
     port.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, sid), "handback": {"sha": made["sha"],
                                                                                            "at": now()}}))
+    readied = ready_words(role, github)  # before the push: a CI that skips drafts then runs on the handback commit
     pushed = push(port, sid, git_judge)
     save = ("Save your ledger to the store: run('ledger', 'export', {reason: 'handback'}) and upload the copy as its "
             "answer says (guide('store', 'skills')). " if store_on else "")
-    return (f"Handback posted as the comment {made['url']} on your draft ({made['sha'][:12]}). "
+    return (f"Handback posted as the comment {made['url']} on your draft ({made['sha'][:12]}). {readied}"
             f"{pushed.splitlines()[0]} {save}{STOP}")
+
+
+def ready_words(role: ChildRole, github: Callable[..., Any]) -> str:
+    """Make the child's draft ready for review at its handback (draft.ready_pr), so a CI that skips drafts runs on the
+    handback commit and the parent's check finds no draft to make ready first (live run P76: a second ring). A refusal
+    never stops the handback: the parent's check makes the draft ready then, as before.
+
+    Args:
+        role: the child's role (its brief's draft: record.pr {repo, number, url}).
+        github: call(method, path, fields?) -> the JSON answer.
+
+    Returns:
+        One sentence for the handback's answer; "" when the brief names no draft.
+    """
+    pr = (role.get("record") or {}).get("pr") or {}
+    if not (pr.get("repo") and pr.get("number")):
+        return ""
+    try:
+        drafts.ready_pr(pr, github)
+    except GitHubError as e:
+        return f"Your draft #{pr['number']} could not be made ready ({str(e)[-200:]}); the orchestrator's check does it. "
+    return f"Your draft #{pr['number']} is ready for review now, so the project's CI runs on your handback. "

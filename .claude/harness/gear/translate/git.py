@@ -12,7 +12,9 @@ Everything else that can make a commit is unsafe ({"unsafe": why}):
 - a commit run by a wrapper (env, sudo, xargs, bash -c, eval...), with environment variables, or with a word the
   shell makes when it runs ($ { } * ? [ ~);
 - git with a subcommand that is not a known builtin (an alias may be a commit) or one that commits by another way
-  (cherry-pick, merge, revert, am, rebase, pull, commit-tree, update-ref);
+  (cherry-pick, merge, revert, am, rebase, pull, commit-tree, update-ref), except a fast-forward: merge or pull with
+  --ff-only and no option outside FF_SAFE moves a branch to a commit that exists and makes none (git 2.34 and later:
+  --ff-only wins over pull.rebase);
 - a commit joined to another command, with a global option other than -C, or an option of commit outside the list
   above (an abbreviated --amen is outside it too).
 A line where git only reads or stages (status, diff, add, push...) is no commit.
@@ -37,6 +39,7 @@ NO_COMMIT = {"add", "status", "diff", "log", "show", "branch", "checkout", "swit
 SAFE_SHORT = set("qsv")
 VALUE_SHORT = set("mF")
 SAFE_LONG = {"--quiet", "--signoff", "--verbose", "--allow-empty"}
+FF_SAFE = {"--ff-only", "-q", "--quiet", "-v", "--verbose", "--no-rebase"}  # the options of a fast-forward merge or pull
 VALUE_LONG = {"--message", "--file"}
 SHELL_TOOLS = {"Bash": "bash", "PowerShell": "powershell", "HarnessGit": "bash"}  # HarnessGit: the git block's own
 
@@ -75,6 +78,20 @@ def commit_flags(args: list[str]) -> str:
     return ""
 
 
+def fast_forward(args: list[str]) -> bool:
+    """Whether a merge or a pull only fast-forwards: --ff-only is given and every other option is in FF_SAFE (no
+    --rebase, --no-ff, --squash, --strategy...); the other words are the remote and the refs.
+
+    Args:
+        args: the words after git merge or git pull.
+
+    Returns:
+        True when the command can make no commit.
+    """
+    options = [a for a in args if a.startswith("-")]
+    return "--ff-only" in options and all(a in FF_SAFE for a in options)
+
+
 def git_command(words: list[str], cwd: str) -> Optional[tuple[str, str]]:
     """For a command whose program is git: None when it makes no commit, else (repository, why it is unsafe or "").
 
@@ -95,7 +112,7 @@ def git_command(words: list[str], cwd: str) -> Optional[tuple[str, str]]:
         unsafe = unsafe or f"git {words[i].split('=', 1)[0]} is not an option the gate allows"
         i += 2 if words[i] in ("-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path") else 1
     sub = words[i] if i < len(words) else ""
-    if sub in NO_COMMIT:
+    if sub in NO_COMMIT or (sub in ("merge", "pull") and not unsafe and fast_forward(words[i + 1:])):
         return None
     if sub != "commit":
         unsafe = f"git {sub or '(nothing)'} may commit (an alias, or another way to commit): the gate allows git commit only"

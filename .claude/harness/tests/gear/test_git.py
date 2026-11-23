@@ -91,6 +91,23 @@ class GitCommandsTest(unittest.TestCase):
                 fact = commit_fact(command)
                 self.assertTrue(fact and fact["unsafe"], command)
 
+    def test_a_fast_forward_merge_or_pull_is_no_commit(self):
+        """s3.gate.fast-forward: merge or pull with --ff-only (and only -q, -v, --no-rebase) moves a branch and makes
+        no commit, so a local main can be brought up to date (live run P76); a real merge, --no-ff, --squash, a
+        rebase, another strategy or a global -c still go through the commit gate."""
+        for command in ("git merge --ff-only origin/main", "git -C sub merge -q --ff-only origin/main",
+                        "git pull --ff-only origin main", "git pull --ff-only --no-rebase origin main",
+                        "git pull -v --ff-only"):
+            with self.subTest(command=command):
+                self.assertIsNone(commit_fact(command))
+        for command in ("git merge origin/main", "git merge --no-ff origin/main", "git merge --ff-only --no-ff x",
+                        "git merge --squash --ff-only x", "git merge --ff-only -s ours x", "git pull --rebase --ff-only",
+                        "git pull -r --ff-only", "git pull origin main", "git -c pull.rebase=true pull --ff-only",
+                        "git merge --ff-only x && git commit -m y"):
+            with self.subTest(command=command):
+                fact = commit_fact(command)
+                self.assertTrue(fact and fact["unsafe"], command)
+
     def test_other_commands_are_no_commit(self):
         for command in ("git status", "gitk commit", "git log --grep commit", "bash -c 'ls'", "git add a.py",
                         "git diff --cached", "git push", "ls; git status", "pip install gitpython",
@@ -170,6 +187,14 @@ class GitRulesTest(unittest.TestCase):
         for command in ("git push", "git merge work", "git rebase work", "git pull", "git reset HEAD~1"):
             with self.subTest(on="main", command=command):
                 self.assertIn("git.protected_write", self.found(command))
+
+    def test_a_fast_forward_of_main_passes_the_commit_gate_and_is_asked(self):
+        """s3.gate.fast-forward: on a protected main the fast-forward is no commit for the commit gate, and the
+        protected-branch rule still asks the user (it never refuses)."""
+        self.on_main()
+        self.assertIsNone(GitCommands().translate(bash("git merge --ff-only origin/main", self.repo)).get("git_commit"))
+        self.assertEqual(self.found("git merge --ff-only origin/main"), ["git.protected_write"])
+        self.assertEqual(self.found("git pull --ff-only origin main"), ["git.protected_write"])
 
     def test_p6_the_home_asks_before_it_pushes_to_a_protected_branch(self):
         home = GitView(self.repo / ".claude", ("main",))

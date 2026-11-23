@@ -167,14 +167,31 @@ def ready(ticket: Ticket, name: str, github: Callable[..., Any]) -> Optional[dic
     held = (ticket.get(DRAFTS) or {}).get(name)
     if not held:
         return None
-    if held.get("node"):
-        try:
-            github("POST", "graphql", {"query": READY.format(node=held["node"])})
-        except GitHubError:
-            if not (held.get("repo") and held.get("number")):
-                raise
-            github("POST", READY_ROUTE.format(repo=held["repo"], number=held["number"]), {})
+    ready_pr(held, github)
     return {"number": held.get("number"), "html_url": held.get("url")}
+
+
+def ready_pr(pr: dict[str, Any], github: Callable[..., Any]) -> None:
+    """Mark one draft pull request ready for review: GitHub's GraphQL markPullRequestReadyForReview when its node is
+    known, else (or when GraphQL is refused) READY_ROUTE. The parent's check (ready) and the child's handback
+    (work.handback, which knows only {repo, number, url} from its brief) both make a draft ready here.
+
+    Args:
+        pr: the draft {repo, number, url?, node?}.
+        github: call(method, path, fields?) -> the JSON answer.
+
+    Raises:
+        GitHubError: GitHub refuses (the error of the route, or of GraphQL when the draft names no repo and number).
+    """
+    if pr.get("node"):
+        try:
+            github("POST", "graphql", {"query": READY.format(node=pr["node"])})
+            return
+        except GitHubError:
+            if not (pr.get("repo") and pr.get("number")):
+                raise
+    if pr.get("repo") and pr.get("number"):
+        github("POST", READY_ROUTE.format(repo=pr["repo"], number=pr["number"]), {})
 
 
 def watch_call(entry: dict[str, Any]) -> dict[str, Any]:
