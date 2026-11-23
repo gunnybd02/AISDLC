@@ -1,6 +1,7 @@
 """HookIO: the hook JSON of Claude Code becomes an Event, and a verdict becomes what Claude Code reads. Allow says
-nothing, so Claude Code's own permissions still apply. Only PreToolUse takes a decision; the notes of the act step
-(an approval, a delivery) reach the model as additionalContext when there is no decision to give."""
+nothing, so Claude Code's own permissions still apply; the one exception is a call whose fill tag the harness filled
+(with_input): it is answered allow with the kept call as updatedInput. Only PreToolUse takes a decision; the notes of
+the act step (an approval, a delivery) reach the model as additionalContext when there is no decision to give."""
 from __future__ import annotations
 
 import json
@@ -68,6 +69,30 @@ class HookIO:
         data = json.loads(out) if out.strip() else {}
         data.setdefault("hookSpecificOutput", {"hookEventName": AFTER})["updatedMCPToolOutput"] = shown
         return json.dumps(data, ensure_ascii=False)
+
+    @staticmethod
+    def with_input(out: str, verdict: Verdict, filled: dict) -> str:
+        """The answer of a PreToolUse whose fill tag the harness filled (utils/forge/fill.py): the kept call as
+        updatedInput, which replaces the whole input. Claude Code reads updatedInput with a decision, so the arbiter's
+        own decision on the kept call is passed on (an allowed call says allow; an asked one keeps its ask, so the
+        user sees the filled call); a refused call is answered as it was, with no input.
+
+        Args:
+            out: the harness's answer ("" or its JSON text).
+            verdict: the arbiter's verdict on the kept call.
+            filled: the kept call.
+
+        Returns:
+            The JSON text with hookSpecificOutput.updatedInput set, or out itself for a refusal.
+        """
+        if refused(verdict):
+            return out
+        data = json.loads(out) if out.strip() else {}
+        spec = dict(data.get("hookSpecificOutput") or {"hookEventName": DECIDES})
+        spec.setdefault("permissionDecision", CLAUDE_DECISION.get(verdict.decision, verdict.decision))
+        spec.setdefault("permissionDecisionReason", "The harness filled the call it kept for this fill tag.")
+        spec["updatedInput"] = filled
+        return json.dumps({**data, "hookSpecificOutput": spec}, ensure_ascii=False)
 
     @staticmethod
     def write(event: Event, verdict: Verdict, notes: Sequence[str] = ()) -> str:

@@ -10,14 +10,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from harness.assemble.engine.build import build_runner
+from harness.assemble.engine.build import run_hook
 from harness.assemble.engine.ports import LedgerPort
 from harness.assemble.engine.runner import Act
-from harness.assemble.engine.wire_mcp import items_of
 from harness.mcp.actions.orchestra import Spawn, Started, Tickets
 from harness.mcp.actions.orchestra_parent import Doorbell
 from harness.utils.contracts import YES, ActionContext, Event, Verdict
 from harness.utils.ledger import layout, store
+from harness.utils.forge import fill
 from harness.utils.orchestra import issues, talk
 from harness.utils.plan import desk, render
 from harness.utils.plan.approval import approvals
@@ -65,6 +65,13 @@ class DrillTest(unittest.TestCase):
     def hook(self, tool, given, answer, kind="PostToolUse"):
         """The hook's Act on one tool call and its answer; its notes."""
         return Act(self.port).run(Event(kind, tool, given, "s1", str(self.here), answer), {}, Verdict("allow"))
+
+    def sent(self, given, kind="PreToolUse", response=None):
+        """The whole hook (run_hook) on a create_session call the model sends; its hookSpecificOutput."""
+        payload = {"hook_event_name": kind, "tool_name": SESSION, "tool_input": given, "session_id": "s1",
+                   "cwd": str(self.here), **({"tool_response": response} if response is not None else {})}
+        out = run_hook(json.dumps(payload), self.claude_dir)
+        return json.loads(out)["hookSpecificOutput"] if out else {}
 
     def folder(self, name, parent, made):
         """Drive makes a folder of the project tree; the hook keeps its id."""
@@ -118,12 +125,16 @@ class DrillTest(unittest.TestCase):
 
         text = Spawn().run(self.ctx, {"name": "hello"})
         self.assertIn("It opens on haiku (claude-haiku-5-5), approved with the plan: no form is asked.", text)
-        call = json.loads(text[text.index("\n{") + 1:])
-        runner = build_runner(self.claude_dir, items_of(self.claude_dir))
-        gate = runner.run(Event("PreToolUse", SESSION, call, "s1", str(self.here))).verdict
-        self.assertEqual(gate.decision, "allow", gate.reason)  # no second form for the approved model
+        short = json.loads(text[text.index("\n{") + 1:])  # the model sends only the title and the fill tag
+        self.assertRegex(short["prompt"], fill.TAG)
+        gate = self.sent(short)  # the real hook: the kept call is judged and given as updatedInput
+        self.assertEqual(gate["permissionDecision"], "allow", gate)  # no second form for the approved model
+        call = gate["updatedInput"]
+        self.assertEqual((call["model"], call["title"]), ("claude-haiku-5-5", short["title"]))
+        self.assertTrue(call["prompt"].startswith('You are child session "hello"'))
         self.hook(WATCH, {"owner": "o", "repo": "r", "pullNumber": 5}, "Subscribed to activity on o/r#5.")
-        self.hook(SESSION, call, '{"session_id": "session_01DrillChild0001"}')
+        self.sent(short, "PostToolUse", '{"session_id": "session_01DrillChild0001"}')
+        self.assertEqual(self.sent(short)["permissionDecision"], "deny")  # one tag, one session
         Started().run(self.ctx, {"name": "hello", "sid": "session_01DrillChild0001"})
         self.assertEqual(self.port.ticket("s1")["crew"]["hello"]["model"], "claude-haiku-5-5")
 

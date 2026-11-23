@@ -6,6 +6,7 @@ import unittest
 
 from harness.mcp.actions.orchestra import Spawn, Tickets
 from harness.utils.contracts import ActionContext
+from harness.utils.forge import fill
 from harness.utils.orchestra import draft, talk
 from harness.utils.plan import tickets as plan_tickets
 from harness.tests import tree
@@ -43,7 +44,10 @@ class DraftScenario(LockedScenario):
                               "github": self.github, "limits": lambda: {"children": 3, "rounds": 3}})
 
     def spawn(self):
-        return Spawn().run(self.ctx_of(), {"name": "hello"})
+        """Spawn's answer, its short call shown as the hook sends it: the whole call kept behind the fill tag."""
+        text = Spawn().run(self.ctx_of(), {"name": "hello"})
+        head = text[:text.index("\n{")]
+        return head + "\n" + json.dumps(fill.call_in(self.port, text), ensure_ascii=False, indent=1)
 
 
 class DraftTest(DraftScenario):

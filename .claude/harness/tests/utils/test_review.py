@@ -9,6 +9,7 @@ import unittest
 from harness.assemble.engine.ports import LedgerPort
 from harness.mcp.actions.orchestra import Spawn, Started
 from harness.utils.contracts import YES, ActionContext
+from harness.utils.forge import fill
 from harness.utils.git.github import GitHubError, repo_of
 from harness.utils.orchestra import locked, review, talk
 from harness.utils.plan import desk, tickets as plan_tickets
@@ -150,8 +151,7 @@ class Scenario(unittest.TestCase):
     def drafted(self):
         """The child's draft as spawn keeps it (every child has one); the talk goes there. A fake GitHub for it."""
         from harness.utils.orchestra.draft import DRAFTS
-        from harness.utils.plan import tickets
-        self.port.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, "s1"), DRAFTS: {
+        self.port.write(lambda con, rec: plan_tickets.save(con, {**plan_tickets.latest(con, "s1"), DRAFTS: {
             "hello": {"repo": "o/r", "number": 5, "url": f"{URL}/pull/5"}}}))
         return FakeGitHub(self.repo)
 
@@ -294,7 +294,7 @@ class ReviewTest(Scenario):
         self.assertNotIn("send_message", text)
         self.assertIn("run('orchestra', 'spawn', {name: 'hello'})", text)
         spawned = Spawn().run(self.ctx(), {"name": "hello"})  # the same child, in a fresh session
-        prompt = json.loads(spawned[spawned.index("\n{") + 1:])["prompt"]
+        prompt = fill.call_in(self.port, spawned)["prompt"]  # the whole call, kept behind the fill tag
         self.assertIn("You are a fresh session of this child", prompt)
         self.assertIn("The orchestrator's last words, also a comment on your draft pull request, are why you go on: "
                       f"send-back 1 ({URL}/pull/5#issuecomment-701): Send-back 1 of 3: AC2 is not tested", prompt)
@@ -329,7 +329,7 @@ class ReviewTest(Scenario):
         spawned = Spawn().run(ActionContext({"plans": self.port, "session": lambda: "s1", "units": lambda: UNITS,
                                              "limits": lambda: {"children": 3, "rounds": 1},
                                              "github": FakeGitHub(self.repo)}), {"name": "hello"})
-        self.assertIn("It may send you back at most 1 times", spawned)
+        self.assertIn("It may send you back at most 1 times", fill.call_in(self.port, spawned)["prompt"])
 
     def test_a_fresh_session_keeps_the_childs_rounds(self):
         self.hand_back()

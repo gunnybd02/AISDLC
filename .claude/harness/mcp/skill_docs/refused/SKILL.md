@@ -63,7 +63,13 @@ expectedHeadSha. `merge.no_head`: name expectedHeadSha, the full head sha. `merg
 `session.no_model`: a `create_session` call names its model; with none it copies this session's costly model. Set
 `model` to `claude-sonnet-5-5`, the default. `session.no_pass`: another model needs the user's Allow for exactly that
 call: ask the question in brackets with AskUserQuestion (options Allow, Deny), then call `create_session` again, once,
-with the same model, title and prompt. On Deny, use Sonnet. One Allow is one session.
+with the same model, title and prompt. On Deny, use Sonnet. One Allow is one session. A child of an approved plan
+needs no form: send the call `orchestra spawn` gave, exactly.
+
+## Fill tags
+`fill.unknown`: the call holds a fill tag (`harness-fill:<12 hex>`) the harness cannot fill: it is unknown, used
+already, or kept for another tool or another session. A tag stands for a whole call the harness kept; it is filled once.
+Run the harness action that gave it again (for a child: `orchestra spawn`) and send the new short call exactly.
 
 ## Orchestra
 | Answer | Meaning | Move |

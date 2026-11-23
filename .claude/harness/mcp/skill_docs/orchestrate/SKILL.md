@@ -63,10 +63,12 @@ gives: the folders `<project>/P<plan>-<title>/<child>/` (found or made), then `t
 harness reads Drive's answers and records them (the ticket by the hash of its content). Spawn waits for the child's
 issue and, with a store folder, for the uploaded ticket file; the brief then names both.
 
-For each card: `run("orchestra", "spawn", {"name"})` gives the brief and the exact `create_session` call, on the model
-type its card names (sonnet when none). The plan's Approve consented to it: spawn keeps a one-use pass for exactly that
-call, so it runs with no form; make it exactly as given (a changed call asks the user's form, `session.no_pass`). Spawn
-first cuts the child's branch from the unit's base with one start commit (`#N <name>: start`) that adds the locked
+For each card: `run("orchestra", "spawn", {"name"})` gives a short `create_session` call: the title and a fill tag
+(`harness-fill:<12 hex>`). The harness keeps the whole call (the brief, the model type its card names (sonnet when
+none), the tags and the source) and the hook puts it in place of the tag when the call runs, so you never copy the
+brief; send the short call exactly. The plan's Approve consented to the model: spawn keeps a one-use pass for exactly
+that call, so it runs with no form. A tag is filled once (`fill.unknown` refuses it again: spawn again for a fresh one).
+Spawn first cuts the child's branch from the unit's base with one start commit (`#N <name>: start`) that adds the locked
 acceptance tests, and opens its draft pull request into the base, once; its answer begins with the watch call,
 `mcp__claude-code-remote__subscribe_pr_activity {owner, repo, pullNumber}`. Make that call first: the harness records
 the watch from its answer, and started waits for it, so a CI result or a push of the child wakes you. Then make the

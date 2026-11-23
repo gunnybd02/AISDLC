@@ -15,6 +15,7 @@ from harness.assemble.engine.pipeline import PipelineBook
 from harness.assemble.engine.runner import Act, Runner
 from harness.assemble.engine.select import select
 from harness.utils.contracts import Detector, Translator
+from harness.utils.forge import fill
 from harness.utils.gateway.release import anchor
 from harness.utils.secret.vault import DOWNLOAD, caught
 from harness.utils.shapes import ApprovedPlan
@@ -152,7 +153,9 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
 
     Returns:
         The JSON text for stdout, or "". The Drive download of the .env file secret.expect named is kept in the vault
-        and is recorded and shown as its key names only (utils/secret/vault.caught, updatedMCPToolOutput).
+        and is recorded and shown as its key names only (utils/secret/vault.caught, updatedMCPToolOutput). A call
+        whose fill tag the harness may fill is judged as the kept call and answered with it as updatedInput; after
+        it ran, the tag is used (utils/forge/fill.py).
     """
     items = items_of(claude_dir)
     hook_io = Loader.resolve(items["hook_io"])
@@ -160,8 +163,33 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
     shown = caught(port.path.parent, json.loads(text)) if DOWNLOAD in text else None
     if shown is not None:
         text = json.dumps({**json.loads(text), "tool_response": shown}, ensure_ascii=False)
+    found = filled(port, text)
+    if found is not None:  # the kept call stands in for the short one: the gate judges it, the tool gets it
+        text = json.dumps({**json.loads(text), "tool_input": found[1]}, ensure_ascii=False)
     event = hook_io.read(text)
     outcome = build_runner(claude_dir, items, port.approved(event.session)).run(event, waive)
     verdict = replace(outcome.verdict, reason=with_hint(outcome.verdict.reason, claude_dir))
     out = hook_io.write(event, verdict, outcome.notes)
+    if found is not None and event.kind == "PreToolUse":
+        out = hook_io.with_input(out, verdict, found[1])
+    elif found is not None and event.kind == "PostToolUse":
+        fill.used(port, found[0])  # it ran: the tag is not filled again
     return out if shown is None else hook_io.with_mcp_output(out, shown)
+
+
+def filled(port: LedgerPort, text: str) -> Optional[tuple[str, dict[str, Any]]]:
+    """The kept call a hook payload's fill tag stands for (utils/forge/fill.py), when the harness may fill it.
+
+    Args:
+        port: the ledger port.
+        text: the hook's JSON payload.
+
+    Returns:
+        (the tag's code, the kept call); None when the payload holds no tag the harness may fill (a tag that may not
+        be filled stays, and the gate refuses it: fill.unknown).
+    """
+    if "harness-fill:" not in text:
+        return None
+    payload = json.loads(text)
+    return fill.resolve(port, str(payload.get("session_id") or ""), payload.get("tool_name"),
+                        payload.get("tool_input"))
