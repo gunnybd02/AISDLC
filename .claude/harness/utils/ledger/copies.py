@@ -1,10 +1,11 @@
 """Copies: the one owner of making a ledger copy for the store (a slice: this plan's rows, or a session's new rows;
 utils/ledger/export.py) and the one Google Drive call that uploads it into its folder of the project tree
 (utils/ledger/layout.py). The harness cannot call Drive; the model makes the call these words give, and the hook reads
-Drive's answer (store.uploaded). The ledger export action and the close of an orchestra plan (utils/orchestra/land.py)
-make their copy here."""
+Drive's answer (store.uploaded). The ledger export action, the close of an orchestra plan (utils/orchestra/land.py) and
+the turn-end hold of the Stop hook (turn_end) make their copy here."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from harness.utils.git.branches import current
@@ -62,3 +63,20 @@ def make(port: PlanStore, sid: str, reason: str, into: str | Path, folder: str =
         return upload_call(named, folder)
     return upload_call(named, folder, place=layout.path_words(port, sid, path))
 
+
+def turn_end(port: PlanStore, sid: str, into: str) -> str:
+    """The copy a turn's end is held for, made by the hook so the model only uploads it. The hold comes once for the
+    same work (store.owed and store.asked), so one hold makes one copy.
+
+    Args:
+        port: the ledger port.
+        sid: the session.
+        into: the session's working folder.
+
+    Returns:
+        The copy and its upload call; "" when into is no folder (the model then exports by hand).
+
+    Raises:
+        LedgerError: the copy cannot be made.
+    """
+    return make(port, sid, "turn-end", into) if into and os.path.isdir(into) else ""
