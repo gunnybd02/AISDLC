@@ -11,6 +11,7 @@ from unittest import mock
 
 from harness.mcp.actions.orchestra import Spawn, Started, Tickets
 from harness.utils.contracts import ActionContext, ActionError, Event
+from harness.utils.forge import fill
 from harness.utils.ledger import store
 from harness.utils.orchestra import issues, locked
 from harness.utils.plan import tickets as plan_tickets
@@ -110,7 +111,7 @@ class IssuesTest(LockedScenario):
             title = self.port.ticket("s1")[issues.ISSUES]["files"]["hello"]["title"]
             store.uploaded(self.port, Event("PostToolUse", "mcp__Google_Drive__create_file", {"title": title}, "s1",
                                             "/w", {"id": "1TicketFileId0001", "title": title}))
-            brief = json.loads(Spawn().run(self.ctx(FakeIssues()), {"name": "hello"}).split("\n", 1)[1])["prompt"]
+            brief = fill.call_in(self.port, Spawn().run(self.ctx(FakeIssues()), {"name": "hello"}))["prompt"]
         self.assertIn('"store": {"path": ' + json.dumps(path) + "}", brief)
 
     def test_tickets_locks_the_acceptance_tests_first_when_no_lock_is_kept(self):
@@ -198,7 +199,7 @@ class IssuesTest(LockedScenario):
             title = self.port.ticket("s1")[issues.ISSUES]["files"]["hello"]["title"]
             store.uploaded(self.port, Event("PostToolUse", "mcp__Google_Drive__create_file", {"title": title}, "s1",
                                             "/w", {"id": "1TicketFileId0001", "title": title}))
-            text = Spawn().run(ctx, {"name": "hello"})
+            text = fill.call_in(self.port, Spawn().run(ctx, {"name": "hello"}))["prompt"]  # the brief, kept
         self.assertIn("issue #41 (https://github.com/o/r/issues/41)", text)
         self.assertIn(title, text)
 

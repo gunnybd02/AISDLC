@@ -29,6 +29,13 @@ class FillTest(unittest.TestCase):
         self.assertIsNone(fill.resolve(self.port, "s1", TOOL, short))
         self.assertIn("was used already", fill.problem(self.port, "s1", TOOL, short))
 
+    def test_an_answer_names_the_kept_call_by_its_tag(self):
+        """s4.fill.call-in: the reader of an answer finds the whole kept call behind its tag."""
+        tag = fill.keep(self.port, "s1", "create_session", CALL)
+        self.assertEqual(fill.call_in(self.port, f'send it: {{"prompt": "{tag}"}}'), CALL)
+        self.assertIsNone(fill.call_in(self.port, "no tag here"))
+        self.assertIsNone(fill.call_in(self.port, "harness-fill:0123456789ab"))
+
     def test_a_tag_that_may_not_be_filled_says_why(self):
         """s1.fill.problem: no tag is no problem; an unknown tag, two tags, another tool or another session are."""
         tag = fill.keep(self.port, "s1", "create_session", CALL)

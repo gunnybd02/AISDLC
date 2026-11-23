@@ -147,6 +147,21 @@ def resolve(port: PlanStore, sid: str, tool: Any, given: Any) -> Optional[tuple[
     return (codes[0], row["call"]) if row else None
 
 
+def call_in(port: PlanStore, text: str) -> Optional[dict[str, Any]]:
+    """The kept call behind the first fill tag an answer names (e.g. spawn's answer), for a reader of that answer.
+
+    Args:
+        port: the ledger port.
+        text: an answer of the harness.
+
+    Returns:
+        The whole kept call; None when the text names no kept tag.
+    """
+    found = re.search(r"harness-fill:([0-9a-f]{12})", text or "")
+    row = kept(port, found.group(1)) if found else None
+    return row["call"] if row else None
+
+
 def used(port: PlanStore, code: str) -> None:
     """Mark a tag used, once the filled call ran: it is not filled again.
 

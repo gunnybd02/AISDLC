@@ -9,7 +9,7 @@ from harness.assemble.engine.ports import LedgerPort
 from harness.mcp.actions.orchestra import Spawn, Started, Status, source_url
 from harness.mcp.actions.plan import PlanPresent
 from harness.utils.contracts import YES, ActionContext, ActionError
-from harness.utils.forge import merges, sessions
+from harness.utils.forge import fill, merges, sessions
 from harness.utils.orchestra import brief, card, crew
 from harness.utils.plan import desk
 from harness.utils.plan.approval import approvals
@@ -182,8 +182,12 @@ class CrewTest(unittest.TestCase):
     def test_spawn_answers_the_call_and_writes_nothing(self):
         self.approve()
         text = Spawn().run(self.ctx, {"name": "c1"})
-        call = json.loads(text[text.index("\n{") + 1:])
+        call = fill.call_in(self.port, text)  # the whole call, kept behind the tag
         self.assertTrue(call["prompt"].startswith('You are child session "c1" of the delegated plan'))
+        short = json.loads(text[text.index("\n{") + 1:])  # what the model sends: the title and the fill tag
+        self.assertEqual(set(short), {"title", "prompt"})
+        self.assertRegex(short["prompt"], fill.TAG)
+        self.assertNotIn("You are child session", text)  # the brief is not in the answer: nothing to copy
         self.assertIn("run('orchestra', 'started'", text)
         self.assertEqual(self.port.ticket("s1")["crew"], {})
 
@@ -193,7 +197,7 @@ class CrewTest(unittest.TestCase):
         started is refused and names the card's type; a sonnet child needs no pass."""
         self.approve(extra={"children": [{**GOOD, "name": "c1", "model": "haiku"}, {**GOOD, "name": "c2"}]})
         text = Spawn().run(self.ctx, {"name": "c1"})
-        call = json.loads(text[text.index("\n{") + 1:])
+        call = fill.call_in(self.port, text)  # the whole call, kept behind the tag
         self.assertEqual(call["model"], "claude-haiku-5-5")
         self.assertIn("It opens on haiku (claude-haiku-5-5), approved with the plan: no form is asked.", text)
         self.assertIn("run('orchestra', 'started', {name: 'c1', sid: <the new session id>})", text)
@@ -217,7 +221,7 @@ class CrewTest(unittest.TestCase):
         ctx = ActionContext({"plans": self.port, "session": lambda: "s1", "limits": lambda: {"children": 3, "rounds": 3}, "units": lambda: units,
                              "github": lambda *a: {}})
         text = Spawn().run(ctx, {"name": "c1"})
-        call = json.loads(text[text.index("\n{") + 1:])
+        call = fill.call_in(self.port, text)  # the whole call, kept behind the tag
         self.assertEqual(call["source_url"], "https://github.com/me/shop")
         self.assertIn("Work only in the unit api, in the folder services/api of its repository. Once the orchestrator "
                       "accepts it, your branch becomes a pull request into develop.", call["prompt"])

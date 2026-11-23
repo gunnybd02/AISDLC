@@ -31,7 +31,7 @@ from typing import Any, Optional
 
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, answered, session_of
 from harness.utils.git.facts import top
-from harness.utils.forge import sessions
+from harness.utils.forge import fill, sessions
 from harness.utils.git.run import GitError, git
 from harness.utils.ledger import layout, store
 from harness.utils.orchestra import brief as briefs
@@ -163,13 +163,15 @@ class Spawn(McpAction):
         call = briefs.create_call(plan, card, prompt, url)
         consented = (f" It opens on {model_of(card)} ({call['model']}), approved with the plan: no form is asked."
                      if sessions.plan_pass(ctx.ports["plans"], call) else "")
-        where = "" if url else (" The unit's repository has no URL another machine can clone: add source_url to "
-                                "the call by hand.")
+        where = "" if url else (" The unit's repository has no URL another machine can clone: the harness cannot "
+                                "fill source_url; tell the user.")
+        short = {"title": call["title"], "prompt": fill.keep(ctx.ports["plans"], sid, "create_session", call)}
         return (f"{watch}Child {card['name']} of plan {plan}: open it with mcp__claude-code-remote__create_session and these "
-                f"arguments, exactly, then record it at once: run('orchestra', 'started', {{name: '{card['name']}', "
-                f"sid: <the new session id>}}). Until then it does not count as running. Each child is a cloud "
-                f"session and costs as much as one on its model.{consented}{where}\n"
-                + json.dumps(call, ensure_ascii=False, indent=1))
+                "arguments, exactly: the harness keeps the whole call (its brief, model, tags and source) and puts "
+                "it in place of the fill tag when the call runs. Then record it at once: run('orchestra', 'started', "
+                f"{{name: '{card['name']}', sid: <the new session id>}}). Until then it does not count as running. "
+                f"Each child is a cloud session and costs as much as one on its model.{consented}{where}\n"
+                + json.dumps(short, ensure_ascii=False, indent=1))
 
     @staticmethod
     def recorded(port: PlanStore, ticket: Ticket, name: str) -> tuple[dict[str, Any], dict[str, Any]]:
