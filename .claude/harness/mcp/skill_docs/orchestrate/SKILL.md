@@ -33,41 +33,45 @@ Each child costs a whole cloud session. Four children at most, three running at 
    the branch its pull requests target, main by default). Form 1 shows each.
 2. Present a full plan with `children`, one card each:
    ```json
-   {"name": "api", "unit": "api", "goal": "List the orders of a user",
+   {"name": "api", "unit": "api", "goal": "List the orders of a user", "model": "haiku",
     "ac": ["GET /orders returns the user's orders", "an unknown user gets 404"],
     "change": ["src/orders.py"], "acTests": ["tests/ac/test_orders_ac.py"]}
    ```
    - `change` is needed: the child's plan is made from it. One goal per child.
+   - `model` is the child's model type: `sonnet` (the default when not named), `haiku`, `opus` or `fable`. Form 1
+     shows it on every child line (`model: haiku`), so the user's Approve is the consent for it: the child opens on
+     it with no second form. Another type is refused with the list. Pick the cheapest model that can do the card.
    - `acTests`: the acceptance test files you write yourself, one test per AC. They are tests of your plan, shown in
      form 1 as locked, and never a change or test path of the card. With a test command per file, write `{test}` in
      the repo's `verify` (`["{python}", "{test}"]`): the check then runs each acceptance test alone.
    - Each AC names a visible case (an input and its result); "it works" is refused.
    - The plan's own files are what you commit yourself at the end (a note, a doc); name them from the start.
-3. Ask the form. One "Approve" approves every child and the merge of each passing child into main. While it runs, no
-   other plan opens in this session.
+3. Ask the form. One "Approve" approves every child, its model and the merge of each passing child into main. While
+   it runs, no other plan opens in this session. From here the harness drives (the autopilot): you make the tool calls
+   its answers give, answer questions, and tell the user what only the user can decide.
 
 ## 2. Write and lock the acceptance tests, then start the children
-Write each card's `acTests` (they fail now: the code is not there yet). Then `run("orchestra", "lock", {})`: it keeps
-the text and hash of each file in the ledger, clears your tree's copy, and pushes nothing (no branch, no CI file).
-Spawn refuses a card with acceptance tests until they are locked; once a child has started, the lock does not change.
+Write each card's `acTests` (they fail now: the code is not there yet). They are locked before any child starts:
+`run("orchestra", "lock", {})` locks them alone, and tickets locks them first by itself when you have not (their text
+and hash kept in the ledger, your tree's copy cleared; it pushes nothing (no branch, no CI file)). So the next call is
+`run("orchestra", "tickets", {})`; once a child has started, the lock does not change. Then the harness opens one GitHub
+issue per child, in one format, harness-issue/1: the title `[p<plan>] <name>: <goal>`, the sections Goal, Acceptance
+criteria, Scope, Tests, Locked acceptance tests, Branch and Commits, and a machine block with its hash. Never edit an
+issue by hand: the child's take refuses it. Every commit on a child's branch starts `#N <name>: ` (the harness writes
+it). It also writes the ticket file, a CSV row per child, into `.harness-export/`. Make the Drive calls its answer
+gives: the folders `<project>/P<plan>-<title>/<child>/` (found or made), then `ticket.csv` into the child's folder; the
+harness reads Drive's answers and records them (the ticket by the hash of its content). Spawn waits for the child's
+issue and, with a store folder, for the uploaded ticket file; the brief then names both.
 
-Then `run("orchestra", "tickets", {})`: the harness opens one GitHub issue per child, in one format, harness-issue/1:
-the title `[p<plan>] <name>: <goal>`, the sections Goal, Acceptance criteria, Scope, Tests, Locked acceptance tests,
-Branch and Commits, and a machine block with its hash. Never edit an issue by hand: the child's take refuses it. Every
-commit on a child's branch starts `#N <name>: ` (the harness writes it). It also writes the ticket file, a CSV row per
-child, into `.harness-export/`. Make the one Drive upload its answer gives, into the store's `tickets` folder (first
-find or make that folder when it says so); the harness reads Drive's answer and records it. Spawn waits for the
-child's issue and, with a store folder, for the uploaded ticket file; the brief then names both.
-
-For each card: `run("orchestra", "spawn", {"name"})` gives the brief and the exact `create_session` call, on
-Sonnet (`claude-sonnet-5-5`) unless `model` is named; another model is refused until the user allows that call in
-a form (`session.no_pass`, the `refused` skill). Spawn first cuts the child's branch from the unit's base with one
-start commit (`#N <name>: start`) that adds the locked acceptance tests, and opens its draft pull request into the
-base, once; its answer begins with the watch call,
-`mcp__claude-code-remote__subscribe_pr_activity {owner, repo, pullNumber}`. Make that call first: the harness
-records the watch from its answer, and started waits for it, so a CI result or a push of the child wakes you.
-Then make the `create_session` call, and at once `run("orchestra", "started", {"name", "sid": "<the new session
-id>", "model"})`. After the first child, set the one check-in its answer gives (a child that dies silently wakes
+For each card: `run("orchestra", "spawn", {"name"})` gives the brief and the exact `create_session` call, on the model
+type its card names (sonnet when none). The plan's Approve consented to it: spawn keeps a one-use pass for exactly that
+call, so it runs with no form; make it exactly as given (a changed call asks the user's form, `session.no_pass`). Spawn
+first cuts the child's branch from the unit's base with one start commit (`#N <name>: start`) that adds the locked
+acceptance tests, and opens its draft pull request into the base, once; its answer begins with the watch call,
+`mcp__claude-code-remote__subscribe_pr_activity {owner, repo, pullNumber}`. Make that call first: the harness records
+the watch from its answer, and started waits for it, so a CI result or a push of the child wakes you. Then make the
+`create_session` call, and at once `run("orchestra", "started", {"name", "sid": "<the new session id>"})`: it records
+the card's model. After the first child, set the one check-in its answer gives (a child that dies silently wakes
 nobody). The brief carries the hash of each locked test: the child's harness refuses take and push when one drifted.
 Accept later makes that draft ready and merges it.
 
@@ -84,10 +88,17 @@ and status of the project's CI, new comments, the head), records them, and names
 | it asked a question | `answer` (its comment holds the question) |
 | it handed back and CI is green, or there is no CI | `check`, then `accept` |
 
+**The autopilot** (`utils/orchestra/autopilot.py`) takes the `reject`, `check` and `accept` steps itself in the same
+call: a green check is accepted (merged), a check that is not green is sent back with the check's own lines, red CI is
+sent back with the failed checks. Its lines start `Autopilot:`; you only send the stop or fix order they give. A
+question stays yours to `answer`. A check that cannot go yet, or a send-back the rounds refuse, is said: ring again
+soon, or ask the user.
+
 A repository with no CI skips the CI phase. When only the user can decide, ask the user first.
 `run("orchestra", "digest", {})` shows every child in one line.
 
 ## 4. Check, then accept or send back
+The doorbell runs these by itself; call them by hand only when it says so or the user asks.
 1. `run("orchestra", "check", {"name"})`: the head of the pull request must be its handback's commit; the project's CI
    on it must not be red (red: send it back) and must have finished (running: wait); no CI: skipped. A draft that
    shows no CI yet is made ready once, so a CI that skips drafts runs. Then it clones the branch merged with the
@@ -108,7 +119,9 @@ A repository with no CI skips the CI phase. When only the user can decide, ask t
    `run("orchestra", "release", {"name", "why"})`. `run("orchestra", "read", {"name"})` shows a receipt.
 
 ## 5. Close
-When every child is merged or forgotten: `run("orchestra", "close", {})`.
+The hook closes the plan by itself when it sees the last child's copy in a Drive answer and every child is merged or
+forgotten: its note starts `Autopilot: Plan ... is delivered` and gives your plan-close copy's upload call and each
+archive call. Else, when every child is merged or forgotten: `run("orchestra", "close", {})`.
 - Your own files: commit them with `step_done`, then close again.
 - **The children's databases.** With a store folder set (`HARNESS_DRIVE_FOLDER`), the plan is done only when every
   child that ended has its database in the store. Each child uploads its own at handback, as `child-...db.gz` in its
@@ -117,8 +130,8 @@ When every child is merged or forgotten: `run("orchestra", "close", {})`.
   as it says; the harness reads Drive's answer itself; close again. A child with no copy: wait a little and search
   again. Only for a child whose session can never upload, ask the user the "Close plan ... without the database"
   form.
-- Then the plan is delivered: make the archive calls it gives, delete the check-in, and save your own ledger as the
-  answer says.
+- Then the plan is delivered: make the archive calls it gives, delete the check-in, and upload your plan-close copy
+  (the harness made it in your working folder; the answer gives the exact call).
 
 ## 6. Remove the sessions, then report
 Accept gave each merged child's archive call. For a forgotten or released child:
@@ -132,14 +145,15 @@ Accept gave each merged child's archive call. For a forgotten or released child:
 
 | Refused | Move |
 |---|---|
-| `acceptance tests are not locked yet` (spawn) | write them, then `run("orchestra", "lock", {})` |
+| `acceptance tests are not locked yet` (spawn) | write them, then `run("orchestra", "tickets", {})` (it locks first) |
 | `write these acceptance tests first` (lock) | write the files it names |
 | `a child has started` (lock) | the tests stay as they were locked |
 | `has no issue yet` (spawn) | `run("orchestra", "tickets", {})` |
 | `is not in the store yet` (spawn) | make the Drive upload the tickets answer gave |
 | `watch the draft pull request #N of <name> first` (started) | make the watch call it gives, then started again |
 | `is watched by another session or agent` (watch) | stop that watch, then watch it here again |
-| `lock the acceptance tests first` (tickets) | `run("orchestra", "lock", {})`, then tickets |
+| `write these acceptance tests first` (tickets) | write the files it names, then tickets again |
+| `runs on <type>, the model type its card names` (spawn, started) | give no model; to change it, revise the card's `model` |
 | check: `asked a question` whose text starts `Registration failed` | the child's issue or ticket row did not match its brief; it did no work: read the reason; fix the plan (revise), or `forget` the child |
 | check: `the project CI is red` | `reject` with the failed checks |
 | check: `the project CI has not finished`, or `it is ready now` | wait for its result, then check again |

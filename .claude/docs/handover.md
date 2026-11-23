@@ -167,7 +167,7 @@ skill texts (#16), `nets/` and `tests/` (now `harness/nets/`, `harness/tests/`; 
 `docs/` stays outside (a doc fix must not be a new release). Run the tests from `.claude/`:
 `python3 -m unittest discover -s . -t .`, and the doctor: `python3 harness/entry/doctor.py`.
 
-## Where we are now (2026-11-22)
+## Where we are now (2026-11-23)
 
 **Done (all merged on main):**
 | PR | What |
@@ -176,6 +176,8 @@ skill texts (#16), `nets/` and `tests/` (now `harness/nets/`, `harness/tests/`; 
 | #124-#127 | The `secret` block: a project's keys from `<project>/.env` in the Drive store live in a hidden vault (`state/secrets/<project>.json`); `secret.expect`, `secret.keys`, `secret.run` with masked output and `# use KEY: programs` lines; keys load only when the user asks |
 | #128 | The store is one tree per project (below); `db/`, `tickets/` and `env/` take no new file (old files stay, not migrated: they were tests) |
 | #130 | A copy is a slice, not the whole ledger: a plan, parent or child copy holds the rows from its plan's first event on; a session copy the rows since the previous stored session copy (`export.sliced`, `layout.since_of`; the record says `since`). `ledger.join` rebuilds the whole, each row once. Copies stay small however long a session runs. Live (2026-11-23): the long session's whole copy had reached 3.01 MB and was refused; after the merge its session slice was 233 KB (`AISDLC/session-push-...-84`) and a plan copy 190 KB in its plan folder (`AISDLC/P68-.../plan-push-...-85`), holding one plan revision and none of the session's 135 commits |
+| #132 | The hook knows an uploaded `ticket.csv` by the hash of its content: Drive's app fills the `sha256:` file reference in before the hook sees the call, so the hook hashes the base64 content (`store.content_sha`). Found by the first Aegis live run (P69 stopped at spawn); proven by the second (P71) |
+| #133 | Orchestra autopilot, part 1: a child card names its model type (`sonnet`, `haiku`, `opus`, `fable`; `utils/forge/sessions.MODELS`), the form shows it and the plan's Approve is the consent (spawn keeps a one-use pass for exactly that call: no second form); `tickets` locks the tests itself; tests run with no bytecode (no `__pycache__` send-back); `doorbell` is the autopilot (check, then accept or send back with the check's reason; `utils/orchestra/autopilot.py`); the hook closes the plan when it sees the last child copy and makes the parent's plan-close copy (`land.close_when_done`); the Stop hook makes the turn-end copy itself (`utils/ledger/copies.py`, one owner of a copy); a drill runs a whole orchestra plan with GitHub and Drive faked (`tests/e2e/test_drill.py`) |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -190,18 +192,31 @@ The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in D
 ```
 
 **Proven live:** the secret vault per project (load, names only, masked run, a program refused); a session copy in
-the tree (`AISDLC/session-push-2026-11-22-1545-80.db.gz`).
-**Not proven live yet:** `plan-...`, `parent-...`, `ticket.csv` and `child-...` in the tree (unit tests only).
+the tree (`AISDLC/session-push-2026-11-22-1545-80.db.gz`); the whole tree in an orchestra run (2026-11-23, Aegis P71,
+one Haiku child `greet`): `Aegis/P71-.../greet/ticket.csv` recorded, three `child-...` copies (20-37 KB) in
+`greet/`, two `parent-...` copies (209-230 KB) in `P71-.../`, nothing new in `db/`, `tickets/` or `env/`; the child
+merged as Aegis PR 4 after one send-back for `__pycache__`. That run took about 45 hand calls of the parent and 2
+forms: the reason for #133.
+**Not proven live yet:** #133 (the autopilot): unit tests and the drill only.
 
 ## What comes next, in this order
 
-1. **Live test of the project tree**: one orchestra run on gunnybd02/Aegis (attach it with `add_repo`, push access),
-   one delegated plan with ONE child on Haiku (e.g. `greet.py` with `greet(name)` and its test). Then show the user a
-   table of every file under `AI-WORKER/Aegis` and whether it landed where expected; fix through a plan what did not.
-2. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
+1. **Live test of the autopilot (#133)**: one orchestra run on gunnybd02/Aegis with one card `"model": "haiku"`.
+   Expect one form (the plan), no model form, no lock call, the doorbell merging the child, the hook closing the plan
+   and giving the plan-close upload, and the turn-end copy made by the hook. Count the parent's hand calls (about 45
+   before) and the forms (2 before); report both to the user.
+2. **Autopilot part 2** (its own plan): the hook fills tool arguments, so the model never copies long text (the brief,
+   `sha256:` references, folder ids): the model calls `create_file` or `create_session` with a short tag and the hook
+   puts in the exact arguments. Check first that Claude Code lets a PreToolUse hook rewrite a tool's input
+   (`updatedInput`), and whether a hook-written `sha256:` reference is still filled in by Drive's app (it is filled in
+   before the hook sees the call: #132), else the hook puts in the base64 itself.
+3. **Autopilot part 3** (its own plan, after the user's choice): orders by pull request comment only (check first that
+   a comment by the same GitHub account wakes the child's watch), so no `send_message`; and the harness calling Drive
+   with its own credential (a service account in the vault: the user's security choice), so no Drive call by hand.
+4. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
-3. **Tell the user**: the test key files `env/AISDLC.env` and `env/Aegis.env` (fake values) belong in `AISDLC/.env`
+5. **Tell the user**: the test key files `env/AISDLC.env` and `env/Aegis.env` (fake values) belong in `AISDLC/.env`
    and `Aegis/.env` now.
-4. Older open items: a run with several children at once; spec 05 for the PC (`docs/05-orchestra.md`) is set aside;
+6. Older open items: a run with several children at once; spec 05 for the PC (`docs/05-orchestra.md`) is set aside;
    two rule rows still name `python3 -m entry.cli` (it is `python3 <core>/anchor.py cli`); the shell-write gate reads a
    relative path from the session's kept folder, not from a `cd` in the command; `ports.py` is near the 400-line cap.

@@ -9,20 +9,24 @@ plan as delivered when every child is merged or forgotten.
 - answer {name, text}: the reply to a child's question: an answer note on its branch, then a fresh session.
 - forget {name, why}: drop a child that will not come back.
 - read {name}: its receipt.
-- close: every child merged or forgotten, its ledger copy in the store: the plan is delivered (no form 2).
+- close: every child merged or forgotten, its ledger copy in the store: the plan is delivered (no form 2), and the
+  parent's plan-close copy is made; the hook does it by itself when it sees the last child copy (land.close_when_done).
 - release {name, why}: give a child's session back to the user (utils/orchestra/cleanup.py).
 - remove: one checklist the user ticks, then the archive_session call of each ticked child.
 - digest: one line per child.
 - doorbell: after a CI result woke the parent, each child's CI result, failed rules and new comments, read on GitHub,
-  recorded, with its next step (utils/orchestra/doorbell.py)."""
+  recorded, with its next step (utils/orchestra/doorbell.py); then the autopilot takes the mechanical steps itself: a
+  child that handed back is checked, then accepted when green or sent back with the check's reason; a handback with red
+  CI is sent back (utils/orchestra/autopilot.py). Questions stay with the model."""
 from __future__ import annotations
 
+import os
 from typing import Any, Callable
 
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, answered, session_of
 from harness.utils.git.github import GitHubError
 from harness.utils.git.run import GitError
-from harness.utils.orchestra import cleanup, doorbell, land, orders, review
+from harness.utils.orchestra import autopilot, cleanup, doorbell, land, orders, review
 from harness.utils.orchestra.card import in_force, plan_units
 from harness.utils.plan.item_checks import run_limits
 from harness.utils.orchestra.fetch import FetchError
@@ -180,14 +184,15 @@ class Close(McpAction):
     """orchestra.close: the end of the delegated plan."""
     block, name, effect = "orchestra", "close", WRITE
     summary = ("When every child is merged (accept merges it) or forgotten and its ledger copy is in the store: close "
-               "the delegated plan delivered and give each child's archive call")
+               "the delegated plan delivered, make your own plan-close copy, and give its upload call and each child's "
+               "archive call (the hook closes it by itself when it sees the last child copy)")
     args_schema = {"type": "object", "properties": {}}
     needs = ("plans", "session", "store")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """End the plan (utils/orchestra/land.close)."""
+        """End the plan (utils/orchestra/land.close); the parent's plan-close copy is made in the working folder."""
         sid = session_of(ctx)
-        return answered(PARENT_ERRORS, lambda: land.close(ctx.ports["plans"], sid, store_folder(ctx)))
+        return answered(PARENT_ERRORS, lambda: land.close(ctx.ports["plans"], sid, store_folder(ctx), os.getcwd()))
 
 
 class Release(McpAction):
@@ -231,14 +236,52 @@ class Digest(McpAction):
 
 
 class Doorbell(McpAction):
-    """orchestra.doorbell: what a CI result that woke the parent means for each child."""
+    """orchestra.doorbell: what a CI result that woke the parent means for each child, and the autopilot's steps."""
     block, name, effect = "orchestra", "doorbell", WRITE
-    summary = ("After a GitHub event woke you: each child's CI result, failed rules and new comments, read on GitHub "
-               "by the harness and recorded, with the next step (wait, reject, answer, or check then accept)")
+    summary = ("After a GitHub event or a check-in woke you: each child's CI result, failed rules and new comments, "
+               "read on GitHub by the harness and recorded; then the autopilot checks a child that handed back and "
+               "accepts it (merged) when green or sends it back with the reason; you send the order it gives, and "
+               "answer questions")
     args_schema = {"type": "object", "properties": {}}
-    needs = ("plans", "session", "github")
+    needs = ("plans", "session", "github", "units", "verify_command", "limits")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Read and record each child's draft (utils/orchestra/doorbell.ring)."""
+        """Read and record each child's draft (utils/orchestra/doorbell.ring), then take the autopilot's steps
+        (utils/orchestra/autopilot.steps) for each child, one child's refusal never stopping another's."""
         sid = session_of(ctx)
-        return answered(PARENT_ERRORS, lambda: doorbell.ring(ctx.ports["plans"], sid, ctx.ports["github"]))
+        rung = answered(PARENT_ERRORS, lambda: doorbell.ring(ctx.ports["plans"], sid, ctx.ports["github"]))
+        done = [self.drive(ctx, sid, name, step, rung) for name, step in autopilot.steps(rung)]
+        return "\n".join([rung] + done)
+
+    @staticmethod
+    def drive(ctx: ActionContext, sid: str, name: str, step: str, rung: str) -> str:
+        """One autopilot step: check, then accept or send back; or send back for red CI.
+
+        Args:
+            ctx: the action's ports.
+            sid: the parent's session.
+            name: the child.
+            step: autopilot.CHECK or autopilot.CI_RED.
+            rung: the doorbell's answer (the failed checks of red CI).
+
+        Returns:
+            What the autopilot did, and the order or the archive call the model sends next; or why it stopped.
+        """
+        port, github = ctx.ports["plans"], ctx.ports["github"]
+        rounds = run_limits(in_force(port, sid), ctx.ports["limits"]())["rounds"]
+        try:
+            if step == autopilot.CI_RED:
+                why = autopilot.why_red(autopilot.failed_of(rung, name))
+                sent = review.reject(port, sid, name, why, rounds, github)
+                return f"Autopilot: {name} sent back for red CI. " + with_order(sent, ctx, name, "fix", why)
+            checked = review.check(port, sid, name, units(ctx), list(ctx.ports["verify_command"]()), github, 10)
+        except PARENT_ERRORS as e:
+            return f"Autopilot: {name} not checked yet: {e} Ring the doorbell again soon: {doorbell.later()}"
+        try:
+            if autopilot.green(checked, name):
+                return f"Autopilot: {checked}\n" + land.accept(port, sid, name, units(ctx), github)
+            why = autopilot.why_of(checked)
+            return f"Autopilot: {checked}\n" + with_order(review.reject(port, sid, name, why, rounds, github), ctx,
+                                                          name, "fix", why)
+        except PARENT_ERRORS as e:
+            return f"Autopilot: {checked}\nIt stopped there for {name}: {e} Tell the user."

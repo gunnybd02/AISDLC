@@ -19,8 +19,8 @@ class StoreGuardTest(unittest.TestCase):
         self.port.write(lambda con, rec: rec.insert(con, "rec_commits", {
             "plan_id": 1, "service": "u", "commit_sha": "aaaaaaa1", "at": 1, "uid": "u1"}))
 
-    def stop(self, active=False, folder="folder-id-123"):
-        event = Event("Stop", "", {"stop_hook_active": active}, "s1")
+    def stop(self, active=False, folder="folder-id-123", cwd=""):
+        event = Event("Stop", "", {"stop_hook_active": active}, "s1", cwd)
         with mock.patch.dict("os.environ", {store.ENV: folder}):
             facts = PlanState(self.port).read(event)
             return [(f.kind, f.detail) for f in StoreGuard().detect(event, facts)]
@@ -34,6 +34,27 @@ class StoreGuardTest(unittest.TestCase):
         held = Verdict("refuse", "why", (Finding("store.unsaved", "1 commit(s)"),))
         Act(self.port).run(Event("Stop", "", {"stop_hook_active": False}, "s1"), {}, held)
         self.assertEqual(self.stop(), [])  # held once for this work, whether or not it was uploaded
+
+    def test_the_hold_carries_the_copy_the_hook_made(self):
+        """s7.store.turn-copy: at the hold the hook makes the turn-end copy in the session's folder, so the refusal
+        gives only its upload call; with no folder the model exports as before; the hold comes once for the work."""
+        here = tree(self, {})
+        found = self.stop(folder="1AbCdEfGhIjKlMnOpQrSt", cwd=str(here))
+        self.assertEqual(len(found), 1)
+        kind, detail = found[0]
+        self.assertEqual(kind, "store.unsaved")
+        first, _, words = detail.partition("\n")
+        self.assertEqual(first, "1 commit(s)")
+        self.assertIn("Exported the ledger: session-turn-", words)
+        self.assertIn("Upload it now, once, with the Google Drive tool create_file, exactly:", words)
+        self.assertIn("  base64Content: sha256:", words)
+        self.assertEqual(len(list((here / ".harness-export").glob("*turn-end*.db.gz"))), 1)
+        row = Decide.load(CLAUDE_DIR).rules["store.unsaved"]
+        self.assertIn("The harness made the copy: upload it", row["why"])
+        held = Verdict("refuse", "why", (Finding("store.unsaved", detail),))
+        Act(self.port).run(Event("Stop", "", {"stop_hook_active": False}, "s1", str(here)), {}, held)
+        self.assertEqual(self.stop(folder="1AbCdEfGhIjKlMnOpQrSt", cwd=str(here)), [])  # once: no second copy
+        self.assertEqual(len(list((here / ".harness-export").glob("*turn-end*.db.gz"))), 1)
 
     def test_no_folder_no_work_or_no_look_never_holds_a_turn(self):
         self.assertEqual(self.stop(folder=""), [])  # the store is off

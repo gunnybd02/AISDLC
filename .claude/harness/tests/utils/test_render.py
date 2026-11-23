@@ -3,6 +3,7 @@ a fixed order; a plan with code shows its overview and code first; a child's lin
 shows only its changed lines."""
 import unittest
 
+from harness.utils.orchestra import card
 from harness.utils.plan import render
 
 LIGHT = {"title": "Add a greeting", "services": ["agent-code"], "branch": "feat/hello", "what": ["say hello", "say bye"],
@@ -49,10 +50,27 @@ class BlockTest(unittest.TestCase):
     def test_a_childs_line_holds_its_whole_card(self):
         plan = {**LIGHT, "children": [CARD]}
         self.assertEqual(render.block(plan).splitlines()[-2:], [
-            "Children:", "- echo (sandbox): Add echo(text, times) | AC: echo('ab', 3) returns 'ababab'; times below "
-                         "one raises ValueError | change: play/echo.py | tests: play/test_echo.py | actions: push"])
+            "Children:", "- echo (sandbox): Add echo(text, times) | model: sonnet | AC: echo('ab', 3) returns "
+                         "'ababab'; times below one raises ValueError | change: play/echo.py | tests: play/test_echo.py | "
+                         "actions: push"])
         other = {**LIGHT, "children": [{**CARD, "ac": [CARD["ac"][0], "times below one returns ''"]}]}
         self.assertNotEqual(render.sha(render.block(plan)), render.sha(render.block(other)))  # a criterion is approved
+
+    def test_a_childs_line_shows_its_model_type_and_a_wrong_type_is_refused(self):
+        """s1.card.model: the form shows the model type each child runs on (sonnet when the card names none), so the
+        user's Approve is the consent for it; a type that is not a model type is refused with the list; the grant
+        keeps each child's type."""
+        haiku = card.clean_card({**CARD, "model": " Haiku "})
+        self.assertEqual(haiku["model"], "haiku")
+        self.assertIn("| model: haiku |", render.card_line(haiku))
+        self.assertIn("| model: sonnet |", render.card_line(CARD))
+        self.assertEqual(card.card_problems([haiku], ["sandbox"]), [])
+        self.assertEqual(card.card_problems([{**CARD, "model": "gpt"}], ["sandbox"]),
+                         ["echo: model is one of sonnet, haiku, opus, fable (sonnet when not named)"])
+        self.assertEqual(card.grant({"children": [haiku, {**CARD, "name": "two"}]})["models"],
+                         {"echo": "haiku", "two": "sonnet"})
+        plan = {**LIGHT, "children": [CARD]}
+        self.assertNotEqual(render.sha(render.block(plan)), render.sha(render.block({**LIGHT, "children": [haiku]})))
 
     def test_a_childs_line_shows_its_locked_acceptance_tests(self):
         """s1.card.shown: form 1 shows the acceptance tests the parent writes and locks."""

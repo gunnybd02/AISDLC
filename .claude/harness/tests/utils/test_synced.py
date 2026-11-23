@@ -11,6 +11,7 @@ from harness.utils.contracts import Event, Verdict
 from harness.utils.ledger import layout, store
 from harness.utils.orchestra import cleanup, crew, land, review, synced
 from harness.utils.plan import tickets
+from harness.tests import tree
 from harness.tests.utils.test_review import UNITS, FakeGitHub, Scenario
 
 FOLDER = "1AbCdEfGhIjKlMnOpQrStUv"
@@ -42,13 +43,14 @@ class SyncedTest(Scenario):
             parent = made
         return parent
 
-    def drive_answer(self, files, sid="s1", parent=None, given=None):
-        """The hook's Act on a Drive search whose answer lists files (in the child's folder unless said)."""
+    def drive_answer(self, files, sid="s1", parent=None, given=None, cwd="/w"):
+        """The hook's Act on a Drive search whose answer lists files (in the child's folder unless said); cwd is the
+        session's folder (/w is none: the plan-close copy is then left to the model)."""
         where = self.child_folder if parent is None else parent
         answer = {"files": [{"id": f"1File{i:06d}xyz", "title": t, **({"parentId": where} if where else {})}
                             for i, t in enumerate(files)]}
         return Act(self.port).run(Event("PostToolUse", "mcp__caaed075-x__search_files", given or {"query": "q"}, sid,
-                                        "/w", answer), {}, Verdict("allow"))
+                                        cwd, answer), {}, Verdict("allow"))
 
     def accepted_and_merged(self):
         github = FakeGitHub(self.repo)
@@ -93,10 +95,10 @@ class SyncedTest(Scenario):
         self.assertEqual(self.port.ticket("s1")["state"], "open")
         self.drive_answer([title(seconds=time.time() - 3600)])
         self.assertIn("older than its handback", land.close(self.port, "s1", folder=FOLDER))
-        self.drive_answer([title(seq=3)])
-        text = land.close(self.port, "s1", folder=FOLDER)
-        self.assertIn("is delivered", text)
-        self.assertIn("parent-close", text)  # the parent saves its own ledger too, in the plan's folder
+        notes = self.drive_answer([title(seq=3)])  # the autopilot closes it at the copy it was waiting for
+        self.assertTrue(notes[-1].startswith("Autopilot: Plan "), notes)
+        self.assertIn("is delivered", notes[-1])
+        self.assertIn("parent-close", notes[-1])  # the parent saves its own ledger too, in the plan's folder
 
     def test_one_search_under_the_store_finds_every_child_copy(self):
         """s4.synced.anywhere: one search for child- copies under the store folder; no db folder is named."""
@@ -105,8 +107,28 @@ class SyncedTest(Scenario):
         self.assertIn(f"search_files with the query: title contains 'child-' and '{FOLDER}' in ancestors", text)
         self.assertNotIn("db folder", text)
         self.assertNotIn("parentId", text)
-        self.drive_answer([title()])
-        self.assertIn("is delivered", land.close(self.port, "s1", folder=FOLDER))
+        self.assertIn("is delivered", " ".join(self.drive_answer([title()])))
+
+    def test_the_last_child_copy_closes_the_plan_and_makes_the_parents_copy(self):
+        """s6.autoclose: a child copy seen before the child is merged closes nothing; the copy seen once every child
+        is merged closes the plan with no call of the model, makes the parent's plan-close copy in the session's
+        folder and gives its upload call and the archive call."""
+        here = tree(self, {})
+        self.assertEqual(len(self.drive_answer([title(seq=4)], cwd=str(here))), 1)  # seen; hello is not merged yet
+        self.assertEqual(self.port.ticket("s1")["state"], "open")
+        self.accepted_and_merged()
+        notes = self.drive_answer([title(seconds=time.time() + 120, seq=5)], cwd=str(here))  # a newer minute
+        self.assertTrue(notes[0].startswith("Verified in the store: hello's database"), notes)
+        close = notes[-1]
+        self.assertTrue(close.startswith("Autopilot: Plan "), close)
+        self.assertIn("is delivered", close)
+        self.assertIn("mcp__claude-code-remote__archive_session", close)
+        self.assertIn("Your own ledger is saved too, as the plan-close copy.", close)
+        self.assertIn("  title: parent-close-", close)
+        self.assertIn(f"  base64Content: sha256:", close)
+        self.assertTrue(list((here / ".harness-export").glob("*plan-close*.db.gz")))
+        self.assertNotEqual(self.port.ticket("s1")["state"], "open")
+        self.assertFalse(land.ready_to_close(self.port, "s1", FOLDER))  # closed: nothing to close again
 
     def test_a_child_that_can_never_upload_passes_only_with_the_users_allow(self):
         self.accepted_and_merged()

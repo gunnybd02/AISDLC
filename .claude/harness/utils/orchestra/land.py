@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
 from typing import Any, Callable
 
 from harness.utils.contracts import now
 from harness.utils.git.github import GitHubError
+from harness.utils.ledger import copies
+from harness.utils.ledger.db import LedgerError
 from harness.utils.orchestra import crew, orders, synced
 from harness.utils.orchestra.card import unit_spec
 from harness.utils.orchestra.draft import DRAFTS, ready
@@ -109,7 +112,7 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
                                 f"({sha[:12]}).", stop, archive) if x)
 
 
-def close(port: PlanStore, sid: str, folder: str = "") -> str:
+def close(port: PlanStore, sid: str, folder: str = "", into: str = "") -> str:
     """End the delegated plan: every child merged (accept) or forgotten, the parent's own files committed, and, with a
     store, each child's ledger copy there (utils/orchestra/synced.py) or waived by the user. No form 2 is asked.
 
@@ -117,9 +120,12 @@ def close(port: PlanStore, sid: str, folder: str = "") -> str:
         port: the ledger port.
         sid: the parent's session.
         folder: the store's Drive folder; "" when none is set.
+        into: the session's working folder: the parent's plan-close copy is made there (own_copy); "" leaves the
+            export to the model.
 
     Returns:
-        The plan delivered, with the archive call of each child session; or what it still waits for.
+        The plan delivered, with the archive call of each child session and the parent's own copy; or what it still
+        waits for.
 
     Raises:
         ReviewError: no delegated plan, or a child neither merged nor forgotten.
@@ -148,6 +154,75 @@ def close(port: PlanStore, sid: str, folder: str = "") -> str:
     return "\n".join([f"Plan {plan['id']} ({ticket['draft']}) is delivered: every child is merged or forgotten."] + lines
                      + ["Delete the check-in if you set one (delete_trigger), and report to the user. GitHub deletes "
                         "each merged branch when the repository deletes head branches on merge."]
-                     + ([f"Save your own ledger too: run('ledger', 'export', {{reason: 'plan-close'}}) and upload it "
-                         "(it goes to the plan's own folder of the project tree as parent-close-..., as its answer "
-                         "says)."] if folder else []))
+                     + ([own_copy(port, sid, folder, into)] if folder else []))
+
+
+def own_copy(port: PlanStore, sid: str, folder: str, into: str) -> str:
+    """The parent's own plan-close copy, made at the close (utils/ledger/copies.py): it goes to the plan's folder of
+    the project tree as parent-close-...; the model only uploads it.
+
+    Args:
+        port: the ledger port.
+        sid: the parent's session.
+        folder: the store's Drive folder.
+        into: the session's working folder; "" or not a folder: the model exports by hand.
+
+    Returns:
+        The copy and its upload call; or the export to run when it could not be made here.
+    """
+    if into and os.path.isdir(into):
+        try:
+            return "Your own ledger is saved too, as the plan-close copy. " + copies.make(port, sid, "plan-close", into,
+                                                                                        folder)
+        except LedgerError as e:
+            why = f" (it could not be made here: {e})"
+    else:
+        why = ""
+    return (f"Save your own ledger too{why}: run('ledger', 'export', {{reason: 'plan-close'}}) and upload it (it goes "
+            "to the plan's own folder of the project tree as parent-close-..., as its answer says).")
+
+
+def ready_to_close(port: PlanStore, sid: str, folder: str) -> bool:
+    """Whether close would deliver the delegated plan now: every child merged or forgotten, the parent's own files
+    committed, and every child's copy in the store (or waived).
+
+    Args:
+        port: the ledger port.
+        sid: the parent's session.
+        folder: the store's Drive folder; "" when none is set.
+
+    Returns:
+        True when close delivers it.
+    """
+    ticket = port.ticket(sid) if sid else None
+    plan = crew.delegated(ticket)
+    if plan is None or not ticket:
+        return False
+    team = ticket.get("crew") or {}
+    if any(not team.get(c["name"], {}).get(MERGED) and team.get(c["name"], {}).get("state") not in GONE
+           for c in plan["children"]):
+        return False
+    if own_files(ticket) and ticket.get("phase") != "deliver":
+        return False
+    return not (synced.missing(port, ticket) if folder else [])
+
+
+def close_when_done(port: PlanStore, sid: str, folder: str, into: str) -> list[str]:
+    """The autopilot's close: when the hook has just seen a child's copy in the store and the plan is ready, close it
+    (and make the plan-close copy) with no call of the model; else nothing.
+
+    Args:
+        port: the ledger port.
+        sid: the parent's session.
+        folder: the store's Drive folder.
+        into: the session's working folder, where the plan-close copy is made.
+
+    Returns:
+        ["Autopilot: <the close>"] when it closed the plan; [] when it is not ready or close refused.
+    """
+    if not ready_to_close(port, sid, folder):
+        return []
+    try:
+        return ["Autopilot: " + close(port, sid, folder, into)]
+    except ReviewError:
+        return []

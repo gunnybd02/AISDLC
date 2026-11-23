@@ -63,6 +63,16 @@ class SessionGateTest(unittest.TestCase):
         self.assertRegex(sessions.question(odd), sessions.ASKED)
 
 
+class ModelTypeTest(unittest.TestCase):
+    def test_each_model_type_names_one_model_id(self):
+        """s1.session.types: a card names a type; sonnet is the default; an unknown type has no id."""
+        self.assertEqual(sessions.MODELS, {"sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5",
+                                           "opus": "claude-opus-5-5", "fable": "claude-fable-5-2"})
+        self.assertEqual(sessions.MODELS[sessions.DEFAULT_TYPE], sessions.DEFAULT_MODEL)
+        self.assertEqual([sessions.model_id(k) for k in ("Haiku ", "", None, "gpt")],
+                         ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-5", ""])
+
+
 class SessionGateFlowTest(unittest.TestCase):
     """The hook's whole pipeline: refused, the user's Allow, then the call runs once."""
 
@@ -102,6 +112,20 @@ class SessionGateFlowTest(unittest.TestCase):
         self.assertEqual(self.judge()[0], "allow")  # nothing opened: the pass stays
         self.opened('{"session_id": "session_01EXL6xVaMi4LMQbwg257rUu", "status": "running"}')
         self.assertEqual(self.judge()[0], "refuse")  # one Allow is one session
+
+    def test_a_plan_pass_opens_exactly_its_call_once_with_no_form(self):
+        """s1.session.plan-pass: the model a child card names in an approved plan is consented by the plan's Approve:
+        spawn keeps a pass for exactly that call; it runs with no form, once; another prompt still asks; a call on
+        the default model needs no pass."""
+        haiku = {**CALL, "model": sessions.model_id("haiku")}
+        self.assertEqual(self.judge(haiku)[0], "refuse")
+        self.assertEqual(sessions.plan_pass(self.port, haiku), sessions.call_code(haiku))
+        self.assertEqual(self.judge(haiku)[0], "allow")
+        self.assertEqual(self.judge({**haiku, "prompt": "another brief"})[0], "refuse")
+        Act(self.port).run(Event("PostToolUse", TOOLS[0], haiku, "s1", str(self.repo),
+                                 '{"session_id": "session_01EXL6xVaMi4LMQbwg257rUu"}'), {}, Verdict("allow"))
+        self.assertEqual(self.judge(haiku)[0], "refuse")  # one approved spawn is one session
+        self.assertEqual(sessions.plan_pass(self.port, {**CALL, "model": sessions.DEFAULT_MODEL}), "")
 
 
 if __name__ == "__main__":

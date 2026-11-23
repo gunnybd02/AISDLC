@@ -9,6 +9,7 @@ from harness.assemble.engine.ports import LedgerPort
 from harness.mcp.actions.orchestra import Spawn, Started, Status, source_url
 from harness.mcp.actions.plan import PlanPresent
 from harness.utils.contracts import YES, ActionContext, ActionError
+from harness.utils.forge import merges, sessions
 from harness.utils.orchestra import brief, card, crew
 from harness.utils.plan import desk
 from harness.utils.plan.approval import approvals
@@ -131,15 +132,16 @@ class BriefTest(unittest.TestCase):
         self.assertNotIn("issue", json.loads(brief.card_block(7, GOOD, "s", "pd-x").splitlines()[1]))
 
     def test_the_create_session_call(self):
-        call = brief.create_call(7, GOOD, "the brief", "https://github.com/o/r", "m1")
+        call = brief.create_call(7, GOOD, "the brief", "https://github.com/o/r")
         self.assertEqual(call, {"title": "Orchestra p7: api", "prompt": "the brief", "tags": ["orchestra",
-                                "orchestra:p7"], "source_url": "https://github.com/o/r", "model": "m1"})
+                                "orchestra:p7"], "source_url": "https://github.com/o/r", "model": "claude-sonnet-5-5"})
         self.assertNotIn("source_url", brief.create_call(7, GOOD, "b", ""))
 
-    def test_a_child_opens_on_sonnet_unless_a_model_is_named(self):
-        """s2.spawn.sonnet-default: no model named gives the default; a named model stays (its form comes later)."""
+    def test_a_child_opens_on_the_model_type_its_card_names(self):
+        """s2.spawn.card-model: no model type on the card gives sonnet; a card's type gives its model id."""
         self.assertEqual(brief.create_call(7, GOOD, "b", "")["model"], "claude-sonnet-5-5")
-        self.assertEqual(brief.create_call(7, GOOD, "b", "", "claude-opus-5-5")["model"], "claude-opus-5-5")
+        self.assertEqual(brief.create_call(7, {**GOOD, "model": "haiku"}, "b", "")["model"], "claude-haiku-5-5")
+        self.assertEqual(brief.create_call(7, {**GOOD, "model": "opus"}, "b", "")["model"], "claude-opus-5-5")
 
     def test_the_source_url_has_no_user_part_and_no_loopback(self):
         repo = git_repo(self, {"a.py": "X = 1\n"})
@@ -184,6 +186,29 @@ class CrewTest(unittest.TestCase):
         self.assertTrue(call["prompt"].startswith('You are child session "c1" of the delegated plan'))
         self.assertIn("run('orchestra', 'started'", text)
         self.assertEqual(self.port.ticket("s1")["crew"], {})
+
+    def test_spawn_opens_the_model_the_plan_approved_with_no_form(self):
+        """s2.spawn.plan-pass: the card's model type was approved with the plan: spawn keeps a pass for exactly the
+        call it answers, says no form is asked, and started records that model; a different model given to spawn or
+        started is refused and names the card's type; a sonnet child needs no pass."""
+        self.approve(extra={"children": [{**GOOD, "name": "c1", "model": "haiku"}, {**GOOD, "name": "c2"}]})
+        text = Spawn().run(self.ctx, {"name": "c1"})
+        call = json.loads(text[text.index("\n{") + 1:])
+        self.assertEqual(call["model"], "claude-haiku-5-5")
+        self.assertIn("It opens on haiku (claude-haiku-5-5), approved with the plan: no form is asked.", text)
+        self.assertIn("run('orchestra', 'started', {name: 'c1', sid: <the new session id>})", text)
+        self.assertTrue(merges.held(self.port, sessions.call_code(call)))
+        self.assertFalse(merges.held(self.port, sessions.call_code({**call, "prompt": "another"})))
+        for given in ("claude-haiku-5-5", "Haiku"):
+            self.assertIn("approved with the plan", Spawn().run(self.ctx, {"name": "c1", "model": given}))
+        with self.assertRaisesRegex(ActionError, "c1 runs on haiku, the model type its card names"):
+            Spawn().run(self.ctx, {"name": "c1", "model": "claude-opus-5-5"})
+        with self.assertRaisesRegex(ActionError, "c1 runs on haiku"):
+            Started().run(self.ctx, {"name": "c1", "sid": "session_child0001", "model": "opus"})
+        Started().run(self.ctx, {"name": "c1", "sid": "session_child0001"})
+        self.assertEqual(self.port.ticket("s1")["crew"]["c1"]["model"], "claude-haiku-5-5")
+        sonnet = Spawn().run(self.ctx, {"name": "c2"})
+        self.assertNotIn("no form is asked", sonnet)
 
     def test_spawn_gives_a_declared_unit_to_the_child(self):
         self.approve(extra={"children": [{**GOOD, "name": "c1", "unit": "api"}]})

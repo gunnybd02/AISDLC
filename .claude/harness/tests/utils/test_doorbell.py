@@ -4,10 +4,14 @@ whatever they are named; none at all is no CI) and the comments (the child's que
 it records what is new once and names the next step."""
 import json
 import unittest
+from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
+from harness.mcp.actions.orchestra_parent import Doorbell
+from harness.utils.contracts import ActionContext
 from harness.utils.git.github import GitHubError
-from harness.utils.orchestra import doorbell
+from harness.utils.orchestra import autopilot, doorbell
+from harness.utils.orchestra.review import ReviewError
 from harness.utils.orchestra.draft import DRAFTS
 from harness.utils.orchestra.talk import MARK
 from harness.utils.plan import tickets
@@ -80,7 +84,9 @@ class CiStateTest(unittest.TestCase):
         self.assertIn("HTTP 502", why[0])
 
 
-class DoorbellTest(unittest.TestCase):
+class Drafts(unittest.TestCase):
+    """A parent with one running child, api, whose draft is #5 of o/r."""
+
     def setUp(self):
         self.port = LedgerPort(copy_tree(self))
         self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank("s1"), DRAFTS: {
@@ -89,6 +95,9 @@ class DoorbellTest(unittest.TestCase):
 
     def ring(self, github):
         return doorbell.ring(self.port, "s1", github)
+
+
+class DoorbellTest(Drafts):
 
     def test_a_wait_with_no_ci_names_a_short_check_in(self):
         """s2.doorbell.no-ci-later: live run 9: with no CI no event wakes the parent, so a wait names a short
@@ -210,6 +219,92 @@ class DoorbellTest(unittest.TestCase):
                                                              "crew": {"api": {"sid": "x", "state": "accepted"}}}))
         self.assertEqual(self.ring(FakeGitHub()), "api: accepted; nothing to do.")
         self.assertIn("No child has a draft pull request", doorbell.ring(self.port, "s9", FakeGitHub()))
+
+
+GREEN_CHECK = ("Check of api: Green: accept it with run('orchestra', 'accept', {name}): it merges the pull request.\n"
+               "The locked acceptance tests are unchanged; they run alone in the . folder: green.")
+RED_CHECK = ("Check of api: Not green: send it back with run('orchestra', 'reject', {name, why}).\n"
+             "The locked acceptance tests are unchanged; they run alone in the . folder: green.\n"
+             "uncommitted at handback: __pycache__/")
+PARENT = "harness.mcp.actions.orchestra_parent."
+
+
+class AutopilotTest(Drafts):
+    """s5.autopilot: after the doorbell read the drafts, the harness takes the mechanical steps itself."""
+
+    def doorbell(self, github):
+        ctx = ActionContext({"plans": self.port, "session": lambda: "s1", "github": github, "units": dict,
+                             "verify_command": lambda: ["{python}", "{test}"],
+                             "limits": lambda: {"children": 3, "rounds": 3}})
+        return Doorbell().run(ctx, {})
+
+    def test_the_steps_come_from_the_doorbells_own_lines(self):
+        """s5.autopilot.steps: a handback with CI green or none is checked; a handback with red CI is sent back with
+        the failed checks; a question, running CI or no handback is left as the doorbell says."""
+        receipt = [said(HANDBACK)]
+        for github, want in ((FakeGitHub(comments=receipt), [("api", autopilot.CHECK)]),
+                             (FakeGitHub(GREEN, comments=receipt), [("api", autopilot.CHECK)]),
+                             (FakeGitHub(RED, comments=receipt), [("api", autopilot.CI_RED)]),
+                             (FakeGitHub(GREEN, comments=[said(QUESTION)]), []),
+                             (FakeGitHub([run(status="queued", conclusion=None)], comments=receipt), []),
+                             (FakeGitHub(GREEN), [])):
+            with self.subTest(want=want):
+                self.assertEqual(autopilot.steps(self.ring(github)), want)
+        rung = self.ring(FakeGitHub(RED, comments=receipt))
+        self.assertEqual(autopilot.failed_of(rung, "api"), "secrets (https://github.com/o/r/runs/secrets)")
+        self.assertIn("secrets (https://github.com/o/r/runs/secrets)", autopilot.why_red(autopilot.failed_of(rung, "api")))
+
+    def test_green_and_the_reason_of_a_send_back(self):
+        """s5.autopilot.why: green is the check's first line; a send-back names the check's own lines, cut short."""
+        self.assertTrue(autopilot.green(GREEN_CHECK, "api"))
+        self.assertFalse(autopilot.green(RED_CHECK, "api"))
+        self.assertFalse(autopilot.green(GREEN_CHECK, "web"))
+        why = autopilot.why_of(RED_CHECK)
+        self.assertTrue(why.startswith("The parent's check of your handback is not green: The locked acceptance"))
+        self.assertIn("uncommitted at handback: __pycache__/", why)
+        self.assertLessEqual(len(autopilot.why_of(RED_CHECK + "\n" + "x" * 2000)), autopilot.MOST)
+
+    def test_a_green_check_is_accepted_and_a_red_one_is_sent_back(self):
+        """s5.autopilot.drive: the doorbell alone takes a handed-back child to merged (the stop order follows) or
+        sends it back with the reason (the fix order follows); a question is never driven."""
+        receipt = FakeGitHub(comments=[said(HANDBACK)])
+        with mock.patch(PARENT + "review.check", return_value=GREEN_CHECK) as check, \
+                mock.patch(PARENT + "land.accept", return_value="api accepted and merged: send the stop order.") as accept:
+            text = self.doorbell(receipt)
+        check.assert_called_once()
+        accept.assert_called_once()
+        self.assertIn("Autopilot: Check of api: Green", text)
+        self.assertIn("api accepted and merged: send the stop order.", text)
+        with mock.patch(PARENT + "review.check", return_value=RED_CHECK), \
+                mock.patch(PARENT + "review.reject", return_value="api sent back (round 1 of 3).") as reject, \
+                mock.patch(PARENT + "with_order", side_effect=lambda done, *a: done + " ORDER") as order:
+            text = self.doorbell(receipt)
+        self.assertIn("uncommitted at handback: __pycache__/", reject.call_args[0][3])
+        self.assertEqual(order.call_args[0][3:], ("fix", reject.call_args[0][3]))
+        self.assertIn("api sent back (round 1 of 3). ORDER", text)
+        with mock.patch(PARENT + "review.check") as check, mock.patch(PARENT + "review.reject") as reject:
+            self.doorbell(FakeGitHub(GREEN, comments=[said(QUESTION)]))
+        check.assert_not_called()
+        reject.assert_not_called()
+
+    def test_red_ci_is_sent_back_and_a_refusal_is_said_not_raised(self):
+        """s5.autopilot.refused: red CI on a handback is sent back naming the failed checks; a check that cannot go
+        yet names a short check-in; a send-back the rounds refuse goes to the user."""
+        with mock.patch(PARENT + "review.reject", return_value="api sent back (round 1 of 3).") as reject, \
+                mock.patch(PARENT + "with_order", side_effect=lambda done, *a: done):
+            text = self.doorbell(FakeGitHub(RED, comments=[said(HANDBACK)]))
+        self.assertIn("secrets (https://github.com/o/r/runs/secrets)", reject.call_args[0][3])
+        self.assertIn("Autopilot: api sent back for red CI.", text)
+        receipt = FakeGitHub(comments=[said(HANDBACK)])
+        with mock.patch(PARENT + "review.check", side_effect=ReviewError("#5 was a draft and shows no CI yet")):
+            text = self.doorbell(receipt)
+        self.assertIn("Autopilot: api not checked yet: #5 was a draft and shows no CI yet", text)
+        self.assertIn("mcp__claude-code-remote__send_later", text)
+        with mock.patch(PARENT + "review.check", return_value=RED_CHECK), \
+                mock.patch(PARENT + "review.reject", side_effect=ReviewError("api was sent back 3 times: the user "
+                                                                             "decides now")):
+            text = self.doorbell(receipt)
+        self.assertIn("It stopped there for api: api was sent back 3 times: the user decides now Tell the user.", text)
 
 
 if __name__ == "__main__":

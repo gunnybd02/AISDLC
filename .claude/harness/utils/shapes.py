@@ -1,9 +1,8 @@
 """Shapes: the names of the data the harness passes around, so a function says in its hints what it takes and gives.
 
 Most of the harness's data are plain dicts (JSON in the ledger, facts of a hook call); a TypedDict here names the keys
-of each kind. total=False means a key may be missing. The ports are Protocols: utils and gear name the ledger port
-without importing assemble, where it is built (assemble/engine/ports.py LedgerPort). Nothing here runs: these are
-types and their documentation only.
+of each kind (total=False: a key may be missing). The ports are Protocols: utils and gear name the ledger port without
+importing assemble, where it is built (assemble/engine/ports.py LedgerPort). Nothing here runs: types and docs only.
 
 | Shape | What it is | Made by |
 |---|---|---|
@@ -71,10 +70,10 @@ class Step(TypedDict, total=False):
 
 
 class Card(TypedDict, total=False):
-    """One child of a delegated plan (utils/orchestra/card.py; docs/05-orchestra.md section 5.1): name (a-z, 0-9, -),
-    unit (home or a declared unit), goal (one sentence), ac (1 to 6 criteria), the paths to read, change and test, the
-    acceptance tests the parent writes and locks before the child starts (acTests, utils/orchestra/locked.py), the
-    name of an open session to adopt, and actions (only push)."""
+    """One child of a delegated plan (card.py; spec 05 section 5.1): name (a-z, 0-9, -), unit (home or a declared
+    unit), goal (one sentence), ac (1 to 6 criteria), the paths to read, change and test, the acceptance tests the
+    parent writes and locks before the child starts (acTests, locked.py), an open session to adopt, actions (only
+    push), and its model type (sonnet when not named: utils/forge/sessions.MODELS)."""
     name: str
     unit: str
     goal: str
@@ -85,15 +84,17 @@ class Card(TypedDict, total=False):
     acTests: list[str]
     session: str
     actions: list[str]
+    model: str
 
 
 class ChildGrant(TypedDict):
     """What the user approves for the children with a delegated plan (utils/orchestra/card.grant): the units they may
-    touch (home left out), how many children, a copy of every card, and the actions of each card by name."""
+    touch (home left out), how many children, a copy of every card, and each card's actions and model type by name."""
     units: list[str]
     count: int
     cards: list[Card]
     actions: dict[str, list[str]]
+    models: dict[str, str]
 
 
 class ChildRole(TypedDict):
@@ -328,8 +329,7 @@ class GitFacts(Protocol):
         """
 
     def protected(self, branch: str, repo: str = "") -> bool:
-        """Whether the branch is protected (main and master always; the configured ones; those the forge protects in
-        repo).
+        """Whether the branch is protected: main, master, the configured ones, and those the forge protects in repo.
 
         Args:
             branch: a branch name.

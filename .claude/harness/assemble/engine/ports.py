@@ -32,7 +32,7 @@ from harness.utils.forge.protection import ask_github, protected_names
 from harness.utils.plan import grants, stop, tickets
 from harness.utils.plan.verify import dirty
 from harness.utils.plan.files import key, relative
-from harness.utils.ledger import store, writes
+from harness.utils.ledger import copies, store, writes
 from harness.utils.orchestra import child, orders
 from harness.utils.ledger.recorder import Recorder
 from harness.utils.shell.after import writes_after
@@ -350,7 +350,7 @@ class PlanState(Port):
         """The facts of the event's session: plan (ApprovedPlan or None), state_dir, git_view (GitView), stop_owed
         (plan -> code files no green verify saw, but those another writer changed), stop_foreign (plan -> those),
         stop_outside (plan -> files the session changed that the plan does not name), banned, store_owed (() -> the
-        unsaved work of the store), child_role
+        unsaved work of the store), store_copy (() -> the turn-end copy made and its upload call), child_role
         (() -> the session's ChildRole when it is a child of a delegated plan, else None), merge_pass (code -> whether
         the user's pass for that merge is unused: utils/forge/merges.py), session_pass (the same for a session on a
         model other than Sonnet: utils/forge/sessions.py), child_wait (() -> "", "waiting" or "stopped":
@@ -364,6 +364,7 @@ class PlanState(Port):
                  "stop_foreign": lambda plan: stop.foreign(self.port, plan, self.port.written(event.session)),
                  "stop_outside": lambda plan: stop.outside(plan, self.port.written(event.session)),
                  "store_owed": lambda: store.owed(self.port) if store.folder() else [],
+                 "store_copy": lambda: copies.turn_end(self.port, event.session, event.cwd),
                  "child_role": lambda: child.role_of(self.port.ticket(event.session)) if event.session else None,
                  "merge_pass": lambda code: merges.held(self.port, code),
                  "session_pass": lambda code: merges.held(self.port, code),  # the one reader of a one-use pass

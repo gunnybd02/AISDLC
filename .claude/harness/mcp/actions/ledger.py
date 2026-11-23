@@ -9,11 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from harness.utils.contracts import READ, WRITE, ActionContext, ActionError, McpAction
-from harness.utils.git.branches import current
-from harness.utils.git.facts import top
-from harness.utils.ledger import layout, store
-from harness.utils.orchestra import crew
-from harness.utils.ledger.export import FOLDER, FOLDER_ID, snapshot, upload_call
+from harness.utils.ledger import copies, store
+from harness.utils.ledger.export import FOLDER_ID
 from harness.utils.plan.life import settle
 from harness.utils.ledger.db import LedgerError, query
 from harness.utils.ledger.join import join, memory_of
@@ -35,23 +32,6 @@ def store_note(ctx: ActionContext) -> str:
         STORE_NOTE (on a new line) when a store folder is set, else "".
     """
     return STORE_NOTE if ctx.ports["store"]() else ""
-
-
-def where(folder: str | Path) -> dict[str, str]:
-    """{repo, branch} of the folder a copy is asked from, for the copy's record; {} outside a repository.
-
-    Args:
-        folder: the folder the copy is asked from.
-
-    Returns:
-        {"repo": the repository's folder name, "branch": its current branch or ""}; {} outside a repository or when
-        git cannot tell.
-    """
-    try:
-        repo = top(folder)
-        return {"repo": Path(repo).name, "branch": current(repo) or ""} if repo else {}
-    except Exception:
-        return {}
 
 
 class DbQuery(McpAction):
@@ -179,9 +159,8 @@ class Export(McpAction):
     needs = ("ledger", "session", "store", "plans")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Copy the whole ledger into <into>/.harness-export/ for the store and answer the one Drive call that uploads
-        it, with its short name, into its folder of the project tree: its child's, its plan's or its project's
-        (layout.scope_path); first the calls that find or make that folder when no Drive answer showed it yet.
+        """Copy the ledger into <into>/.harness-export/ for the store and answer the one Drive call that uploads it,
+        with its short name, into its folder of the project tree (utils/ledger/copies.make).
         ActionError with no store folder, into not a folder, an unknown reason, or no ledger yet."""
         folder = str(args.get("folder") or ctx.ports["store"]() or "").strip()
         if not FOLDER_ID.match(folder):
@@ -196,22 +175,10 @@ class Export(McpAction):
         port = ctx.ports["ledger"]
         if not port.path.is_file():
             raise ActionError("there is no ledger yet: nothing to export")
-        try:
-            sid = ctx.ports["session"]()
-            ticket = ctx.ports["plans"].ticket(sid) if "plans" in ctx.ports and sid else None
-            at = where(into)
-            scope, path = layout.scope_path(ticket, reason, at.get("repo", ""))
-            since = layout.since_of(port, ticket, scope)  # a slice: this plan's rows, or a session's new rows
-            record = store.begin(port, sid, reason, {**at, **({"since": since} if since else {})},
-                                 tag=crew.store_tag(ticket),
-                                 name=lambda seq, ms: layout.short_name(scope, reason, ms, seq))
-            copy = snapshot(port.path, into / FOLDER, record, since)
+        try:  # one owner of a copy and its upload call (utils/ledger/copies.py)
+            return copies.make(port, ctx.ports["session"](), reason, into, folder)
         except LedgerError as e:
             raise ActionError(str(e)) from e
-        named = {**copy, "title": record["name"]}  # its short Drive name; the local file keeps the long one
-        if folder != store.folder():  # a folder given by hand: its tree is not known
-            return upload_call(named, folder)
-        return upload_call(named, folder, place=layout.path_words(port, sid, path))
 
 
 class StoreStatus(McpAction):

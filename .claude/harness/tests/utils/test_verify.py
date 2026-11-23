@@ -4,6 +4,7 @@ command is refused."""
 import os
 import unittest
 import unittest.mock
+from pathlib import Path
 
 from harness.utils.plan.verify import verify
 from harness.assemble.engine.ports import LedgerPort
@@ -46,6 +47,14 @@ class VerifyBlockTest(unittest.TestCase):
         live = {"HARNESS_HOME": "/live/.claude", "HARNESS_CODE": "/live/code", "HARNESS_SESSION": "s-live"}
         with unittest.mock.patch.dict(os.environ, live):
             self.assertIn("passed", verify(port, ["{python}", "-c", check], plan_id))
+
+    def test_the_tests_leave_no_bytecode_files(self):
+        """s4.verify.no-pycache: a project without .gitignore keeps no __pycache__ after verify (a child's check counted
+        it as uncommitted in the Aegis live run)."""
+        port, plan_id = self.approved({"a.md": "one\n", "mod.py": "X = 1\n"})
+        root = port.approved("s1")["root"]
+        self.assertIn("passed", verify(port, ["{python}", "-c", "import mod"], plan_id))
+        self.assertEqual([p.name for p in Path(root).rglob("__pycache__")], [])
 
     def test_the_tests_get_no_ledger_and_no_copy_is_made(self):
         """The copy verify once made in HARNESS_DB was read by nothing; a test that records builds its own home."""

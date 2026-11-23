@@ -1,0 +1,100 @@
+"""Autopilot: what the doorbell does by itself after it read the children's drafts (utils/orchestra/doorbell.py). The
+user approved the plan with its children, and accept already merges a green child with no form; so every mechanical
+step is the harness's, not the model's:
+
+- a child that handed back, CI green or none: check it; green is accepted (merged), and the answer gives the stop
+  order to send; not green is sent back with the check's own lines as the reason;
+- a child that handed back with CI red: sent back, naming the failed checks;
+- a question, CI running, no handback: nothing here (the doorbell's own line says to answer or wait).
+
+This module only decides (steps, green, why_of); the doorbell action (mcp/actions/orchestra_parent.py) runs check,
+accept and reject, since harness code that posts and merges lives there."""
+from __future__ import annotations
+
+import re
+
+CHECK, CI_RED = "check", "ci-red"  # the steps the autopilot takes by itself
+LINE = re.compile(r"^(?P<name>[a-z0-9][a-z0-9-]*) \(draft #\d+\): (?P<step>.*)$")
+RED_CI = re.compile(r"^CI is RED on \w+: (?P<failed>.*)\. Send it back")
+MOST = 800  # characters of a reason the child is sent back with
+
+
+def steps(rung: str) -> list[tuple[str, str]]:
+    """The children the autopilot acts on, from the doorbell's answer (doorbell.ring: one line per child).
+
+    Args:
+        rung: the doorbell's answer.
+
+    Returns:
+        [(name, CHECK or CI_RED)], in the order of the answer; a child to answer or to wait for is not in it.
+    """
+    out = []
+    for line in rung.splitlines():
+        found = LINE.match(line)
+        if not found:
+            continue
+        name, step = found["name"], found["step"]
+        if f"run('orchestra', 'check', {{name: '{name}'}})" in step:
+            out.append((name, CHECK))
+        elif RED_CI.match(step):
+            out.append((name, CI_RED))
+    return out
+
+
+def failed_of(rung: str, name: str) -> str:
+    """The failed checks the doorbell named for a child whose CI is red.
+
+    Args:
+        rung: the doorbell's answer.
+        name: the child.
+
+    Returns:
+        The failed checks as the doorbell wrote them; "" when its line names none.
+    """
+    for line in rung.splitlines():
+        found = LINE.match(line)
+        red = RED_CI.match(found["step"]) if found and found["name"] == name else None
+        if red:
+            return red["failed"]
+    return ""
+
+
+def green(checked: str, name: str) -> bool:
+    """Whether a check's answer (review.check) is green.
+
+    Args:
+        checked: the check's answer.
+        name: the child.
+
+    Returns:
+        True when its first line says green.
+    """
+    return checked.startswith(f"Check of {name}: Green")
+
+
+def why_of(checked: str) -> str:
+    """The reason a child is sent back with after a check that is not green: the check's own lines (what is missing,
+    red, changed or uncommitted), cut to MOST characters.
+
+    Args:
+        checked: the check's answer.
+
+    Returns:
+        One line for the child.
+    """
+    lines = [" ".join(line.split()) for line in checked.splitlines()[1:] if line.strip()]
+    text = "The parent's check of your handback is not green: " + "; ".join(lines)
+    return text if len(text) <= MOST else text[:MOST - 3] + "..."
+
+
+def why_red(failed: str) -> str:
+    """The reason a child is sent back with when the project's CI is red on its handback.
+
+    Args:
+        failed: the failed checks (failed_of).
+
+    Returns:
+        One line for the child.
+    """
+    return (f"The project's CI is red on your handback commit: {failed or 'see the checks of your pull request'}. "
+            "Fix it, then hand back again.")[:MOST]
