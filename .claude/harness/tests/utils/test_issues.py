@@ -1,10 +1,12 @@
 """Sessions part 3, the issues: the parent's harness opens one GitHub issue per child (a fake GitHub here), each with its
 card in words and a machine block with its sha256, keeps them in the ticket, and opens none again."""
+import base64
 import csv
 import io
 import json
 import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from harness.mcp.actions.orchestra import Spawn, Started, Tickets
@@ -73,6 +75,24 @@ class IssuesTest(LockedScenario):
         other = Event("PostToolUse", "mcp__Google_Drive__create_file", {"title": "x.csv"}, "s1", "/w",
                       {"id": "1OtherFileId00001", "title": "x.csv"})
         self.assertEqual(store.uploaded(self.port, other), [])  # a file the harness did not make is not a ticket
+
+    def test_a_ticket_upload_given_with_its_content_filled_in_is_known_by_its_hash(self):
+        """s4.ticket.uploaded: the hook may see base64Content as the content itself, not the sha256: reference; the
+        hash of the decoded content still tells the ticket.csv, and other content does not."""
+        with mock.patch.dict("os.environ", {store.ENV: "1RootFolderId0001"}):
+            self.tickets()
+        made = self.port.ticket("s1")[issues.ISSUES]["files"]["hello"]
+        body = base64.b64encode(Path(made["path"]).read_bytes()).decode()
+        wrong = Event("PostToolUse", "mcp__Google_Drive__create_file",
+                      {"title": "ticket.csv", "base64Content": base64.b64encode(b"other").decode()}, "s1", "/w",
+                      {"id": "1OtherFileId00001", "title": "ticket.csv"})
+        self.assertEqual(store.uploaded(self.port, wrong), [])
+        given = {"title": "ticket.csv", "base64Content": body}
+        notes = store.uploaded(self.port, Event("PostToolUse", "mcp__Google_Drive__create_file", given, "s1", "/w",
+                                                {"id": "1TicketFileId0001", "title": "ticket.csv"}))
+        self.assertEqual(notes, [f"The store holds the ticket file {made['title']} as ticket.csv (Drive file "
+                                 "1TicketFileId0001)."])
+        self.assertEqual(store.ticket_held(self.port, made["title"]), "1TicketFileId0001")
 
     def test_each_child_ticket_goes_to_its_subtask_folder_and_its_brief_names_its_path(self):
         """s3.tickets.per-child: a plan that names its repo gets store/<project>/P<plan>-<title>/<child>/: the ticket

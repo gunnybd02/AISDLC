@@ -20,6 +20,8 @@ Work is unsaved while the mark is ahead of the mark of the newest copy the store
 logs) wait for the next copy. The folder's id is the environment variable HARNESS_DRIVE_FOLDER: never in the tree."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import re
@@ -261,7 +263,8 @@ def keep_ticket(port: PlanStore, sid: str, title: str, sha256: str, path: str) -
 
 def ticket_uploaded(port: PlanStore, event: Event, title: str, file_id: str) -> list[str]:
     """Keep that the store holds a ticket file the harness made, when Drive answered its create_file with it. A ticket
-    is ticket.csv in its child's folder: the file's sha256 in the call (its base64Content reference) tells which.
+    is ticket.csv in its child's folder: the file's sha256 tells which, read from the call's base64Content reference
+    (sha256:<hash>:<path>), or hashed from its content when the hook is given the content already filled in.
 
     Args:
         port: the harness ledger (plans, tickets, audit rows).
@@ -272,9 +275,9 @@ def ticket_uploaded(port: PlanStore, event: Event, title: str, file_id: str) -> 
     Returns:
         ["The store holds the ticket file <its local name>."] when it is a ticket file the harness made; else [].
     """
-    sha = re.match(r"sha256:([0-9a-f]{64}):", str((event.input or {}).get("base64Content") or ""))
+    sha = content_sha(str((event.input or {}).get("base64Content") or ""))
     rows = port.rows("SELECT target FROM pl_notes WHERE kind = ? AND key = ? ORDER BY at DESC LIMIT 1",
-                     (TICKET, sha.group(1))) if sha else []
+                     (TICKET, sha)) if sha else []
     rows = rows or port.rows("SELECT target FROM pl_notes WHERE kind = ? AND target = ?", (TICKET, title))
     if not rows:
         return []
@@ -283,6 +286,24 @@ def ticket_uploaded(port: PlanStore, event: Event, title: str, file_id: str) -> 
         port.write(lambda con, rec: note(con, TICKET_UP, name, file_id, file_id, event.session,
                                          int(time.time() * 1000)))
     return [f"The store holds the ticket file {name} as {title} (Drive file {file_id})."]
+
+
+def content_sha(given: str) -> str:
+    """The sha256 of the file a create_file call uploads.
+
+    Args:
+        given: the call's base64Content: a reference (sha256:<hash>:<path>) or the content itself, in base64.
+
+    Returns:
+        The reference's hash, else the hash of the decoded content; "" when there is none or it is not base64.
+    """
+    ref = re.match(r"sha256:([0-9a-f]{64}):", given)
+    if ref:
+        return ref.group(1)
+    try:
+        return hashlib.sha256(base64.b64decode(given, validate=True)).hexdigest() if given.strip() else ""
+    except ValueError:
+        return ""
 
 
 def ticket_held(port: PlanStore, title: str) -> str:
