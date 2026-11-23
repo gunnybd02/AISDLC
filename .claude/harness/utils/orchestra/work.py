@@ -85,9 +85,10 @@ def switch(repo: str, name: str, base: str = "") -> str:
         remote = git(repo, "ls-remote", "--heads", "origin", name).strip()
     except GitError:
         remote = ""  # no origin, or it cannot be reached: the branch starts here
-    if remote:
-        git(repo, "fetch", "-q", "origin", name)
-        git(repo, "switch", "-q", "-c", name, "--track", f"origin/{name}")
+    if remote:  # by name, no --track: a single-branch clone (the cloud's harness home) fetches and tracks only main;
+        # the child's push -u sets the upstream (live run of plan 85)
+        git(repo, "fetch", "-q", "origin", f"+refs/heads/{name}:refs/remotes/origin/{name}")
+        git(repo, "switch", "-q", "-c", name, "--no-track", f"origin/{name}")
         return "tracked"
     if base:
         try:

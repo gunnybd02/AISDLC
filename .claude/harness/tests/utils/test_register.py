@@ -253,5 +253,22 @@ class TakeTest(unittest.TestCase):
                       self.github.comments["5"][0]["body"])
 
 
+class TicketWordsTest(unittest.TestCase):
+    def test_the_child_finds_its_ticket_as_ticket_csv_in_its_folder(self):
+        """The ticket is stored as ticket.csv in the child's folder (live run of plan 85: a search by the local name
+        found nothing): the words go down from the plan's folder, one level at a time; no folder, the local name."""
+        words = register.ticket_words("pd-x__api__abc.csv", ["AISDLC", "P7-orders", "api"])
+        folder = "application/vnd.google-apps.folder"
+        self.assertIn(f"1. search_files with the query: title = 'P7-orders' and mimeType = '{folder}'.", words)
+        self.assertIn(f"2. search_files with the query: title = 'api' and mimeType = '{folder}' and parentId = "
+                      "'<the id Drive gave for P7-orders>'.", words)
+        self.assertIn("3. search_files with the query: title = 'ticket.csv' and parentId = '<the id Drive gave for "
+                      "api>'. 4. download_file_content with the id Drive gave.", words)
+        self.assertNotIn("AISDLC", words)  # the project's name may be on many folders
+        self.assertEqual(register.ticket_words("pd-x__api__abc.csv", None),
+                         "1. search_files with the query: title = 'pd-x__api__abc.csv'. 2. download_file_content with "
+                         "the id Drive gave.")
+
+
 if __name__ == "__main__":
     unittest.main()
