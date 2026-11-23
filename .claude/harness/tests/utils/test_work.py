@@ -335,6 +335,17 @@ class WorkTest(unittest.TestCase):
         self.assertEqual(work.switch(str(self.repo), "orch/p7/y", "nowhere"), "new from HEAD")
         self.assertFalse((self.repo / "r.txt").is_file())
 
+    def test_a_single_branch_clone_takes_a_pushed_branch(self):
+        """The cloud's harness home is a single-branch clone: a plain fetch keeps no other branch, so the child's pushed
+        branch is fetched by name into origin/<name> (live run of plan 85: take could not stand on it)."""
+        git(self.repo, "push", "-q", "origin", "work")
+        git(self.repo, "switch", "-q", "-c", "orch/p7/z")
+        git(self.repo, "push", "-q", "origin", "orch/p7/z")
+        clone = tree(self, {})
+        git(clone, "clone", "-q", "--single-branch", "-b", "work", str(self.origin), ".")
+        self.assertEqual(work.switch(str(clone), "orch/p7/z", "work"), "tracked")
+        self.assertEqual(git(clone, "branch", "--show-current").strip(), "orch/p7/z")
+
     def test_a_child_of_the_harness_repo_works_in_the_home_clone(self):
         """s1.work.harness-child: the session's checkout comes from the home's repository, so the card plan opens in
         the home's clone, where a commit of harness files passes the agent-files rule that refuses it in the checkout;

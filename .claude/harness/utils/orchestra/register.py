@@ -33,7 +33,8 @@ from harness.utils.ledger.store import note
 from harness.utils.orchestra import talk
 from harness.utils.orchestra.brief import child_subject
 from harness.utils.orchestra.fetch import FetchError, put_files
-from harness.utils.orchestra.issues import COLUMNS, format_problems, read_block
+from harness.utils.ledger.store import FOLDER_MIME
+from harness.utils.orchestra.issues import COLUMNS, DRIVE_TICKET, format_problems, read_block
 from harness.utils.orchestra.locked import on_origin
 from harness.utils.shapes import ChildRole, PlanStore
 
@@ -247,6 +248,30 @@ def refuse(port: PlanStore, sid: str, role: ChildRole, repo: str, problems: list
             f"{role['branch']}, for the orchestrator.")
 
 
+def ticket_words(title: str, path: Optional[list[str]]) -> str:
+    """The Drive calls that find and download a child's ticket file: its folder of the store one level at a time from
+    the plan's folder (the project's name may be on many folders), then ticket.csv in it (live run of plan 85: the file
+    is stored as ticket.csv, so a search by its local name found nothing); by its name when the brief names no folder.
+
+    Args:
+        title: the ticket file's local name.
+        path: the child's folder of the store, from the store folder down (project, plan, child); None for none.
+
+    Returns:
+        The numbered calls.
+    """
+    folders = list(path or [])[1:]
+    if not folders:
+        return f"1. search_files with the query: title = '{title}'. 2. download_file_content with the id Drive gave."
+    words = [f"1. search_files with the query: title = '{folders[0]}' and mimeType = '{FOLDER_MIME}'."]
+    words += [f"{n}. search_files with the query: title = '{name}' and mimeType = '{FOLDER_MIME}' and parentId = "
+              f"'<the id Drive gave for {folders[n - 2]}>'." for n, name in enumerate(folders[1:], 2)]
+    last = len(folders) + 1
+    words.append(f"{last}. search_files with the query: title = '{DRIVE_TICKET}' and parentId = '<the id Drive gave "
+                 f"for {folders[-1]}>'.")
+    return " ".join(words + [f"{last + 1}. download_file_content with the id Drive gave."])
+
+
 def check(port: PlanStore, sid: str, root: str, github: Callable[..., Any]) -> str:
     """Register a child of a plan with locked tests before take opens its card plan: its ticket (checked by the hook at
     the Drive answer) and its issue (read now) agree with its brief. A child whose brief names no issue, or that
@@ -274,9 +299,9 @@ def check(port: PlanStore, sid: str, root: str, github: Callable[..., Any]) -> s
     made = record.get("ticket") or {}
     result = ticket_result(port, sid, str(made.get("title", "")))
     if result is None:
-        raise RegisterError(f"Register first: download your ticket file once with the Google Drive tool. 1. search_files "
-                            f"with the query: title = '{made.get('title')}'. 2. download_file_content with the id Drive "
-                            "gave. The harness checks the file itself at Drive's answer and keeps no copy of it. Then "
+        raise RegisterError("Register first: download your ticket file once with the Google Drive tool. "
+                            + ticket_words(str(made.get("title", "")), (record.get("store") or {}).get("path"))
+                            + " The harness checks the file itself at Drive's answer and keeps no copy of it. Then "
                             "run('orchestra', 'take') again.")
     block, problems = issue_problems(role, github)
     problems = list(result.get("problems") or []) + problems
