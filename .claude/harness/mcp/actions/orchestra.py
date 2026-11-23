@@ -38,6 +38,7 @@ from harness.utils.orchestra import brief as briefs
 from harness.utils.orchestra import crew, issues, locked, orders, register, work
 from harness.utils.orchestra import draft as drafts  # draft is also the desk id of a plan here
 from harness.utils.orchestra.card import card_of, in_force, model_of, plan_units, unit_spec
+from harness.utils.plan import tickets
 from harness.utils.plan.item_checks import run_limits
 from harness.utils.shapes import PlanStore, Ticket
 
@@ -108,7 +109,7 @@ def room(port: PlanStore, sid: str, name: str, cap: int) -> tuple[int, str, Any]
         card = crew.room(ticket, name, cap)
     except ValueError as e:
         raise ActionError(str(e)) from e
-    return ticket["plan"]["id"], ticket["draft"], card
+    return tickets.number(ticket), ticket["draft"], card
 
 
 class Spawn(McpAction):
@@ -159,7 +160,7 @@ class Spawn(McpAction):
                               key=orders.key_for(ctx.ports["plans"], sid, card["name"]),
                               locks={p: h for p, h in locked.locked_files(ticket).items()
                                      if p in card.get("acTests", [])},  # the child's harness refuses a drifted test
-                              store_path=layout.run_path(ticket["plan"], card["name"]))  # where its stop copy goes
+                              store_path=layout.run_path(tickets.numbered(ticket) or {}, card["name"]))  # stop copy
         call = briefs.create_call(plan, card, prompt, url)
         consented = (f" It opens on {model_of(card)} ({call['model']}), approved with the plan: no form is asked."
                      if sessions.plan_pass(ctx.ports["plans"], call) else "")

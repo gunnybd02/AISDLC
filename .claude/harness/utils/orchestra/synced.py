@@ -73,7 +73,7 @@ def child_folders(port: PlanStore, ticket: Ticket) -> dict[str, str]:
     """
     out = {}
     for card in (ticket.get("plan") or {}).get("children", []):
-        path = layout.run_path(ticket["plan"], card["name"])
+        path = layout.run_path(tickets.numbered(ticket) or {}, card["name"])
         found, known = layout.held_path(port, path) if path else ("", 0)
         if path and known == len(path):
             out[found] = card["name"]

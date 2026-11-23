@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from harness.utils.orchestra import crew, synced
 from harness.utils.orchestra.review import ReviewError, child_of, set_entry
+from harness.utils.plan import tickets
 from harness.utils.shapes import PlanStore, Ticket
 
 if TYPE_CHECKING:
@@ -89,7 +90,7 @@ def checklist(ticket: Ticket) -> list[dict[str, Any]]:
         The questions of one AskUserQuestion call ({question, header, multiSelect, options}); a question of one child
         also offers KEEP, since a question needs two choices.
     """
-    team, plan, out = ticket.get("crew") or {}, ticket["plan"]["id"], []
+    team, plan, out = ticket.get("crew") or {}, tickets.number(ticket), []
     names = removable(ticket)
     for i in range(0, len(names), PER_QUESTION):
         part = names[i:i + PER_QUESTION]
@@ -146,7 +147,7 @@ def remove(port: PlanStore, sid: str, folder: str = "") -> str:
     ticket = port.ticket(sid)
     if ticket is None or not ticket.get("crew") or not ticket.get("plan"):
         raise ReviewError("no delegated plan with children in this session")
-    names, plan = removable(ticket), ticket["plan"]["id"]
+    names, plan = removable(ticket), tickets.number(ticket)
     if not names:
         raise ReviewError("no child may be removed: a child must have ended (accepted, forgotten or released)")
     keys = {n: f"{code_of(plan, names[i - i % PER_QUESTION:i - i % PER_QUESTION + PER_QUESTION])}:{n}"
