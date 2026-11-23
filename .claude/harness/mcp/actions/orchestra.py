@@ -3,7 +3,8 @@ says). The user approved the plan with its children once, in the form; these act
 
 - lock: the acceptance tests the cards name (acTests), written by the parent, their text and hashes kept in the
   ledger (utils/orchestra/locked.py); each child's start commit adds them; spawn needs it for a card with acTests.
-- tickets: one GitHub issue per child with a machine block and its hash, and the ticket file (utils/orchestra/issues.py).
+- tickets: locks the acceptance tests first when they are not locked yet, then one GitHub issue per child with a
+  machine block and its hash, and the ticket file (utils/orchestra/issues.py).
 - spawn {name}: the brief of a child and the create_session call that opens it, on the model type its card names
   (sonnet when none), which the user approved with the plan: spawn keeps that exact call's pass, so no second form is
   asked (utils/forge/sessions.plan_pass). Harness code cannot open a cloud session; the model does, then gives the new
@@ -219,23 +220,33 @@ class Lock(McpAction):
 class Tickets(McpAction):
     """orchestra.tickets: one GitHub issue per child, and the ticket file of the delegated plan."""
     block, name, effect = "orchestra", "tickets", WRITE
-    summary = ("Open one GitHub issue per child of the delegated plan (after lock, before spawn), each with its card and "
-               "a machine block with its hash, then write each child's ticket file (its CSV row) and give the Drive "
-               "calls that upload it into its subtask folder of the store; a second call opens no issue again")
+    summary = ("Lock the acceptance tests first when they are not locked yet (write them before), then open one GitHub "
+               "issue per child of the delegated plan (before spawn), each with its card and a machine block with its "
+               "hash, then write each child's ticket file (its CSV row) and give the Drive calls that upload it into "
+               "its subtask folder of the store; a second call opens no issue again")
     args_schema = {"type": "object", "properties": {"into": {"type": "string"}}}
     needs = ("plans", "session", "units", "github")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Open the issues and write the ticket file (utils/orchestra/issues.py) into <into>/.harness-export/ (the
-        working folder by default). ActionError for no delegated plan, a started child, a unit with no repository URL,
+        """Lock the acceptance tests when no lock is kept yet (utils/orchestra/locked.py), then open the issues and
+        write the ticket file (utils/orchestra/issues.py) into <into>/.harness-export/ (the working folder by default).
+        ActionError for no delegated plan, a test not written yet, a started child, a unit with no repository URL,
         GitHub refusing, or into not a folder."""
         sid, port = session_of(ctx), ctx.ports["plans"]
-        units = plan_units(in_force(port, sid), ctx.ports["units"]())
+        own = in_force(port, sid)
+        units = plan_units(own, ctx.ports["units"]())
         into = str(args.get("into") or os.getcwd())  # the Drive tool reads files only from the session's own folders
         if not os.path.isdir(into):
             raise ActionError(f"into is a folder of this session's working folder; {into} is not a folder")
+        first = []
+        if any(c.get("acTests") for c in own.get("children", []) if isinstance(c, dict)) and \
+                not (port.ticket(sid) or {}).get(locked.LOCK):
+            try:  # one call does both: the lock comes before any issue names the tests
+                first = [locked.lock(port, sid, units).replace(" Now spawn the children.", "")]
+            except locked.LockError as e:
+                raise ActionError(str(e)) from e
         try:
-            lines = issues.open_issues(port, sid, units, ctx.ports["github"])
+            lines = first + issues.open_issues(port, sid, units, ctx.ports["github"])
             files = issues.write_ticket(port, sid, into)
         except issues.IssueError as e:
             raise ActionError(str(e)) from e
