@@ -18,7 +18,7 @@ from harness.utils.shapes import PlanItems, Revision
 ACTIONS = [("plan.plan_present", "PlanPresent"), ("plan.plan_revise", "PlanRevise"), ("plan.plan_show", "PlanShow"),
            ("plan.plan_status", "PlanStatus"), ("plan.plan_drop", "PlanDrop")]
 NOT_KEPT = "The plan was not kept: "
-HARNESS_FILES = ".claude/"  # the files the harness home owns: committed only in its clone (utils/plan/home.py)
+HARNESS_FILES = (".claude/", "harness/")  # the files of the harness home, in either layout (utils/plan/home.py)
 
 
 def root_of(items: PlanItems) -> str:
