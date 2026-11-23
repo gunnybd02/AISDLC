@@ -11,6 +11,7 @@
     "drive_calls",
     "merge_calls",
     "session_calls",
+    "fill_calls",
     "agent_places",
     "child_calls",
     "plan_paths"
