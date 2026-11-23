@@ -35,10 +35,11 @@ def delegated(ticket: Optional[Ticket]) -> Optional[ApprovedPlan]:
         ticket: a ticket, or None.
 
     Returns:
-        The ApprovedPlan, or None when the ticket holds no delegated plan in force.
+        The ApprovedPlan, its id the number its runs are named after (tickets.number, kept across revisions), or None
+        when the ticket holds no delegated plan in force.
     """
     plan = tickets.approved_plan(ticket)
-    return plan if plan and plan.get("children") else None
+    return {**plan, "id": tickets.number(ticket)} if plan and plan.get("children") else None
 
 
 def story(con: sqlite3.Connection, plan: int, child: Card, state: str, rounds: int = 0, sid: str = "",

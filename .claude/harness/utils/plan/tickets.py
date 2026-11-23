@@ -43,6 +43,34 @@ def base36(n: int) -> str:
             return out
 
 
+def number(ticket: Optional[Ticket]) -> int:
+    """The number a plan's runs are named after (its children's branches orch/p<n>/..., their issues [p<n>], its store
+    folder P<n>-...): its first approval's, kept across revisions (rootId). Each approved revision gets a new plan id,
+    so a run named after the id broke at a revision (live run of plan 85: spawn named orch/p86 and P86).
+
+    Args:
+        ticket: a ticket, or None.
+
+    Returns:
+        The rootId; the plan's own id when there is no root; 0 for no plan.
+    """
+    held = (ticket or {}).get("plan") or {}
+    return int((ticket or {}).get("rootId") or held.get("id") or 0)
+
+
+def numbered(ticket: Optional[Ticket]) -> Optional[ApprovedPlan]:
+    """The ticket's plan with number(ticket) as its id: what the orchestra and the store name its runs after.
+
+    Args:
+        ticket: a ticket, or None.
+
+    Returns:
+        A copy of the plan; None when the ticket holds none.
+    """
+    held = (ticket or {}).get("plan")
+    return {**held, "id": number(ticket)} if held else None
+
+
 def new_id() -> str:
     """A new ticket id, unique in this process.
 

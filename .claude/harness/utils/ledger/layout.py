@@ -19,6 +19,7 @@ import time
 from typing import TYPE_CHECKING, Optional
 
 from harness.utils.ledger.store import EXPORT, FOLDER, FOLDER_MIME, UPLOADED, folder, folder_entries, note
+from harness.utils.plan import tickets
 from harness.utils.shapes import PlanStore, Ticket
 
 if TYPE_CHECKING:
@@ -85,7 +86,7 @@ def scope_path(ticket: Optional[Ticket], reason: str, repo: str = "") -> tuple[s
         (child, parent, plan or session; the path's names from the store folder down).
     """
     ticket = ticket or {}
-    plan = ticket.get("plan") or {}
+    plan = tickets.numbered(ticket) or {}  # its folder keeps the plan's first number across revisions
     project = (run_path(plan) or [project_of(repo)])[0]
     role = ticket.get("child")
     if isinstance(role, dict):

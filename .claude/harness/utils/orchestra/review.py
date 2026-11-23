@@ -85,7 +85,7 @@ def set_entry(port: PlanStore, sid: str, name: str, card: Card, change: dict[str
     def write(con: sqlite3.Connection, rec: Recorder) -> CrewEntry:
         fresh = tickets.latest(con, sid)
         entry = {**fresh["crew"][name], **change}
-        crew.story(con, fresh["plan"]["id"], card, state, entry.get("backs", 0), entry.get("sid", ""),
+        crew.story(con, tickets.number(fresh), card, state, entry.get("backs", 0), entry.get("sid", ""),
                    entry.get("model", ""))
         tickets.save(con, {**fresh, "crew": {**fresh["crew"], name: entry}})
         return entry
@@ -201,7 +201,7 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
     command = [sys.executable if w == "{python}" else w for w in (unit.get("verify") or verify)]
     if not command:
         raise ReviewError("the unit has no test command: declare verify for it in the config's units")
-    ref, said = branch(ticket["plan"]["id"], name), last_word(ticket, entry, name, github)
+    ref, said = branch(tickets.number(ticket), name), last_word(ticket, entry, name, github)
     if said and said.get("kind") == "question":
         raise ReviewError(f"{name} asked a question and stopped: ({said.get('n')}) {said.get('words')} Answer it with "
                           "run('orchestra', 'answer', {name, text}); a fresh session goes on from the answer.")
@@ -285,7 +285,7 @@ def say_back(port: PlanStore, sid: str, name: str, card: Card, kind: str, n: int
     if not where.get("repo") or not where.get("number"):
         raise ReviewError(f"{name} has no draft pull request to post on (spawn opens one for every child)")
     try:
-        made = talk.post(port, sid, github, where, kind, {"child": name, "plan": ticket["plan"]["id"],
+        made = talk.post(port, sid, github, where, kind, {"child": name, "plan": tickets.number(ticket),
                                                           "from": talk.PARENT, "n": n}, [words])
     except GitHubError as e:
         raise ReviewError(f"the {kind} was not posted on #{where['number']}: {str(e)[-200:]}") from e

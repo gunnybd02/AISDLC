@@ -3,6 +3,8 @@ import unittest
 
 from harness.assemble.engine.ports import LedgerPort
 from harness.utils.contracts import YES
+from harness.utils.ledger import layout
+from harness.utils.orchestra import crew
 from harness.utils.plan import tickets
 from harness.utils.plan.approval import approvals
 from harness.tests import tree
@@ -39,6 +41,21 @@ class TicketTest(unittest.TestCase):
         second = self.write(lambda con: tickets.open_plan(con, "s1", {**plan(8, "pd-a"), "rev": 2}))
         self.assertEqual((second["id"], second["rootId"], second["plan"]["id"]), (first["id"], 7, 8))
         self.assertEqual(len(self.port.rows("SELECT 1 FROM pl_tickets")), 1)
+
+    def test_a_revised_run_keeps_the_number_it_is_named_after(self):
+        """The live run of plan 85: a revision approved during the run made the plan 86, and spawn named orch/p86 and
+        P86 while its issue, branch and ticket said 85. The orchestra and the store name a run after the plan's first
+        number, kept across revisions."""
+        run = {"children": [{"name": "api"}], "repos": {"h": {"url": "https://github.com/o/harness"}}}
+        self.write(lambda con: tickets.open_plan(con, "s1", {**plan(85, "pd-a"), **run}))
+        second = self.write(lambda con: tickets.open_plan(con, "s1", {**plan(86, "pd-a"), **run, "rev": 2}))
+        self.assertEqual((second["plan"]["id"], tickets.number(second)), (86, 85))
+        self.assertEqual((tickets.numbered(second)["id"], tickets.numbered(second)["rev"]), (85, 2))
+        self.assertEqual(crew.delegated(second)["id"], 85)
+        self.assertEqual(layout.run_path(crew.delegated(second), "api"), ["harness", "P85-t", "api"])
+        self.assertEqual(layout.scope_path(second, "turn-end"), ("parent", ["harness", "P85-t"]))
+        self.assertEqual(tickets.number({"plan": {"id": 7}}), 7)  # no root yet: the plan's own number
+        self.assertEqual((tickets.number(None), tickets.numbered(None)), (0, None))
 
     def test_another_plan_supersedes_the_open_one_and_carries_its_work(self):
         first = self.write(lambda con: tickets.open_plan(con, "s1", plan(7, "pd-a")))

@@ -67,7 +67,7 @@ def open_draft(port: PlanStore, sid: str, card: Card, unit: dict[str, Any], gith
     tests = {in_unit(unit, p): text for p, text in texts(port, ticket).items() if p in card.get("acTests", [])}
     plan, root = ticket["plan"], top(ticket["plan"]["root"]) or ""
     url = unit.get("repo") or (git(root, "config", "--get", "remote.origin.url").strip() if root else "")
-    ref, number = branch(plan["id"], name), issue.get("number")
+    ref, number = branch(tickets.number(ticket), name), issue.get("number")
     if not on_origin(unit, root, ref):
         message = (f"{subject(number, name, 'start') if number else name + ': start'}\n\nThe orchestrator made this "
                    f"branch from {into} so its draft pull request could open"
