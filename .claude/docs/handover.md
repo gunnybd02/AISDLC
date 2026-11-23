@@ -165,7 +165,9 @@ another clone of this repository, `step_done` refuses `.claude/` files as a unit
 skill texts (#16), `nets/` and `tests/` (now `harness/nets/`, `harness/tests/`; a rule row names its test as
 `harness/tests/<block>/test_x.py#test_y`). A release is the `harness/` folder.
 `docs/` stays outside (a doc fix must not be a new release). Run the tests from `.claude/`:
-`python3 -m unittest discover -s . -t .`, and the doctor: `python3 harness/entry/doctor.py`.
+`python3 -m unittest discover -s . -t .` (or, from the repository root, `python3 .claude/harness/tests/parallel.py`:
+the same tests on every core, about 90 s), and the doctor: `python3 harness/entry/doctor.py`. A harness plan's repo
+verify is `["{python}", ".claude/harness/tests/parallel.py"]` since #136.
 
 ## Where we are now (2026-11-23)
 
@@ -180,6 +182,7 @@ skill texts (#16), `nets/` and `tests/` (now `harness/nets/`, `harness/tests/`; 
 | #133 | Orchestra autopilot, part 1: a child card names its model type (`sonnet`, `haiku`, `opus`, `fable`; `utils/forge/sessions.MODELS`), the form shows it and the plan's Approve is the consent (spawn keeps a one-use pass for exactly that call: no second form); `tickets` locks the tests itself; tests run with no bytecode (no `__pycache__` send-back); `doorbell` is the autopilot (check, then accept or send back with the check's reason; `utils/orchestra/autopilot.py`); the hook closes the plan when it sees the last child copy and makes the parent's plan-close copy (`land.close_when_done`); the Stop hook makes the turn-end copy itself (`utils/ledger/copies.py`, one owner of a copy); a drill runs a whole orchestra plan with GitHub and Drive faked (`tests/e2e/test_drill.py`) |
 | #134 | Three fixes from the P76 live run: the child makes its draft ready at its handback, before it pushes (`draft.ready_pr`, one owner; the parent's check keeps its fallback), so one doorbell ring merges it; `started` gives a check-in that rings the doorbell; the commit gate lets `merge --ff-only` and `pull --ff-only` through (no commit; on a protected `main` the protected-branch rule still asks the user) |
 | #135 | Autopilot part 2a: the hook fills the child's `create_session` call. Spawn keeps the whole call in the ledger (`utils/forge/fill.py`, `pl_notes` `fill.call`) and answers a short call: the title and a fill tag `harness-fill:<12 hex>`. `run_hook` finds the tag, judges the kept call (the model gate sees the real model and brief) and answers `allow` with `updatedInput` (`HookIO.with_input`, passing the arbiter's own decision); after it ran, the tag is used. A tag that cannot be filled (unknown, used, another tool or session) is refused by `fill.unknown`, so it never reaches a tool |
+| #136 | Faster verify: the secret mask's password-in-a-URL shape had an unbounded scheme (`[a-z][a-z0-9+.-]*://`), quadratic on a long line with no `://` (30 s for 70,000 characters, in tests and in live hooks); the scheme is now at most 32 characters, in `utils/ledger/mask.py` and in the hook entry's copy. `tests/parallel.py` runs every test module on every core. A full run: about 350 s before, 230 s with the mask fixed, 88 s on the runner (4 cores, 758 tests) |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```

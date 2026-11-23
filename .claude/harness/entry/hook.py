@@ -52,7 +52,7 @@ SECRET_SHAPES = tuple(re.compile(p, f) for p, f in (  # utils/ledger/mask.py SEC
     (r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY", 0), (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", 0),
     (r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})\b", 0), (r"\bglpat-[A-Za-z0-9_-]{20,}\b", 0),
     (r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b", 0), (r"\bsk-(?:ant-)?[A-Za-z0-9_-]{32,}\b", 0),
-    (r"\bAIza[0-9A-Za-z_-]{35}\b", 0), (r"[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s:@]{3,}@", re.I)))
+    (r"\bAIza[0-9A-Za-z_-]{35}\b", 0), (r"[a-z][a-z0-9+.-]{0,31}://[^/\s:@]+:[^/\s:@]{3,}@", re.I)))
 REDACTED = "[redacted]"
 WAY_OUT = ("Way out: the anchor tries a failing release twice, then puts the previous release in force by itself (the "
            "fallback tools status and rollback say which is in force and go back one release). If no release is left, "

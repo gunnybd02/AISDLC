@@ -14,7 +14,8 @@ SECRETS = {
     "a Slack token": re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
     "an API key": re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9_-]{32,}\b"),
     "a Google API key": re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
-    "a password in a URL": re.compile(r"[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s:@]{3,}@", re.I),
+    # the scheme is at most 32 characters: an unbounded one made the search quadratic on a long line with no ://
+    "a password in a URL": re.compile(r"[a-z][a-z0-9+.-]{0,31}://[^/\s:@]+:[^/\s:@]{3,}@", re.I),
 }
 REDACTED = "[redacted]"
 
