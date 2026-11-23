@@ -158,7 +158,8 @@ def take(port: PlanStore, sid: str, root: str, first: Optional[Callable[[str], A
         f", registration #{record['issue']} in comment {record['comment']}" if record else "")
     number = port.approve(sid, port.revision(plan_id), by=by)
     return (f"Card plan {plan_id} (plan {number}) is open, approved by the grant of plan {role['plan']}; you are on "
-            f"{role['branch']} ({how}). Files: {', '.join(role['card']['change'])}. Behaviours: "
+            f"{role['branch']} ({how}). It works in {folder}: write and verify there, its paths are from there "
+            f"(live run of plan 85). Files: {', '.join(role['card']['change'])}. Behaviours: "
             f"{', '.join(role['behaviours'])}. Loop: write the tests, make them pass, verify bare, "
             "run('plan', 'step_done', {message}), run('orchestra', 'push'); then run('orchestra', 'handback', {...}).")
 
