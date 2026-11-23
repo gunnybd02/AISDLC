@@ -3,10 +3,12 @@ import gzip
 import json
 import os
 import sqlite3
+import time
 import unittest
 from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
+from harness.utils.contracts import Event
 from harness.utils.ledger.db import LedgerError, query
 from harness.tests import tree
 from harness.tests.e2e import copy_tree
@@ -144,6 +146,52 @@ class ExportActionTest(unittest.TestCase):
         where, name, _ = placed(reason="turn-end")  # the plan is closed: the project's folder
         self.assertEqual(where, "<the id Drive gave for AISDLC>")
         self.assertTrue(name.startswith("session-turn-"), name)
+
+    def rows_of(self, result, sql):
+        """The rows a copy holds, read from the gz file its upload call names."""
+        path = result.text.split("base64Content: sha256:", 1)[1].split(":", 1)[1].split("\n", 1)[0]
+        plain = self.work / "read.db"
+        plain.write_bytes(gzip.decompress(open(path, "rb").read()))
+        con = sqlite3.connect(plain)
+        try:
+            return con.execute(sql).fetchall()
+        finally:
+            con.close()
+            plain.unlink()
+
+    def test_a_plan_copy_holds_only_its_plan(self):
+        """s1.plan-slice: a plan copy holds the rows from its plan's first event on, and the store's own rows."""
+        from harness.utils.plan import tickets
+        sid = "s-export-test"
+        self.port.write(lambda con, rec: con.execute(
+            "INSERT INTO pl_plan_events (plan_id, n, sid, event, at) VALUES ('pd-abc', 1, ?, 'presented', 5000)",
+            (sid,)))
+        self.port.write(lambda con, rec: con.execute("INSERT INTO pl_logs (uid, body, at) VALUES ('later', 'b', 6000)"))
+        plan = {"id": 52, "title": "Fix it", "repos": {"probe": {"url": "https://github.com/gunnybd02/AISDLC"}}}
+        self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank(sid), "draft": "pd-abc", "plan": plan}))
+        result = self.export("1RootFolderId0001", reason="push")
+        self.assertFalse(result.is_error, result.text)
+        self.assertIn("  title: plan-push-", result.text)
+        self.assertEqual(self.rows_of(result, "SELECT uid FROM pl_logs"), [("later",)])  # 'u' at 1 is before the plan
+        kinds = {k for (k,) in self.rows_of(result, "SELECT kind FROM pl_notes")}
+        self.assertTrue({"store.ledger", "store.export"} <= kinds)
+        (record,) = self.rows_of(result, "SELECT text FROM pl_notes WHERE kind = 'store.export' ORDER BY at DESC LIMIT 1")
+        self.assertEqual(json.loads(record[0])["since"], 5000)
+
+    def test_a_session_copy_holds_only_what_is_new(self):
+        """s1.session-delta: the first session copy is whole; once the store holds one, the next holds only rows from
+        when that one was made."""
+        from harness.utils.ledger import store
+        first = self.export("1RootFolderId0001", reason="manual")
+        self.assertEqual(self.rows_of(first, "SELECT uid FROM pl_logs"), [("u",)])  # whole: nothing stored yet
+        name = first.text.split("  title: ", 1)[1].split("\n", 1)[0]
+        answer = {"id": "1StoredCopy00001", "title": name}
+        store.uploaded(self.port, Event("PostToolUse", "mcp__Google_Drive__create_file", {"title": name},
+                                        "s-export-test", "/w", answer))
+        self.port.write(lambda con, rec: con.execute(
+            "INSERT INTO pl_logs (uid, body, at) VALUES ('new', 'b', ?)", (int(time.time() * 1000) + 60000,)))
+        second = self.export("1RootFolderId0001", reason="turn-end")
+        self.assertEqual(self.rows_of(second, "SELECT uid FROM pl_logs"), [("new",)])
 
     def test_every_reason_a_harness_text_names_is_one_export_takes(self):
         """s1.export.stop-reason: the stop order asks for reason stop (live run 11: the child fell back to manual);

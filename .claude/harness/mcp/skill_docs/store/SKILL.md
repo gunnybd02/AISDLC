@@ -51,6 +51,17 @@ A copy's name in Drive is short: `<scope>-<why>-<UTC date>-<time>-<number>.db.gz
   local file in `.harness-export/` keeps the long name
   `<session>__<ledger>-<number>__<UTC time>__<reason>__<newest commit>__s<schema>.db.gz`.
 
+## A copy is a slice
+A copy holds only part of the ledger, so it stays small however long a session runs:
+| Copy | Holds |
+|---|---|
+| `plan-...`, `parent-...`, `child-...` | the rows from its plan's first event on (that ticket's work) |
+| `session-...` | the rows from when the session's previous stored session copy was made (only what is new) |
+| the first copy of a session | the whole ledger |
+The store's own rows (the ledger's id, the copies' records) are in every copy, and its record says `since` (the time
+the slice starts). Tables with no time column stay whole. To read a whole session, join its copies:
+`run("ledger", "join", {"files": [...]})` takes each row once.
+
 ## When it cannot be done
 | Answer | Meaning | Move |
 |---|---|---|

@@ -36,6 +36,28 @@ class JoinTest(unittest.TestCase):
         ledger.close()
         return snapshot(db, self.root / "out" / name, {"title": f"{name}__x-001__t__stop__c__s1.db", "session": name})["path"]
 
+    def test_slices_of_one_ledger_join_back_whole(self):
+        """s1.join-slices: a ledger copied as slices (export.sliced: rows from a time on) joins back, each row once."""
+        db = self.root / "one" / "harness.db"
+        db.parent.mkdir()
+        ledger = Ledger.open(db)
+        ledger.write(lambda con: con.executemany("INSERT INTO pl_logs (uid, body, at) VALUES (?, ?, ?)",
+                                                 [("a", "old", 100), ("b", "mid", 200), ("c", "new", 300)]))
+        ledger.close()
+        out = self.root / "out" / "one"
+        first = snapshot(db, out / "1", {"title": "one__x-001__t__turn-end__c__s1.db", "session": "one"})["path"]
+        second = snapshot(db, out / "2", {"title": "one__x-002__t__turn-end__c__s1.db", "session": "one"}, since=200)["path"]
+        plain = self.root / "plain.db"
+        import gzip
+        plain.write_bytes(gzip.decompress(open(second, "rb").read()))
+        con = sqlite3.connect(plain)
+        self.assertEqual(sorted(r[0] for r in con.execute("SELECT uid FROM pl_logs")), ["b", "c"])  # the slice
+        con.close()
+        Join().run(self.ctx, {"files": [first, second]})
+        mem = sqlite3.connect(memory_of(self.ledger))
+        self.assertEqual(sorted(r[0] for r in mem.execute("SELECT uid FROM pl_logs")), ["a", "b", "c"])
+        mem.close()
+
     def test_copies_merge_into_one_memory_each_row_once(self):
         """s7.join.copies"""
         parent = self.copy_of("parent", [("u1", "plan"), ("u2", "form 1")])
