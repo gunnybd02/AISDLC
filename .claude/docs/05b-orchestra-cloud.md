@@ -146,8 +146,8 @@ another plan there (`GATE: plan ... was not opened`). A revision of the running 
 
 | Action | Effect | What it does |
 |---|---|---|
-| `spawn {name, model?}` | read | The brief and the `create_session` call (title `Orchestra p<plan>: <name>`, tags `orchestra`, `orchestra:p<plan>`, the repository's origin as `source_url`, `model` Sonnet `claude-sonnet-5-5` unless named; the model gate refuses a call with no model, and asks the user's form for another model). Refused with no approved delegated plan, a name that is no child, a child that has started (not forgotten), 3 children running, or a card that names a session to adopt (adoption comes later). |
-| `started {name, sid, model?}` | write | Checks all of that again in the transaction, and that the id is `session_...`, not this session, and no other child's; writes the crew entry (running, sid, rounds 0, `reportSid` the parent) and a `running` story row. |
+| `spawn {name}` | write | The brief and the `create_session` call (title `Orchestra p<plan>: <name>`, tags `orchestra`, `orchestra:p<plan>`, the repository's origin as `source_url`, `model` the id of the model type the card names: `sonnet` (the default), `haiku`, `opus` or `fable`, `utils/forge/sessions.MODELS`). The plan form showed that type, so the user's Approve is the consent: spawn keeps a one-use pass for exactly that call (model, title, brief) and the model gate lets it run once with no second form; any other call on that model still asks. A model given that is not the card's is refused. Refused with no approved delegated plan, a name that is no child, a child that has started (not forgotten), 3 children running, or a card that names a session to adopt (adoption comes later). |
+| `started {name, sid}` | write | Records the card's model. Checks all of that again in the transaction, and that the id is `session_...`, not this session, and no other child's; writes the crew entry (running, sid, rounds 0, `reportSid` the parent) and a `running` story row. |
 | `status` | read | `Plan N: x of y accepted; r of 3 may run`, then `name | unit | state | session` per child. |
 
 **The brief** (`utils/orchestra/brief.py`) begins with `child session "<name>" of the delegated plan <n>` and the
@@ -216,7 +216,8 @@ The parent reads no code; every fact comes from the child's branch (`utils/orche
 | `answer {name, text}` | The reply to a child's question, kept and posted as an answer comment on its draft, with the signed answer order, as for reject. |
 | `forget {name, why}` | The child ends `forgotten`; its card may be spawned again. Its session stays until the user agrees to archive it. |
 | `read {name}` | The receipt, read from the child's handback comment. |
-| `close` | Refused while a child is neither merged nor forgotten. Then the parent's own files committed (or none), each child's ledger copy in the store (or the user's waiver), the plan closed **delivered**, and the archive calls left. Replaces `land` and form 2 (PR 103). |
+| `close` | Refused while a child is neither merged nor forgotten. Then the parent's own files committed (or none), each child's ledger copy in the store (or the user's waiver), the plan closed **delivered**, and the archive calls left. Replaces `land` and form 2 (PR 103). The parent's plan-close copy is made in its working folder (`utils/ledger/copies.py`) and its upload call given. The hook closes the plan by itself (`land.close_when_done`) when a Drive answer shows the last child copy and every child is merged or forgotten. |
+| `doorbell` | Reads each child's draft (`utils/orchestra/doorbell.py`), then the autopilot (`autopilot.py`) takes the mechanical steps itself: a handback with CI green or none is checked, then accepted when green or sent back with the check's own lines; a handback with red CI is sent back naming the failed checks. Questions are left to the model; a step that cannot go names why (ring again, or ask the user). The model only sends the orders it gives. |
 
 Not built: the base proof of spec 14.6 (a test already green on the base).
 
