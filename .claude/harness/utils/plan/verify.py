@@ -14,12 +14,70 @@ from typing import Optional
 from harness.utils.git.commit import changed
 from harness.utils.git.facts import blob, top
 from harness.utils.plan.files import allows, is_pattern
-from harness.utils.git.run import GitError
+from harness.utils.git.run import GitError, git
 from harness.utils.plan.verify_lock import VerifyLock
 from harness.utils.shapes import ApprovedPlan, PlanStore
 
 VERIFY_TIMEOUT = 600
 MAX_TIMEOUT = 3600
+MAIN = "main"  # the base the branch's changed files are read against
+FAST = str(Path(__file__).with_name("fast.py"))  # the runner a plain unittest discover goes through
+FAST_MAP = "fast_map.json"  # {changed path: [test modules]} in the run folder; none: a change the map cannot place runs all
+
+
+def changed_files(root: str | Path, base: str) -> Optional[list[str]]:
+    """The files that differ from base under root: the branch's commits, the uncommitted changes and the new files,
+    as paths from root.
+
+    Args:
+        root: the folder the files are read in (a repository, or a folder in one).
+        base: the commit or branch the branch is compared with.
+
+    Returns:
+        The sorted paths from root, or None when base is unknown (or root is not in a repository).
+    """
+    try:
+        git(root, "rev-parse", "--verify", "-q", f"{base}^{{commit}}")
+        diff = git(root, "diff", "--name-only", "--relative", base).splitlines()
+        new = git(root, "ls-files", "--others", "--exclude-standard").splitlines()
+    except GitError:
+        return None
+    return sorted({p for p in diff + new if p})
+
+
+def fast_command(command: Sequence[str], files: Optional[Sequence[str]], full: bool, map_path: str) -> list[str]:
+    """The command to run: a plain `unittest discover -s S [-t T]` becomes the fast runner (utils/plan/fast.py) with the
+    changed files (or --full); any other command runs as given.
+
+    Args:
+        command: the command's words; its first word is the interpreter.
+        files: the files that changed, from the run folder; None when unknown (every test runs).
+        full: True runs every test module.
+        map_path: the map the runner reads (see FAST_MAP).
+
+    Returns:
+        The command's words.
+    """
+    words = list(command)
+    if words[1:4] != ["-m", "unittest", "discover"]:
+        return words
+    start = top_dir = None
+    rest, i = words[4:], 0
+    while i < len(rest):
+        flag = rest[i]
+        if flag not in ("-s", "--start-directory", "-t", "--top-level-directory") or i + 1 >= len(rest):
+            return words  # another option (-p, -v...): the command runs as given
+        if flag in ("-s", "--start-directory"):
+            start = rest[i + 1]
+        else:
+            top_dir = rest[i + 1]
+        i += 2
+    if start is None:
+        return words
+    head = [words[0], FAST, "--top", top_dir or start, "--start", start, "--map", map_path]
+    if full or files is None:
+        return head + ["--full"]
+    return head + ["--changed", *files]
 
 
 def dirty(plan: ApprovedPlan) -> list[str]:
@@ -149,13 +207,31 @@ def command_of(plan: ApprovedPlan, default: Sequence[str]) -> list[str]:
     return [sys.executable if w == "{python}" else w for w in words]
 
 
-def verify(port: PlanStore, command: Sequence[str], plan_id: str) -> str:
+def fast_of(plan: ApprovedPlan, command: Sequence[str], full: bool = False) -> list[str]:
+    """The command a plan's verify runs: a plain unittest discover through the fast runner with the files the branch
+    changed (changed_files against MAIN), or every test when full; any other command as given.
+
+    Args:
+        plan: the approved plan; its root is the run folder.
+        command: the command's words.
+        full: True runs every test module.
+
+    Returns:
+        The command's words.
+    """
+    if not Path(FAST).is_file():  # no runner in this checkout yet: the command runs as given
+        return list(command)
+    return fast_command(command, changed_files(plan["root"], MAIN), full, FAST_MAP)
+
+
+def verify(port: PlanStore, command: Sequence[str], plan_id: str, full: bool = False) -> str:
     """The MCP door: run the test command for the approved plan plan_id and say whether it passed.
 
     Args:
         port: the harness ledger (plans, tickets, audit rows).
         command: a test command the caller gives ([] for none: the plan's own runs, command_of).
         plan_id: the desk id (pd-...) of the plan in force.
+        full: True runs every test module of a plain unittest discover.
 
     Returns:
         The text for the model: "verify passed for plan <id>." or "verify failed (exit N) ..." with the last 5 lines.
@@ -171,6 +247,7 @@ def verify(port: PlanStore, command: Sequence[str], plan_id: str) -> str:
     if not command:
         raise ValueError("no test command: the plan has tests, and the repo its folder is in names no verify; "
                          "add the repo with its verify to the plan's repos")
+    command = fast_of(plan, command, full)
     ok, code, tail, _ = run(port, {**plan, "grants": port.grants(plan)}, command)
     word = "passed" if ok else ("failed" + (f" (exit {code})" if code else ""))
     return f"verify {word} for plan {plan_id}." + ("" if ok else "\n" + "\n".join(tail[-5:]))
