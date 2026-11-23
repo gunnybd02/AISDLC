@@ -184,6 +184,10 @@ verify is `["{python}", ".claude/harness/tests/parallel.py"]` since #136.
 | #135 | Autopilot part 2a: the hook fills the child's `create_session` call. Spawn keeps the whole call in the ledger (`utils/forge/fill.py`, `pl_notes` `fill.call`) and answers a short call: the title and a fill tag `harness-fill:<12 hex>`. `run_hook` finds the tag, judges the kept call (the model gate sees the real model and brief) and answers `allow` with `updatedInput` (`HookIO.with_input`, passing the arbiter's own decision); after it ran, the tag is used. A tag that cannot be filled (unknown, used, another tool or session) is refused by `fill.unknown`, so it never reaches a tool |
 | #136 | Faster verify: the secret mask's password-in-a-URL shape had an unbounded scheme (`[a-z][a-z0-9+.-]*://`), quadratic on a long line with no `://` (30 s for 70,000 characters, in tests and in live hooks); the scheme is now at most 32 characters, in `utils/ledger/mask.py` and in the hook entry's copy. `tests/parallel.py` runs every test module on every core. A full run: about 350 s before, 230 s with the mask fixed, 88 s on the runner (4 cores, 758 tests) |
 | #137 | Orchestra mode opens for the harness repo. A child of it took its card in the session's checkout, so its first commit of harness files was refused (`commit.agent_files`: they are committed only in the harness home's clone). `utils/plan/home.py` owns finding the home's clone for a repository URL; `plan.root_of` (a parent's harness plan) and `orchestra take` (a child) both use it, so a child of the harness repo works in its home's clone. Children of other repositories work as before |
+| #141 | Built by the orchestra child `verify` (Haiku, plan 85), checked with the locked tests and merged by the autopilot: `verify.fast_command` turns a plain `unittest discover -s S -t T` into `fast.py --top T --start S --map M --changed ...` (or `--full`), any other command as given; `verify.changed_files(root, base)` (the branch's, uncommitted and new files); `verify.run` swaps only when `utils/plan/fast.py` exists, so with no runner it runs as before; `cli verify --full` |
+| #142 | Two blockers of the first orchestra run on the harness repo: `take` told a child to search Drive for its ticket by its local name, but it is stored as `ticket.csv` in its folder (`register.ticket_words` walks plan folder, child folder, `ticket.csv`); the cloud's harness home is a single-branch clone, so `take` could not stand on the child's branch (`switch` fetches it by name, `--no-track`) |
+| #143 | A revision during a run renumbered the plan (85 to 86), and spawn named `orch/p86` and `P86-` while issues, branches and tickets said 85: `tickets.number` (the `rootId`, kept across revisions) names an orchestra run and its store folder (`crew.delegated`, spawn, draft, review, cleanup, synced, `layout.scope_path`). The `digest` line still prints the latest number (display only) |
+| #144 | `take` tells a child of the harness repo where its plan works (the home clone): the runner child wrote in its session's checkout and was refused, then asked (live run of plan 85) |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -209,15 +213,22 @@ no form; the doorbell checked and merged PR 6 (no send-back); the hook saw the c
 making the parent's plan-close copy; the Stop hook made the turn-end copy. About 21 hand calls of the parent (45
 before), 1 form (2 before). Found: the first ring only made the draft ready (a second ring); the check-in named
 `check`; local `main` could not be fast-forwarded: #134.
-**Not proven live yet:** #134 and #135 (unit tests only). The docs say a PreToolUse hook may replace a tool's input
-(`updatedInput`, with `allow`), but not whether this works for MCP tools: the next spawn shows it.
+**Orchestra on the harness repo, live** (2026-11-23, plan 85, children `runner` Sonnet and `verify` Haiku): #135
+proven (the child's first message was its whole brief from a short call: `updatedInput` works for MCP tools); four
+harness blockers found and fixed (#137, #142, #143, #144); `verify` built, checked and merged by the autopilot (#141).
+`runner` was stopped by Claude Code's own auto-mode classifier, not the harness: writing `fast.py` (the code that picks
+which tests verify runs) into the live harness home was refused as "Undermining Oversight". A child with nobody at its
+keyboard may not change the checks that grade it; the parent builds such code under the user's approval. The user's
+next decision: move the harness out of `.claude/` (to `harness/` at the root), so a child edits its own checkout like
+any project; `fast.py` is built after the move.
+**Not proven live yet:** #134 (one doorbell ring merges the child: the run above merged on a later ring).
 
 ## What comes next, in this order
 
-1. **Next live run** (Aegis, one Haiku child): proves #134 (one doorbell ring merges the child) and #135 (spawn's
-   short call opens the child with its whole brief). Check the child's first message (`list_events`): it must be the
-   brief, not the tag. If the tag reached the child, Claude Code ignores `updatedInput` for MCP tools: archive that
-   child, report it, and drop part 2b.
+1. **Move the harness out of `.claude/`** (the user's choice, 2026-11-23): one owner for the code folder apart from the
+   home (ledger, config), the release reading both layouts, `.claude/harness/` to `harness/`, the user's own change of
+   `anchor.py`, and harness files no longer agent files. Then **`fast.py`** (the runner `verify` already calls when it
+   exists; its locked tests are `tests/e2e/test_fast_ac.py` in the ledger of plan 85).
 2. **Autopilot part 2b** (after the live check): the Drive calls through the same fill (the ticket, the copies, the
    folders): the hook puts in folder ids and the file's content, so the model never copies a `sha256:` reference.
 3. **Autopilot part 3** (its own plan, after the user's choice): orders by pull request comment only (check first that

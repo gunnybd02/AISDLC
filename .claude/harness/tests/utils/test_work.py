@@ -360,10 +360,11 @@ class WorkTest(unittest.TestCase):
         Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", card, "session_p1", rounds=3,
                                                                               pr=PR)}, "h1", str(checkout)), {}, ALLOW)
         with mock.patch.dict("os.environ", {homes.HOME_ENV: str(home / ".claude")}):
-            work.take(self.port, "h1", str(checkout))
+            said = work.take(self.port, "h1", str(checkout))
             self.take()  # another repository: its own checkout, as before
         plan = self.port.approved("h1")
         self.assertEqual(Path(plan["root"]).resolve(), home.resolve())
+        self.assertIn(f"It works in {plan['root']}: write and verify there", said)  # the child is told (plan 85)
         self.assertEqual(git(home, "branch", "--show-current").strip(), "orch/p7/api")
         self.assertEqual(git(checkout, "branch", "--show-current").strip(), "work")  # left as it was
         self.assertEqual(Path(self.port.approved("c1")["root"]).resolve(), self.repo.resolve())
