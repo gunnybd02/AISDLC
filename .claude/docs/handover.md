@@ -178,6 +178,7 @@ skill texts (#16), `nets/` and `tests/` (now `harness/nets/`, `harness/tests/`; 
 | #130 | A copy is a slice, not the whole ledger: a plan, parent or child copy holds the rows from its plan's first event on; a session copy the rows since the previous stored session copy (`export.sliced`, `layout.since_of`; the record says `since`). `ledger.join` rebuilds the whole, each row once. Copies stay small however long a session runs. Live (2026-11-23): the long session's whole copy had reached 3.01 MB and was refused; after the merge its session slice was 233 KB (`AISDLC/session-push-...-84`) and a plan copy 190 KB in its plan folder (`AISDLC/P68-.../plan-push-...-85`), holding one plan revision and none of the session's 135 commits |
 | #132 | The hook knows an uploaded `ticket.csv` by the hash of its content: Drive's app fills the `sha256:` file reference in before the hook sees the call, so the hook hashes the base64 content (`store.content_sha`). Found by the first Aegis live run (P69 stopped at spawn); proven by the second (P71) |
 | #133 | Orchestra autopilot, part 1: a child card names its model type (`sonnet`, `haiku`, `opus`, `fable`; `utils/forge/sessions.MODELS`), the form shows it and the plan's Approve is the consent (spawn keeps a one-use pass for exactly that call: no second form); `tickets` locks the tests itself; tests run with no bytecode (no `__pycache__` send-back); `doorbell` is the autopilot (check, then accept or send back with the check's reason; `utils/orchestra/autopilot.py`); the hook closes the plan when it sees the last child copy and makes the parent's plan-close copy (`land.close_when_done`); the Stop hook makes the turn-end copy itself (`utils/ledger/copies.py`, one owner of a copy); a drill runs a whole orchestra plan with GitHub and Drive faked (`tests/e2e/test_drill.py`) |
+| #134 | Three fixes from the P76 live run: the child makes its draft ready at its handback, before it pushes (`draft.ready_pr`, one owner; the parent's check keeps its fallback), so one doorbell ring merges it; `started` gives a check-in that rings the doorbell; the commit gate lets `merge --ff-only` and `pull --ff-only` through (no commit; on a protected `main` the protected-branch rule still asks the user) |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -197,14 +198,17 @@ one Haiku child `greet`): `Aegis/P71-.../greet/ticket.csv` recorded, three `chil
 `greet/`, two `parent-...` copies (209-230 KB) in `P71-.../`, nothing new in `db/`, `tickets/` or `env/`; the child
 merged as Aegis PR 4 after one send-back for `__pycache__`. That run took about 45 hand calls of the parent and 2
 forms: the reason for #133.
-**Not proven live yet:** #133 (the autopilot): unit tests and the drill only.
+**Autopilot proven live** (2026-11-23, Aegis P76, one Haiku child `farewell`, #133): one form (the plan, showing
+`model: haiku`), no model form, no lock call; `tickets` locked and opened issue 5; spawn opened the Haiku session with
+no form; the doorbell checked and merged PR 6 (no send-back); the hook saw the child's stop copy and closed the plan,
+making the parent's plan-close copy; the Stop hook made the turn-end copy. About 21 hand calls of the parent (45
+before), 1 form (2 before). Found: the first ring only made the draft ready (a second ring); the check-in named
+`check`; local `main` could not be fast-forwarded: #134.
+**Not proven live yet:** #134 (unit tests only).
 
 ## What comes next, in this order
 
-1. **Live test of the autopilot (#133)**: one orchestra run on gunnybd02/Aegis with one card `"model": "haiku"`.
-   Expect one form (the plan), no model form, no lock call, the doorbell merging the child, the hook closing the plan
-   and giving the plan-close upload, and the turn-end copy made by the hook. Count the parent's hand calls (about 45
-   before) and the forms (2 before); report both to the user.
+1. **Next live run**: proves #134 (one doorbell ring merges the child) together with part 2 when it is built.
 2. **Autopilot part 2** (its own plan): the hook fills tool arguments, so the model never copies long text (the brief,
    `sha256:` references, folder ids): the model calls `create_file` or `create_session` with a short tag and the hook
    puts in the exact arguments. Check first that Claude Code lets a PreToolUse hook rewrite a tool's input
