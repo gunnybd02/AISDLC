@@ -179,6 +179,7 @@ skill texts (#16), `nets/` and `tests/` (now `harness/nets/`, `harness/tests/`; 
 | #132 | The hook knows an uploaded `ticket.csv` by the hash of its content: Drive's app fills the `sha256:` file reference in before the hook sees the call, so the hook hashes the base64 content (`store.content_sha`). Found by the first Aegis live run (P69 stopped at spawn); proven by the second (P71) |
 | #133 | Orchestra autopilot, part 1: a child card names its model type (`sonnet`, `haiku`, `opus`, `fable`; `utils/forge/sessions.MODELS`), the form shows it and the plan's Approve is the consent (spawn keeps a one-use pass for exactly that call: no second form); `tickets` locks the tests itself; tests run with no bytecode (no `__pycache__` send-back); `doorbell` is the autopilot (check, then accept or send back with the check's reason; `utils/orchestra/autopilot.py`); the hook closes the plan when it sees the last child copy and makes the parent's plan-close copy (`land.close_when_done`); the Stop hook makes the turn-end copy itself (`utils/ledger/copies.py`, one owner of a copy); a drill runs a whole orchestra plan with GitHub and Drive faked (`tests/e2e/test_drill.py`) |
 | #134 | Three fixes from the P76 live run: the child makes its draft ready at its handback, before it pushes (`draft.ready_pr`, one owner; the parent's check keeps its fallback), so one doorbell ring merges it; `started` gives a check-in that rings the doorbell; the commit gate lets `merge --ff-only` and `pull --ff-only` through (no commit; on a protected `main` the protected-branch rule still asks the user) |
+| #135 | Autopilot part 2a: the hook fills the child's `create_session` call. Spawn keeps the whole call in the ledger (`utils/forge/fill.py`, `pl_notes` `fill.call`) and answers a short call: the title and a fill tag `harness-fill:<12 hex>`. `run_hook` finds the tag, judges the kept call (the model gate sees the real model and brief) and answers `allow` with `updatedInput` (`HookIO.with_input`, passing the arbiter's own decision); after it ran, the tag is used. A tag that cannot be filled (unknown, used, another tool or session) is refused by `fill.unknown`, so it never reaches a tool |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -204,16 +205,17 @@ no form; the doorbell checked and merged PR 6 (no send-back); the hook saw the c
 making the parent's plan-close copy; the Stop hook made the turn-end copy. About 21 hand calls of the parent (45
 before), 1 form (2 before). Found: the first ring only made the draft ready (a second ring); the check-in named
 `check`; local `main` could not be fast-forwarded: #134.
-**Not proven live yet:** #134 (unit tests only).
+**Not proven live yet:** #134 and #135 (unit tests only). The docs say a PreToolUse hook may replace a tool's input
+(`updatedInput`, with `allow`), but not whether this works for MCP tools: the next spawn shows it.
 
 ## What comes next, in this order
 
-1. **Next live run**: proves #134 (one doorbell ring merges the child) together with part 2 when it is built.
-2. **Autopilot part 2** (its own plan): the hook fills tool arguments, so the model never copies long text (the brief,
-   `sha256:` references, folder ids): the model calls `create_file` or `create_session` with a short tag and the hook
-   puts in the exact arguments. Check first that Claude Code lets a PreToolUse hook rewrite a tool's input
-   (`updatedInput`), and whether a hook-written `sha256:` reference is still filled in by Drive's app (it is filled in
-   before the hook sees the call: #132), else the hook puts in the base64 itself.
+1. **Next live run** (Aegis, one Haiku child): proves #134 (one doorbell ring merges the child) and #135 (spawn's
+   short call opens the child with its whole brief). Check the child's first message (`list_events`): it must be the
+   brief, not the tag. If the tag reached the child, Claude Code ignores `updatedInput` for MCP tools: archive that
+   child, report it, and drop part 2b.
+2. **Autopilot part 2b** (after the live check): the Drive calls through the same fill (the ticket, the copies, the
+   folders): the hook puts in folder ids and the file's content, so the model never copies a `sha256:` reference.
 3. **Autopilot part 3** (its own plan, after the user's choice): orders by pull request comment only (check first that
    a comment by the same GitHub account wakes the child's watch), so no `send_message`; and the harness calling Drive
    with its own credential (a service account in the vault: the user's security choice), so no Drive call by hand.
