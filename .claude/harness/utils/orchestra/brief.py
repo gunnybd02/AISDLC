@@ -14,7 +14,7 @@ import json
 import os
 from typing import Any, Mapping
 
-from harness.utils.forge.sessions import DEFAULT_MODEL
+from harness.utils.forge.sessions import DEFAULT_MODEL, model_id
 from harness.utils.orchestra.card import HOME_SPEC, behaviour_id
 from harness.utils.shapes import Card
 
@@ -233,22 +233,23 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
     return "\n\n".join(p for p in parts if p)
 
 
-def create_call(plan: int, card: Card, prompt: str, source_url: str, model: str = "") -> dict[str, Any]:
-    """The arguments of the create_session call that opens the child (mcp__claude-code-remote__create_session).
+def create_call(plan: int, card: Card, prompt: str, source_url: str) -> dict[str, Any]:
+    """The arguments of the create_session call that opens the child (mcp__claude-code-remote__create_session), on the
+    model id of the model type its card names (sonnet when it names none: utils/forge/sessions.MODELS). The user
+    approved that type with the plan, so spawn keeps the call's pass (sessions.plan_pass) and no form is asked.
 
     Args:
         plan: the parent plan's number.
         card: the child's card.
         prompt: its brief.
         source_url: the URL of the repository it clones.
-        model: a model to start it with; "" for DEFAULT_MODEL (Sonnet). Another model asks the user's form when the
-            call is made (the model gate, utils/forge/sessions.py).
 
     Returns:
         {title, prompt, source_url?, tags, model}.
     """
     call: dict[str, Any] = {"title": f"Orchestra p{plan}: {card['name']}", "prompt": prompt,
-                            "tags": ["orchestra", f"orchestra:p{plan}"], "model": model or DEFAULT_MODEL}
+                            "tags": ["orchestra", f"orchestra:p{plan}"],
+                            "model": model_id(card.get("model")) or DEFAULT_MODEL}
     if source_url:
         call["source_url"] = source_url
     return call

@@ -4,10 +4,11 @@ says). The user approved the plan with its children once, in the form; these act
 - lock: the acceptance tests the cards name (acTests), written by the parent, their text and hashes kept in the
   ledger (utils/orchestra/locked.py); each child's start commit adds them; spawn needs it for a card with acTests.
 - tickets: one GitHub issue per child with a machine block and its hash, and the ticket file (utils/orchestra/issues.py).
-- spawn {name, model?}: the brief of a child and the create_session call that opens it, on Sonnet unless a model is
-  named (another model asks the user's form: utils/forge/sessions.py). Harness code cannot open a cloud session; the
-  model does, then gives the new session id back with started.
-- started {name, sid, model?}: the child's session is open; from now on it runs (the cap is 3).
+- spawn {name}: the brief of a child and the create_session call that opens it, on the model type its card names
+  (sonnet when none), which the user approved with the plan: spawn keeps that exact call's pass, so no second form is
+  asked (utils/forge/sessions.plan_pass). Harness code cannot open a cloud session; the model does, then gives the new
+  session id back with started.
+- started {name, sid}: the child's session is open on its card's model; from now on it runs (the cap is 3).
 - status: the children of the delegated plan in force and their states.
 
 A child (a session opened from a brief, utils/orchestra/child.py) runs the rest (utils/orchestra/work.py):
@@ -29,12 +30,13 @@ from typing import Any, Optional
 
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, answered, session_of
 from harness.utils.git.facts import top
+from harness.utils.forge import sessions
 from harness.utils.git.run import GitError, git
 from harness.utils.ledger import layout, store
 from harness.utils.orchestra import brief as briefs
 from harness.utils.orchestra import crew, issues, locked, orders, register, work
 from harness.utils.orchestra import draft as drafts  # draft is also the desk id of a plan here
-from harness.utils.orchestra.card import in_force, plan_units, unit_spec
+from harness.utils.orchestra.card import card_of, in_force, model_of, plan_units, unit_spec
 from harness.utils.plan.item_checks import run_limits
 from harness.utils.shapes import PlanStore, Ticket
 
@@ -67,6 +69,24 @@ def source_url(root: str) -> str:
     return url if re.match(r"^https://(?!127\.|localhost)", url) else ""
 
 
+def model_problem(card: dict[str, Any], given: Any) -> str:
+    """Why a model given to spawn or started is refused: a child runs on the model type its card names, which the user
+    approved with the plan (utils/forge/sessions.MODELS); only that type or its id may be given.
+
+    Args:
+        card: the child's card ({} when the plan names no such child).
+        given: the model the call gave (None or "" for none).
+
+    Returns:
+        "" when none was given or it is the card's; else the refusal, naming the card's type.
+    """
+    kind = model_of(card)
+    if not given or str(given).strip().lower() in (kind, sessions.model_id(kind)):
+        return ""
+    return (f"{card.get('name', 'this child')} runs on {kind}, the model type its card names in the plan the user "
+            "approved; give no model, or revise the card's model with plan_revise")
+
+
 def room(port: PlanStore, sid: str, name: str, cap: int) -> tuple[int, str, Any]:
     """The plan number, draft and card of a child the parent may start now.
 
@@ -95,8 +115,7 @@ class Spawn(McpAction):
     block, name, effect = "orchestra", "spawn", WRITE
     summary = ("Start a child of the delegated plan in force: the answer is its brief and the create_session call to "
                "make (first the watch of its draft pull request); then record it with started")
-    args_schema = {"type": "object", "properties": {"name": NAME_ARG, "model": {"type": "string"}},
-                   "required": ["name"]}
+    args_schema = {"type": "object", "properties": {"name": NAME_ARG}, "required": ["name"]}
     needs = ("plans", "session", "units", "limits", "github")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
@@ -109,6 +128,9 @@ class Spawn(McpAction):
         own = in_force(ctx.ports["plans"], sid)
         limits = run_limits(own, ctx.ports["limits"]())
         plan, draft, card = room(ctx.ports["plans"], sid, args["name"], limits["children"])
+        wrong = model_problem(card, args.get("model"))
+        if wrong:
+            raise ActionError(wrong)
         if not card.get("change"):
             raise ActionError(f"{card['name']}'s card names no files to change: a cloud child's plan is made from its "
                               "change paths; revise the card with change")
@@ -137,13 +159,15 @@ class Spawn(McpAction):
                               locks={p: h for p, h in locked.locked_files(ticket).items()
                                      if p in card.get("acTests", [])},  # the child's harness refuses a drifted test
                               store_path=layout.run_path(ticket["plan"], card["name"]))  # where its stop copy goes
-        call = briefs.create_call(plan, card, prompt, url, args.get("model", ""))
+        call = briefs.create_call(plan, card, prompt, url)
+        consented = (f" It opens on {model_of(card)} ({call['model']}), approved with the plan: no form is asked."
+                     if sessions.plan_pass(ctx.ports["plans"], call) else "")
         where = "" if url else (" The unit's repository has no URL another machine can clone: add source_url to "
                                 "the call by hand.")
         return (f"{watch}Child {card['name']} of plan {plan}: open it with mcp__claude-code-remote__create_session and these "
-                f"arguments, then record it at once: run('orchestra', 'started', {{name: '{card['name']}', sid: "
-                f"<the new session id>, model: '{call['model']}'}}). Until then it does not count as running. Each "
-                f"child is a cloud session and costs as much as one on its model.{where}\n"
+                f"arguments, exactly, then record it at once: run('orchestra', 'started', {{name: '{card['name']}', "
+                f"sid: <the new session id>}}). Until then it does not count as running. Each child is a cloud "
+                f"session and costs as much as one on its model.{consented}{where}\n"
                 + json.dumps(call, ensure_ascii=False, indent=1))
 
     @staticmethod
@@ -223,8 +247,8 @@ class Started(McpAction):
     """orchestra.started: the child's cloud session is open; record it as running."""
     block, name, effect = "orchestra", "started", WRITE
     summary = "Record the session id create_session gave for a spawned child; from now on it runs"
-    args_schema = {"type": "object", "properties": {"name": NAME_ARG, "sid": {"type": "string"},
-                                                    "model": {"type": "string"}}, "required": ["name", "sid"]}
+    args_schema = {"type": "object", "properties": {"name": NAME_ARG, "sid": {"type": "string"}},
+                   "required": ["name", "sid"]}
     needs = ("plans", "session", "limits")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
@@ -233,7 +257,12 @@ class Started(McpAction):
         plan with locked tests whose draft pull request is not watched yet (utils/orchestra/draft.py), or any reason
         spawn refuses."""
         sid = session_of(ctx)
-        cap = run_limits(in_force(ctx.ports["plans"], sid), ctx.ports["limits"]())["children"]
+        own = in_force(ctx.ports["plans"], sid)
+        cap = run_limits(own, ctx.ports["limits"]())["children"]
+        held = card_of(own, str(args["name"])) or {}
+        wrong = model_problem(held, args.get("model"))
+        if wrong:
+            raise ActionError(wrong)
         child_sid = str(args["sid"]).strip()
         if not SESSION_ID.match(child_sid):
             raise ActionError(f"{child_sid!r} is no session id: give the id create_session answered (session_...)")
@@ -243,7 +272,7 @@ class Started(McpAction):
         first = not ((ctx.ports["plans"].ticket(sid) or {}).get("crew"))  # no child started before this one
         try:
             entry = ctx.ports["plans"].write(lambda con, rec: crew.start(con, sid, args["name"], child_sid, cap,
-                                                                         str(args.get("model") or "")))
+                                                                         sessions.model_id(held.get("model"))))
         except ValueError as e:
             raise ActionError(str(e)) from e
         ticket = ctx.ports["plans"].ticket(sid)
