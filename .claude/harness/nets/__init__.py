@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Optional
 
 
 def skipped(rel: str) -> bool:
@@ -52,6 +53,34 @@ def wanted(rel: str, tops: tuple[str, ...]) -> bool:
     return any(under(rel, t) for t in tops) and not any(under(rel, i) and i not in tops for i in INSIDE)
 
 
+def rooted(code_dir: str | Path) -> bool:
+    """Whether a code folder is a repository root with harness/ at the top and the .claude home beside it (the layout
+    after the move), rather than a .claude folder or a release.
+
+    Args:
+        code_dir: the code folder read.
+
+    Returns:
+        True when a .claude folder sits in it.
+    """
+    return (Path(code_dir) / ".claude").is_dir()
+
+
+def anchor_of(code_dir: str | Path) -> Optional[Path]:
+    """The anchor that starts this tree: anchor.py beside harness/ in a repository root, or beside a .claude folder.
+
+    Args:
+        code_dir: the code folder read.
+
+    Returns:
+        The anchor's path (it may not exist); None for a release, which has none.
+    """
+    here = Path(code_dir).resolve()
+    if rooted(here):
+        return here / "anchor.py"
+    return here.parent / "anchor.py" if here.name == ".claude" else None
+
+
 def files(claude_dir: str | Path, suffixes: tuple[str, ...] = (),
           tops: tuple[str, ...] = ()) -> Iterator[tuple[str, Path]]:
     """(relative posix path, path) of each file of the tree that is read (every file, or those under tops).
@@ -65,7 +94,8 @@ def files(claude_dir: str | Path, suffixes: tuple[str, ...] = (),
         (posix path from claude_dir, path) of each file, sorted.
     """
     root = Path(claude_dir)
-    for path in sorted(root.rglob("*")):
+    walked = root / "harness" if rooted(root) else root  # a repository root: its harness/ only, as in a release
+    for path in sorted(walked.rglob("*")):
         rel = path.relative_to(root).as_posix()
         if not path.is_file() or skipped(rel):
             continue

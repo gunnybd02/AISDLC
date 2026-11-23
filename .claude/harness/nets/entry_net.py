@@ -9,7 +9,7 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-from harness.nets import module_level, python, read
+from harness.nets import anchor_of, module_level, python, read
 
 STDLIB = set(sys.stdlib_module_names) | {"__future__"}
 
@@ -58,8 +58,8 @@ def scripts(claude_dir: str | Path) -> Iterator[tuple[str, ast.Module]]:
     for rel, tree in python(claude_dir, ("harness",)):
         if rel.startswith("harness/entry/"):
             yield rel, tree
-    anchor = Path(claude_dir).resolve().parent / "anchor.py"
-    if Path(claude_dir).name == ".claude" and anchor.is_file():
+    anchor = anchor_of(claude_dir)  # beside .claude, or beside harness/ at the repository root
+    if anchor is not None and anchor.is_file():
         try:
             yield "../anchor.py", ast.parse(read(anchor))
         except (SyntaxError, UnicodeDecodeError, ValueError):
