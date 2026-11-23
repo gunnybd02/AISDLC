@@ -9,10 +9,8 @@ from typing import Any
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, session_of
 from harness.utils.forge import ready
 from harness.utils.forge.protection import forge_off
-from harness.utils.git.facts import top
-from harness.utils.git.run import GitError, git
 from harness.utils.orchestra import child, crew
-from harness.utils.plan import desk
+from harness.utils.plan import desk, home
 from harness.utils.plan import render
 from harness.utils.plan.item_checks import repo_key
 from harness.utils.shapes import PlanItems, Revision
@@ -20,7 +18,7 @@ from harness.utils.shapes import PlanItems, Revision
 ACTIONS = [("plan.plan_present", "PlanPresent"), ("plan.plan_revise", "PlanRevise"), ("plan.plan_show", "PlanShow"),
            ("plan.plan_status", "PlanStatus"), ("plan.plan_drop", "PlanDrop")]
 NOT_KEPT = "The plan was not kept: "
-HOME_ENV, HARNESS_FILES = "HARNESS_HOME", ".claude/"  # the harness home the server runs for; the files it owns
+HARNESS_FILES = ".claude/"  # the files the harness home owns: committed only in its clone (utils/plan/home.py)
 
 
 def root_of(items: PlanItems) -> str:
@@ -35,18 +33,10 @@ def root_of(items: PlanItems) -> str:
         The root folder, with forward slashes.
     """
     here = os.getcwd().replace("\\", "/")
-    home = os.environ.get(HOME_ENV, "").strip()
     repos = items.get("repos") or {}
-    if not home or not repos or not any(str(f).startswith(HARNESS_FILES) for f in items.get("files") or []):
+    if not repos or not any(str(f).startswith(HARNESS_FILES) for f in items.get("files") or []):
         return here
-    clone = top(home)
-    try:
-        origin = git(clone, "remote", "get-url", "origin").strip() if clone else ""
-    except GitError:
-        origin = ""
-    if origin and any(repo_key(spec.get("url", "")) == repo_key(origin) for spec in repos.values()):
-        return clone
-    return here
+    return home.home_clone(spec.get("url", "") for spec in repos.values()) or here
 
 
 def declared(ctx: ActionContext) -> list[str]:
@@ -76,10 +66,7 @@ def bind_repo(items: PlanItems) -> None:
     repos = items.get("repos")
     if not repos:
         return
-    try:
-        origin = git(items["root"], "remote", "get-url", "origin").strip()
-    except GitError:
-        origin = ""
+    origin = home.origin_of(items["root"])
     name = next((n for n, spec in repos.items() if origin and repo_key(spec.get("url", "")) == repo_key(origin)), None)
     if name is None:
         raise ActionError(NOT_KEPT + f"the folder {items['root']} is in none of the plan's repos (its origin is "

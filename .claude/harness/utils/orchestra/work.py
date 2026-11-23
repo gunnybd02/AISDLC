@@ -24,7 +24,7 @@ from harness.utils.git.run import GitError, git, run_git
 from harness.utils.git.github import GitHubError
 from harness.utils.orchestra import child, talk
 from harness.utils.orchestra import draft as drafts
-from harness.utils.plan import tickets
+from harness.utils.plan import home, tickets
 from harness.utils.plan.ship import audit
 from harness.utils.shapes import ChildRole, CommitJudge, GitJudge, PlanStore, Ticket
 
@@ -118,7 +118,8 @@ def take(port: PlanStore, sid: str, root: str, first: Optional[Callable[[str], A
     Args:
         port: the ledger port.
         sid: the child's session.
-        root: the folder the session works in (the repository is the one holding it).
+        root: the folder the session works in (the repository is the one holding it; for the harness's own
+            repository, the harness home's clone, where its files may be committed: utils/plan/home.py).
         first: first(repo) posts the registration as a comment on the issue before the plan opens (register.on_issue)
             and gives {issue, comment}, which the approval names; None, or a None answer, names none. It commits
             nothing: the plan's base is the branch as the parent's start commit left it.
@@ -140,6 +141,7 @@ def take(port: PlanStore, sid: str, root: str, first: Optional[Callable[[str], A
     repo = top(root)
     if not repo:
         raise WorkError(f"{root} is in no git repository: stand in the clone of the plan's repository")
+    repo = home.home_clone([home.origin_of(repo)]) or repo  # the harness's own repo: its files commit only in the home
     try:
         how = switch(repo, role["branch"], role.get("start") or role.get("unit", {}).get("base", ""))
     except GitError as e:

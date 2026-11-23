@@ -5,15 +5,18 @@ origin."""
 import json
 import subprocess
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from harness.assemble.engine.ports import LedgerPort
+from harness.assemble.engine.ports import GitView, LedgerPort
 from harness.assemble.engine.runner import Act
 from harness.utils.contracts import Event, Verdict
 from harness.utils.git.github import GitHubError
 from harness.utils.orchestra import brief, talk, work
+from harness.utils.plan import home as homes
 from harness.tests import tree
 from harness.tests.e2e import copy_tree, git_repo
+from harness.tests.gear.test_agent import detect
 
 CARD = {"name": "api", "unit": "home", "goal": "List the orders of a user",
         "ac": ["GET /orders returns the user's orders"], "change": ["app/orders.py"], "tests": ["tests/test_orders.py"]}
@@ -331,6 +334,33 @@ class WorkTest(unittest.TestCase):
         git(self.repo, "switch", "-q", "work")
         self.assertEqual(work.switch(str(self.repo), "orch/p7/y", "nowhere"), "new from HEAD")
         self.assertFalse((self.repo / "r.txt").is_file())
+
+    def test_a_child_of_the_harness_repo_works_in_the_home_clone(self):
+        """s1.work.harness-child: the session's checkout comes from the home's repository, so the card plan opens in
+        the home's clone, where a commit of harness files passes the agent-files rule that refuses it in the checkout;
+        a checkout of another repository is used as before."""
+        bare = tree(self, {}) / "o" / "harness.git"  # a local origin whose owner/name is o/harness: no network
+        bare.mkdir(parents=True)
+        git(bare, "init", "-q", "--bare")
+        home, checkout = (git_repo(self, {".claude/harness/a.py": "X = 1\n"}) for _ in range(2))
+        for clone in (home, checkout):
+            git(clone, "remote", "add", "origin", str(bare))
+        card = {**CARD, "change": [".claude/harness/a.py"]}
+        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", card, "session_p1", rounds=3,
+                                                                              pr=PR)}, "h1", str(checkout)), {}, ALLOW)
+        with mock.patch.dict("os.environ", {homes.HOME_ENV: str(home / ".claude")}):
+            work.take(self.port, "h1", str(checkout))
+            self.take()  # another repository: its own checkout, as before
+        plan = self.port.approved("h1")
+        self.assertEqual(Path(plan["root"]).resolve(), home.resolve())
+        self.assertEqual(git(home, "branch", "--show-current").strip(), "orch/p7/api")
+        self.assertEqual(git(checkout, "branch", "--show-current").strip(), "work")  # left as it was
+        self.assertEqual(Path(self.port.approved("c1")["root"]).resolve(), self.repo.resolve())
+        facts = {"commit_repo": plan["root"], "commit_files": [".claude/harness/a.py"],
+                 "git_view": GitView(home / ".claude", ("main",))}  # the child's ledger lives in its home
+        self.assertEqual(detect(Event("PreToolUse"), facts), [])
+        refused = detect(Event("PreToolUse"), {**facts, "commit_repo": str(checkout)})
+        self.assertEqual([(f.kind, f.detail) for f in refused], [("commit.agent_files", ".claude/harness/a.py")])
 
 
 if __name__ == "__main__":
