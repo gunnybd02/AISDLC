@@ -18,7 +18,7 @@ import sqlite3
 import time
 from typing import TYPE_CHECKING, Any, Iterator, Optional
 
-from harness.utils.ledger import layout
+from harness.utils.ledger import layout, store
 from harness.utils.ledger.store import folder_entries
 from harness.utils.plan import tickets
 from harness.utils.shapes import PlanStore, Ticket
@@ -119,7 +119,11 @@ def seen(port: PlanStore, event: Any) -> list[str]:
                 notes.append(f"Verified in the store: {name}'s database {copy['title']} (Drive file {copy['fileId']}).")
         tickets.save(con, {**fresh, "crew": crew})
         return notes
-    return port.write(keep) if found else []
+    notes = port.write(keep) if found else []
+    if notes:  # the autopilot: the last copy seen closes the plan (land imports this module, so it is read here)
+        from harness.utils.orchestra import land
+        notes += land.close_when_done(port, event.session, store.folder(), event.cwd or "")
+    return notes
 
 
 def code_of(draft: str, name: str) -> str:

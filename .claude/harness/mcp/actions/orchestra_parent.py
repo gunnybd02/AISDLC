@@ -9,7 +9,8 @@ plan as delivered when every child is merged or forgotten.
 - answer {name, text}: the reply to a child's question: an answer note on its branch, then a fresh session.
 - forget {name, why}: drop a child that will not come back.
 - read {name}: its receipt.
-- close: every child merged or forgotten, its ledger copy in the store: the plan is delivered (no form 2).
+- close: every child merged or forgotten, its ledger copy in the store: the plan is delivered (no form 2), and the
+  parent's plan-close copy is made; the hook does it by itself when it sees the last child copy (land.close_when_done).
 - release {name, why}: give a child's session back to the user (utils/orchestra/cleanup.py).
 - remove: one checklist the user ticks, then the archive_session call of each ticked child.
 - digest: one line per child.
@@ -19,6 +20,7 @@ plan as delivered when every child is merged or forgotten.
   CI is sent back (utils/orchestra/autopilot.py). Questions stay with the model."""
 from __future__ import annotations
 
+import os
 from typing import Any, Callable
 
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, answered, session_of
@@ -182,14 +184,15 @@ class Close(McpAction):
     """orchestra.close: the end of the delegated plan."""
     block, name, effect = "orchestra", "close", WRITE
     summary = ("When every child is merged (accept merges it) or forgotten and its ledger copy is in the store: close "
-               "the delegated plan delivered and give each child's archive call")
+               "the delegated plan delivered, make your own plan-close copy, and give its upload call and each child's "
+               "archive call (the hook closes it by itself when it sees the last child copy)")
     args_schema = {"type": "object", "properties": {}}
     needs = ("plans", "session", "store")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """End the plan (utils/orchestra/land.close)."""
+        """End the plan (utils/orchestra/land.close); the parent's plan-close copy is made in the working folder."""
         sid = session_of(ctx)
-        return answered(PARENT_ERRORS, lambda: land.close(ctx.ports["plans"], sid, store_folder(ctx)))
+        return answered(PARENT_ERRORS, lambda: land.close(ctx.ports["plans"], sid, store_folder(ctx), os.getcwd()))
 
 
 class Release(McpAction):

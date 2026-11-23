@@ -1,0 +1,64 @@
+"""Copies: the one owner of making a ledger copy for the store (a slice: this plan's rows, or a session's new rows;
+utils/ledger/export.py) and the one Google Drive call that uploads it into its folder of the project tree
+(utils/ledger/layout.py). The harness cannot call Drive; the model makes the call these words give, and the hook reads
+Drive's answer (store.uploaded). The ledger export action and the close of an orchestra plan (utils/orchestra/land.py)
+make their copy here."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from harness.utils.git.branches import current
+from harness.utils.git.facts import top
+from harness.utils.ledger import layout, store
+from harness.utils.ledger.export import FOLDER, snapshot, upload_call
+from harness.utils.orchestra import crew
+from harness.utils.shapes import PlanStore
+
+def where(folder: str | Path) -> dict[str, str]:
+    """{repo, branch} of the folder a copy is asked from, for the copy's record; {} outside a repository.
+
+    Args:
+        folder: the folder the copy is asked from.
+
+    Returns:
+        {"repo": the repository's folder name, "branch": its current branch or ""}; {} outside a repository or when
+        git cannot tell.
+    """
+    try:
+        repo = top(folder)
+        return {"repo": Path(repo).name, "branch": current(repo) or ""} if repo else {}
+    except Exception:
+        return {}
+
+
+def make(port: PlanStore, sid: str, reason: str, into: str | Path, folder: str = "") -> str:
+    """Make a copy of the ledger in <into>/.harness-export/ and say the one Drive call that uploads it, with its short
+    name, into its folder of the project tree: its child's, its plan's or its project's (layout.scope_path); first the
+    calls that find or make that folder when no Drive answer showed it yet.
+
+    Args:
+        port: the ledger port (its path, its tickets and notes).
+        sid: the session the copy is made for ("" for none).
+        reason: why (store.REASONS).
+        into: a folder of the session's working folder (the Drive tool reads only from there).
+        folder: the store's Drive folder; "" for the one set (store.folder()).
+
+    Returns:
+        The words that name the copy and its upload call.
+
+    Raises:
+        LedgerError: the copy cannot be made.
+    """
+    folder = folder or store.folder()
+    ticket = port.ticket(sid) if sid else None
+    at = where(into)
+    scope, path = layout.scope_path(ticket, reason, at.get("repo", ""))
+    since = layout.since_of(port, ticket, scope)  # a slice: this plan's rows, or a session's new rows
+    record = store.begin(port, sid, reason, {**at, **({"since": since} if since else {})}, tag=crew.store_tag(ticket),
+                         name=lambda seq, ms: layout.short_name(scope, reason, ms, seq))
+    copy = snapshot(port.path, Path(into) / FOLDER, record, since)
+    named = {**copy, "title": record["name"]}  # its short Drive name; the local file keeps the long one
+    if folder != store.folder():  # a folder given by hand: its tree is not known
+        return upload_call(named, folder)
+    return upload_call(named, folder, place=layout.path_words(port, sid, path))
+
