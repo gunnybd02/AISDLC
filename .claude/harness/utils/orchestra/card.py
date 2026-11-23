@@ -11,6 +11,7 @@ import re
 from collections.abc import Collection
 from typing import Any
 
+from harness.utils.forge.sessions import DEFAULT_TYPE, MODELS
 from harness.utils.plan import tickets
 from harness.utils.plan.item_checks import STANDALONE, one_line, path_problems, strings
 from harness.utils.shapes import Card, ChildGrant, PlanItems, PlanStore
@@ -58,6 +59,8 @@ def clean_card(raw: Any) -> Any:
     for key in ("name", "unit", "session"):
         if isinstance(raw.get(key), str):
             out[key] = one_line(raw[key])
+    if isinstance(raw.get("model"), str):
+        out["model"] = one_line(raw["model"]).lower()
     if isinstance(raw.get("goal"), str):
         out["goal"] = one_line(raw["goal"]).replace("|", "/")
     if isinstance(raw.get("ac"), list):
@@ -121,12 +124,14 @@ def card_faults(card: Card, units: Collection[str]) -> list[str]:
         out.append(f"{name}: session is a session name of at most 60 letters, digits, space, . _ or -")
     if not isinstance(card.get("actions", []), list) or set(card.get("actions", [])) - set(ACTIONS):
         out.append(f"{name}: the only action a child may take is push")
+    if "model" in card and card["model"] not in MODELS:
+        out.append(f"{name}: model is one of {', '.join(MODELS)} ({DEFAULT_TYPE} when not named)")
     return out
 
 
 def card_problems(value: Any, units: Collection[str] = ()) -> list[str]:
     """Every fault of a children item at once: each card {name, unit, goal, ac, read?, change?, tests?, acTests?,
-    session?, actions?} by the rules of docs/05-orchestra.md section 5.1; names unique, a session named by one card
+    session?, actions?, model?} by the rules of docs/05-orchestra.md section 5.1; names unique, a session named by one card
     only; acTests are files and never change paths (the parent writes them and they are locked).
 
     Args:
@@ -137,7 +142,8 @@ def card_problems(value: Any, units: Collection[str] = ()) -> list[str]:
         Every fault; [] when the item is good.
     """
     if not isinstance(value, list) or not value:
-        return ["children is a list of cards {name, unit, goal, ac, read, change, tests, acTests, session, actions}"]
+        return ["children is a list of cards {name, unit, goal, ac, read, change, tests, acTests, session, actions, "
+                "model}"]
     out, names, sessions = [], set(), set()
     for card in value:
         if not isinstance(card, dict) or not isinstance(card.get("name"), str) or not NAME.match(card["name"]):
@@ -231,9 +237,21 @@ def behaviour_id(plan: int, name: str, n: int) -> str:
     return f"p{plan}.{name}.ac{n}"
 
 
+def model_of(card: Card) -> str:
+    """The model type a child runs on: the one its card names, else the default (sonnet).
+
+    Args:
+        card: the child's card.
+
+    Returns:
+        The type (a key of MODELS).
+    """
+    return str(card.get("model") or DEFAULT_TYPE)
+
+
 def grant(items: PlanItems) -> ChildGrant:
     """What the user approves for the children with the plan (section 5.2): the units the cards name (home left out),
-    how many children, a copy of each card, and the actions each card lists.
+    how many children, a copy of each card, the actions each card lists, and the model type each runs on.
 
     Args:
         items: the delegated plan's items.
@@ -244,7 +262,8 @@ def grant(items: PlanItems) -> ChildGrant:
     cards = [dict(c) for c in items.get("children", []) if isinstance(c, dict)]
     units = list(dict.fromkeys(c["unit"] for c in cards if c.get("unit") not in (HOME,) + STANDALONE))
     return {"units": units, "count": len(cards), "cards": cards,
-            "actions": {c["name"]: list(c.get("actions", [])) for c in cards}}
+            "actions": {c["name"]: list(c.get("actions", [])) for c in cards},
+            "models": {c["name"]: model_of(c) for c in cards}}
 
 
 def with_card_files(items: PlanItems) -> PlanItems:

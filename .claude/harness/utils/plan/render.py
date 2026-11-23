@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from harness.utils.contracts import YES
+from harness.utils.forge.sessions import DEFAULT_TYPE
 from harness.utils.orchestra.card import with_card_files
 from harness.utils.plan.item_checks import one_line as one
 from harness.utils.shapes import Card, PlanItems
@@ -89,10 +90,12 @@ def card_line(card: Card) -> str:
         card: the cleaned card (utils/orchestra/card.py).
 
     Returns:
-        "- <name> (<unit>): <goal> | AC: <criterion>; ... | read: ... | change: ... | tests: ... | acceptance tests
-        (locked): ... | session: ... | actions: ...", each part only when the card has it.
+        "- <name> (<unit>): <goal> | model: <type> | AC: <criterion>; ... | read: ... | change: ... | tests: ... |
+        acceptance tests (locked): ... | session: ... | actions: ...", each part only when the card has it; the model
+        type always, sonnet when the card names none, since the user's Approve is the consent for it.
     """
-    parts = [f"- {card.get('name', '')} ({card.get('unit', '')}): {one(card.get('goal', ''))}"]
+    parts = [f"- {card.get('name', '')} ({card.get('unit', '')}): {one(card.get('goal', ''))}",
+             f"model: {card.get('model') or DEFAULT_TYPE}"]
     if card.get("ac"):
         parts.append("AC: " + "; ".join(one(a) for a in card["ac"]))
     parts += [f"{key}: {', '.join(card[key])}" for key in ("read", "change", "tests") if card.get(key)]

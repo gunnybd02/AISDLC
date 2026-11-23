@@ -3,7 +3,11 @@ create_session call (TOOL, whatever its server is named) on another model runs o
 that call: before it, the harness refuses it and gives the form question (gear/translate/session.py, the when row
 session.no_pass); the user's Allow to that question writes the pass in pl_asks (accepts); a call that opened a session
 uses it (used), so the next costly session asks again; merges.held, the one reader of a one-use pass, reads it. A
-call that names no model would copy the parent's model: it is refused (session.no_model) and told to name one."""
+call that names no model would copy the parent's model: it is refused (session.no_model) and told to name one.
+
+A child of a delegated plan names its model type on its card (MODELS: sonnet, haiku, opus, fable); the plan form shows
+it, so the user's Approve of the plan is the consent for it: spawn keeps a pass for exactly the child's call
+(plan_pass) and no second form is asked."""
 from __future__ import annotations
 
 import hashlib
@@ -16,6 +20,9 @@ from harness.utils.shapes import PlanStore
 
 TOOL = "__create_session"  # the cloud tool that opens a session, whatever its server is named
 DEFAULT_MODEL = "claude-sonnet-5-5"  # the model every session opens on unless the user allows another
+DEFAULT_TYPE = "sonnet"  # a child card that names no model type runs on it
+MODELS = {DEFAULT_TYPE: DEFAULT_MODEL, "haiku": "claude-haiku-5-5", "opus": "claude-opus-5-5",
+          "fable": "claude-fable-5-2"}  # the model types a plan's child card may name, and the model id of each
 ALLOW_LABEL, NO_LABEL = "Allow", "Deny"  # the labels of the session form
 ASKED = re.compile(r'^Open a session on \S+: ".*" \[(?P<code>s[0-9a-f]{12})\]\?')
 OPENED = re.compile(r"session_[0-9A-Za-z]{8,}")
@@ -30,6 +37,18 @@ def is_call(tool: Any) -> bool:
 def model_of(given: Any) -> str:
     """The model a create_session call names, in lower case; "" when it names none."""
     return str((given if isinstance(given, dict) else {}).get("model") or "").strip().lower()
+
+
+def model_id(kind: Any) -> str:
+    """The model id of a model type a child card names (MODELS).
+
+    Args:
+        kind: the type (sonnet, haiku, opus, fable), any case; empty or None for the default type.
+
+    Returns:
+        Its model id; "" for a type that is not in MODELS.
+    """
+    return MODELS.get(str(kind or DEFAULT_TYPE).strip().lower(), "")
 
 
 def free(model: str) -> bool:
@@ -82,11 +101,41 @@ def accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
     for asked, label in (answers or {}).items():
         found = ASKED.match(str(asked))
         if found and str(label).strip() == ALLOW_LABEL:
-            port.write(lambda con, rec, code=found["code"]: con.execute(
-                "INSERT OR REPLACE INTO pl_asks (sid, key, at, used) VALUES ('', ?, ?, 0)", (code, int(time.time() * 1000))))
+            keep_pass(port, found["code"])
             notes.append(f"GATE: the user allows the session [{found['code']}]: call create_session again, once, with "
                          "the same model, title and prompt.")
     return notes
+
+
+def keep_pass(port: PlanStore, code: str) -> None:
+    """Keep a one-use pass for exactly one create_session call: the gate lets that call run once (merges.held reads
+    it; used marks it used once the call opened a session).
+
+    Args:
+        port: the ledger port.
+        code: the call's code (call_code).
+    """
+    port.write(lambda con, rec: con.execute("INSERT OR REPLACE INTO pl_asks (sid, key, at, used) VALUES ('', ?, ?, 0)",
+                                            (code, int(time.time() * 1000))))
+
+
+def plan_pass(port: PlanStore, given: Any) -> str:
+    """The pass of a child's create_session call on the model its card names in a plan the user approved: the user's
+    Approve of the plan is the consent for that model, so the call needs no second form. Only exactly this call
+    (model, title, brief) passes, once.
+
+    Args:
+        port: the ledger port.
+        given: the create_session call the harness made for the child (utils/orchestra/brief.create_call).
+
+    Returns:
+        The pass's code; "" when the call is on the default model and needs none.
+    """
+    if free(model_of(given)):
+        return ""
+    code = call_code(given)
+    keep_pass(port, code)
+    return code
 
 
 def used(port: PlanStore, event: Any) -> list[str]:
