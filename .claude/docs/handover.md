@@ -175,7 +175,7 @@ skill texts (#16), `nets/` and `tests/` (now `harness/nets/`, `harness/tests/`; 
 | #123 | `step_done` makes the first commit of a brand-new empty repository (used to start gunnybd02/Aegis) |
 | #124-#127 | The `secret` block: a project's keys from `<project>/.env` in the Drive store live in a hidden vault (`state/secrets/<project>.json`); `secret.expect`, `secret.keys`, `secret.run` with masked output and `# use KEY: programs` lines; keys load only when the user asks |
 | #128 | The store is one tree per project (below); `db/`, `tickets/` and `env/` take no new file (old files stay, not migrated: they were tests) |
-| next | A copy is a slice, not the whole ledger: a plan, parent or child copy holds the rows from its plan's first event on; a session copy the rows since the previous stored session copy (`export.sliced`, `layout.since_of`; the record says `since`). `ledger.join` rebuilds the whole, each row once. Copies stay small however long a session runs |
+| #130 | A copy is a slice, not the whole ledger: a plan, parent or child copy holds the rows from its plan's first event on; a session copy the rows since the previous stored session copy (`export.sliced`, `layout.since_of`; the record says `since`). `ledger.join` rebuilds the whole, each row once. Copies stay small however long a session runs. Live (2026-11-23): the long session's whole copy had reached 3.01 MB and was refused; after the merge its session slice was 233 KB (`AISDLC/session-push-...-84`) and a plan copy 190 KB in its plan folder (`AISDLC/P68-.../plan-push-...-85`), holding one plan revision and none of the session's 135 commits |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
