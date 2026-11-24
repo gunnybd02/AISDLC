@@ -9,18 +9,21 @@ row of the story, pl_children, which is never changed in place.
   entry holds fresh: the note on its branch) is started again in a fresh session, its rounds kept.
 
 In the cloud harness code cannot open a session (only the model's create_session can), so a child counts as running
-only once its session id comes back (orchestra started): a failed create_session leaves no ghost."""
+only once its session id comes back: the hook reads it from the answer of the create_session that spawn's kept call
+filled (autostart), or orchestra started gives it; a failed create_session leaves no ghost."""
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from typing import Optional
 
-from harness.utils.contracts import now
+from harness.utils.contracts import Event, now
+from harness.utils.forge import fill, sessions
 from harness.utils.orchestra import card as cards
 from harness.utils.plan import tickets
-from harness.utils.shapes import ApprovedPlan, Card, CrewEntry, Ticket
+from harness.utils.shapes import ApprovedPlan, Card, CrewEntry, PlanStore, Ticket
 
 PENDING, RUNNING, HANDED_BACK = "pending", "running", "handed back"
 ACCEPTED, FORGOTTEN, RELEASED, REMOVED = "accepted", "forgotten", "released", "removed"
@@ -234,3 +237,84 @@ def status(ticket: Optional[Ticket], cap: int) -> str:
         lines.append(f"- {child['name']} | {child.get('unit')} | {entry.get('state', PENDING)}{rounds} | "
                      f"session {entry.get('sid') or '-'}{fresh}")
     return "\n".join(lines)
+
+
+CHECKIN = (" This is the first child: set a check-in now, since no child messages you: "
+           "mcp__claude-code-remote__send_later {\"delay_minutes\": 30, \"message\": \"Orchestra check-in: "
+           "run('orchestra', 'doorbell', {}) (it reads each child's draft: a handback or a question comment; a "
+           "handback it checks, then merges or sends back), and set the next check-in while a child still "
+           "runs.\"}.")
+
+
+def checkin(ticket: Optional[Ticket]) -> str:
+    """The words that ask the parent to set its first check-in: only when no child has started before.
+
+    Args:
+        ticket: the parent's ticket, read before the child was recorded.
+
+    Returns:
+        The words; "" when a child started already.
+    """
+    return "" if (ticket or {}).get("crew") else CHECKIN
+
+
+SESSION = re.compile(r"session_[0-9A-Za-z]{8,}")
+
+
+def spawned(port: PlanStore, event: Event, plan: ApprovedPlan) -> str:
+    """The child a create_session call opened, when the call was filled from a call spawn kept for this session.
+
+    Args:
+        port: the ledger port.
+        event: the PostToolUse hook call (its input is the kept call).
+        plan: the delegated plan in force.
+
+    Returns:
+        The child's name; "" when the call is no kept call of spawn (a call typed by hand records no child).
+    """
+    text = json.dumps(event.input, ensure_ascii=False, sort_keys=True)
+    rows = port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ? AND target = ? AND sid = ? AND text = ?",
+                     (fill.KEPT, "create_session", event.session, text))
+    title = str((event.input or {}).get("title") or "")
+    return next((c["name"] for c in plan["children"] if rows and title == f"Orchestra p{plan['id']}: {c['name']}"), "")
+
+
+def autostart(port: PlanStore, event: Event, cap_of: int = 0) -> list[str]:
+    """After a create_session that spawn's kept call filled and that answered a session id: record the child as
+    running from that answer, so the parent never types the id. A call not filled from spawn's kept call, or with no
+    session id in its answer, records nothing; a child recorded with that session already is left as it is.
+
+    Args:
+        port: the ledger port.
+        event: the PostToolUse hook call of any tool.
+        cap_of: the children that may run at once; 0 for the number of the plan's children (spawn kept the cap).
+
+    Returns:
+        The note for the parent: the child runs, the first check-in when it is the first child, and the watch of its
+        draft when that is not watched; [] when nothing was recorded.
+    """
+    from harness.utils.orchestra import draft  # draft imports modules that import crew
+    if event.kind != "PostToolUse" or not sessions.is_call(event.tool) or not event.session:
+        return []
+    text = event.response if isinstance(event.response, str) else json.dumps(event.response)
+    found = SESSION.search(text or "")
+    ticket = port.ticket(event.session)
+    plan = delegated(ticket)
+    name = spawned(port, event, plan) if found and plan else ""
+    if not name:
+        return []
+    child_sid = found.group(0)
+    held = (ticket.get("crew") or {}).get(name) or {}
+    if held.get("sid") == child_sid and held.get("state") not in ENDED:
+        return []
+    model = sessions.model_id(cards.card_of(plan, name).get("model"))
+    cap = cap_of or len(plan["children"])
+    try:
+        entry = port.write(lambda con, rec: start(con, event.session, name, child_sid, cap, model))
+    except ValueError as e:
+        return [f"The harness could not record {name} from the create_session answer: {e}"]
+    shown = (ticket.get(draft.DRAFTS) or {}).get(name)
+    watch = (f" Its draft pull request is not watched yet: {draft.WATCH} {json.dumps(draft.watch_call(shown))}."
+             if shown and not shown.get("watched") else "")
+    return [f"The harness recorded child {name} as running in session {entry['sid']}: no started call is needed."
+            f"{watch}{checkin(ticket)}"]

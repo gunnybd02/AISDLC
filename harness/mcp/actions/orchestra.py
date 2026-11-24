@@ -8,7 +8,7 @@ says). The user approved the plan with its children once, in the form; these act
 - spawn {name}: the brief of a child and the create_session call that opens it, on the model type its card names
   (sonnet when none), which the user approved with the plan: spawn keeps that exact call's pass, so no second form is
   asked (utils/forge/sessions.plan_pass). Harness code cannot open a cloud session; the model does, then gives the new
-  session id back with started.
+  session id back, which the hook records (started is the manual fallback).
 - started {name, sid}: the child's session is open on its card's model; from now on it runs (the cap is 3).
 - status: the children of the delegated plan in force and their states.
 
@@ -116,7 +116,7 @@ class Spawn(McpAction):
     """orchestra.spawn: the brief of a child and the create_session call that opens it."""
     block, name, effect = "orchestra", "spawn", WRITE
     summary = ("Start a child of the delegated plan in force: the answer is its brief and the create_session call to "
-               "make (first the watch of its draft pull request); then record it with started")
+               "make (first the watch of its draft pull request); the hook records it from the answer")
     args_schema = {"type": "object", "properties": {"name": NAME_ARG}, "required": ["name"]}
     needs = ("plans", "session", "units", "limits", "github")
 
@@ -171,8 +171,9 @@ class Spawn(McpAction):
         short = {"title": call["title"], "prompt": fill.keep(ctx.ports["plans"], sid, "create_session", call)}
         return (f"{watch}Child {card['name']} of plan {plan}: open it with mcp__claude-code-remote__create_session and these "
                 "arguments, exactly: the harness keeps the whole call (its brief, model, tags and source) and puts "
-                "it in place of the fill tag when the call runs. Then record it at once: run('orchestra', 'started', "
-                f"{{name: '{card['name']}', sid: <the new session id>}}). Until then it does not count as running. "
+                "it in place of the fill tag when the call runs. The hook then records the child as running from the "
+                "answer's session id: you type no id and make no started call. Until the answer comes it does not "
+                "count as running. "
                 f"Each child is a cloud session and costs as much as one on its model.{consented}{where}\n"
                 + json.dumps(short, ensure_ascii=False, indent=1))
 
@@ -282,21 +283,21 @@ class Started(McpAction):
         child_sid = str(args["sid"]).strip()
         if not SESSION_ID.match(child_sid):
             raise ActionError(f"{child_sid!r} is no session id: give the id create_session answered (session_...)")
+        recorded = (((ctx.ports["plans"].ticket(sid) or {}).get("crew") or {}).get(str(args["name"]))) or {}
+        if recorded.get("sid") == child_sid and recorded.get("state") not in crew.ENDED:
+            return (f"Child {args['name']} is recorded already in session {child_sid} (the hook records it from "
+                    "create_session's answer): nothing changed.")
         waiting = drafts.unwatched(ctx.ports["plans"].ticket(sid) or {}, str(args["name"]))
         if waiting:  # with locked tests, a CI result must wake this session from the child's first push
             raise ActionError(waiting)
-        first = not ((ctx.ports["plans"].ticket(sid) or {}).get("crew"))  # no child started before this one
+        before = ctx.ports["plans"].ticket(sid)  # the crew before this child
         try:
             entry = ctx.ports["plans"].write(lambda con, rec: crew.start(con, sid, args["name"], child_sid, cap,
                                                                          sessions.model_id(held.get("model"))))
         except ValueError as e:
             raise ActionError(str(e)) from e
         ticket = ctx.ports["plans"].ticket(sid)
-        checkin = (" This is the first child: set a check-in now, since no child messages you: "
-                   "mcp__claude-code-remote__send_later {\"delay_minutes\": 30, \"message\": \"Orchestra check-in: "
-                   "run('orchestra', 'doorbell', {}) (it reads each child's draft: a handback or a question comment; a "
-                   "handback it checks, then merges or sends back), and set the next check-in while a child still "
-                   "runs.\"}.") if first else ""
+        checkin = crew.checkin(before)
         return (f"Child {args['name']} runs in session {entry['sid']} ({len(crew.running(ticket))} of {cap} "
                 "running). It talks by comments its harness posts on its draft (a question, or its handback with the "
                 "receipt), each with an empty commit that wakes you; it sends no message. To look at it, "

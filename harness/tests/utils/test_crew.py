@@ -8,13 +8,14 @@ from unittest import mock
 from harness.assemble.engine.ports import LedgerPort
 from harness.mcp.actions.orchestra import Spawn, Started, Status, source_url
 from harness.mcp.actions.plan import PlanPresent
-from harness.utils.contracts import YES, ActionContext, ActionError
+from harness.utils.contracts import YES, ActionContext, ActionError, Event
 from harness.utils.forge import fill, merges, sessions
-from harness.utils.orchestra import brief, card, crew
-from harness.utils.plan import desk
+from harness.utils.orchestra import brief, card, crew, draft
+from harness.utils.plan import desk, tickets
 from harness.utils.plan.approval import approvals
 from harness.tests.e2e import copy_tree, git_repo
 
+TOOL = "mcp__claude-code-remote__create_session"
 GOOD = {"name": "api", "unit": "home", "goal": "List the orders of a user",
         "ac": ["GET /orders returns the user's orders", "an unknown user gets 404"],
         "change": ["app/orders.py"], "tests": ["tests/test_orders.py"]}
@@ -188,7 +189,7 @@ class CrewTest(unittest.TestCase):
         self.assertEqual(set(short), {"title", "prompt"})
         self.assertRegex(short["prompt"], fill.TAG)
         self.assertNotIn("You are child session", text)  # the brief is not in the answer: nothing to copy
-        self.assertIn("run('orchestra', 'started'", text)
+        self.assertIn("make no started call", text)
         self.assertEqual(self.port.ticket("s1")["crew"], {})
 
     def test_spawn_opens_the_model_the_plan_approved_with_no_form(self):
@@ -200,7 +201,7 @@ class CrewTest(unittest.TestCase):
         call = fill.call_in(self.port, text)  # the whole call, kept behind the tag
         self.assertEqual(call["model"], "claude-haiku-5-5")
         self.assertIn("It opens on haiku (claude-haiku-5-5), approved with the plan: no form is asked.", text)
-        self.assertIn("run('orchestra', 'started', {name: 'c1', sid: <the new session id>})", text)
+        self.assertIn("make no started call", text)
         self.assertTrue(merges.held(self.port, sessions.call_code(call)))
         self.assertFalse(merges.held(self.port, sessions.call_code({**call, "prompt": "another"})))
         for given in ("claude-haiku-5-5", "Haiku"):
@@ -288,6 +289,88 @@ class CrewTest(unittest.TestCase):
         self.assertIn("was not opened", " ".join(approvals(self.port, "s1", {q: YES})))
         self.assertEqual(self.port.ticket("s1")["draft"], draft)
         self.assertEqual(crew.blocks_other(self.port.ticket("s1"), draft), "")
+
+
+
+class AutostartTest(unittest.TestCase):
+    def setUp(self):
+        self.claude_dir = copy_tree(self)
+        self.repo = git_repo(self, {"notes.md": "n\n"})
+        self.port = LedgerPort(self.claude_dir)
+        self.port.touch_session("s1")
+        self.ctx = ActionContext({"plans": self.port, "session": lambda: "s1", "units": dict,
+                                  "limits": lambda: {"children": 3, "rounds": 3}, "github": lambda *a: {}})
+        pr = {"repo": "o/r", "number": 5, "url": "https://github.com/o/r/pull/5"}
+        stub = mock.patch("harness.utils.orchestra.draft.open_draft", return_value=pr)
+        stub.start()
+        self.addCleanup(stub.stop)
+        items = {**desk.normalize(desk.clean({**PLAN, "children": children(2)})), "root": str(self.repo)}
+        _, _, q = self.port.present(items, sid="s1")
+        approvals(self.port, "s1", {q: YES})
+
+    def spawn(self, name="c1"):
+        """Spawn a child: (the answer, the kept call the hook sees as the call's input)."""
+        text = Spawn().run(self.ctx, {"name": name})
+        return text, fill.call_in(self.port, text)
+
+    def answer(self, call, sid="session_child0001"):
+        return Event("PostToolUse", TOOL, call, "s1", response=f"Session created: {sid}")
+
+    def test_ac1_the_answer_of_a_filled_call_records_the_child_as_running(self):
+        """AC1: after a create_session filled from spawn's kept call answers id session_X, the child runs with
+        session_X"""
+        _, call = self.spawn()
+        notes = crew.autostart(self.port, self.answer(call))
+        entry = self.port.ticket("s1")["crew"]["c1"]
+        self.assertEqual((entry["state"], entry["sid"], entry["reportSid"]), ("running", "session_child0001", "s1"))
+        self.assertIn("recorded child c1 as running in session session_child0001", notes[0])
+
+    def test_ac2_a_call_not_filled_from_spawn_records_no_child(self):
+        """AC2: a create_session not filled from a spawn's kept call records no child"""
+        _, call = self.spawn()
+        self.assertEqual(crew.autostart(self.port, self.answer({**call, "prompt": "by hand"})), [])
+        self.assertEqual(crew.autostart(self.port, Event("PostToolUse", TOOL, call, "s1", response="failed")), [])
+        self.assertEqual(crew.autostart(self.port, Event("PostToolUse", "Bash", call, "s1",
+                                                         response="session_child0001")), [])
+        self.assertEqual(self.port.ticket("s1")["crew"], {})
+
+    def test_ac3_started_with_the_recorded_id_changes_nothing_another_id_is_refused(self):
+        """AC3: started with the id already recorded says so and changes nothing, started with another id is refused"""
+        _, call = self.spawn()
+        crew.autostart(self.port, self.answer(call))
+        before = self.port.ticket("s1")["crew"]
+        said = Started().run(self.ctx, {"name": "c1", "sid": "session_child0001"})
+        self.assertIn("recorded already", said)
+        self.assertEqual(self.port.ticket("s1")["crew"], before)
+        with self.assertRaisesRegex(ActionError, "has started already"):
+            Started().run(self.ctx, {"name": "c1", "sid": "session_other0002"})
+        self.assertEqual(crew.autostart(self.port, self.answer(call)), [])  # the same answer twice: nothing again
+
+    def test_ac4_the_note_gives_the_first_checkin_and_the_watch_when_not_watched(self):
+        """AC4: the hook's note gives the first check-in, as started did, and says to watch the draft when it is not
+        watched"""
+        for name in ("c1", "c2"):
+            _, call = self.spawn(name)
+            ticket = self.port.ticket("s1")
+            held = {"repo": "o/r", "number": 5, "url": "u"} if name == "c1" else {"repo": "o/r", "number": 6, "url": "u",
+                                                                                  "watched": "now"}
+            self.port.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, "s1"),
+                                                                draft.DRAFTS: {**(ticket.get(draft.DRAFTS) or {}), name: held}}))
+            note = crew.autostart(self.port, self.answer(call, f"session_child000{name[1]}"))[0]
+            if name == "c1":
+                self.assertIn("Orchestra check-in: run('orchestra', 'doorbell', {})", note)
+                self.assertIn(draft.WATCH, note)
+                self.assertIn('"pullNumber": 5', note)
+            else:
+                self.assertNotIn("check-in", note)  # a second child: no new check-in
+                self.assertNotIn(draft.WATCH, note)  # its draft is watched
+
+    def test_ac5_spawn_says_the_hook_records_the_child_with_no_started_call(self):
+        """AC5: spawn's answer says the hook records the child from the answer, with no started call"""
+        text, _ = self.spawn()
+        self.assertIn("The hook then records the child as running", text)
+        self.assertIn("make no started call", text)
+        self.assertNotIn("run('orchestra', 'started'", text)
 
 
 if __name__ == "__main__":
