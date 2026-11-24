@@ -212,17 +212,39 @@ def path_words(port: PlanStore, sid: str, names: list[str], last_only: bool = Fa
                      (PATH, joined, folder())):
         port.write(lambda con, rec: note(con, PATH, joined, folder(), "", sid, int(time.time() * 1000)))
     parent, known = held_path(port, names)
+    placeholder = f"<the id Drive gave for {names[-1]}>"
     if known == len(names):
         return "", parent
-    first = max(known, len(names) - 1) if last_only else known
-    lines = [f"First find the store's folder {joined}, one level at a time; the harness reads each answer of Drive and "
-             "keeps the folder's id:"]
-    for i in range(first, len(names)):
-        under = parent if i == known else f"<the id Drive gave for {names[i - 1]}>"
-        lines.append(f"{i + 1}. search_files with the query: title = '{names[i]}' and mimeType = '{FOLDER_MIME}' and "
-                     f"parentId = '{under}'. If Drive lists none, make it: create_file with title {names[i]}, "
-                     f"contentMimeType {FOLDER_MIME}, parentId {under}.")
-    return "\n".join(lines), f"<the id Drive gave for {names[-1]}>"
+    if last_only and known < len(names) - 1:  # the levels above were said just before, for a sibling
+        return "", placeholder
+    return level_words(port, sid, names, known, parent), placeholder
+
+
+def level_words(port: PlanStore, sid: str, names: list[str], level: int, parent: str) -> str:
+    """The two short Drive calls that find, and make when none, the folder names[level] under a folder whose real
+    Drive id is known. Each is kept whole (utils/forge/fill.py) with that id as parent; the model sends only its tag,
+    and the hook fills the kept call. Only this level is said: the next is said when Drive's answer records this one
+    (placed).
+
+    Args:
+        port: the harness ledger.
+        sid: the session that sends the calls.
+        names: the path's names from the store folder down.
+        level: the index of the folder to find.
+        parent: its parent's Drive id.
+
+    Returns:
+        The words for the model.
+    """
+    from harness.utils.forge import fill  # fill reads this module's held_path: imported here, not above
+    name, joined = names[level], "/".join(names)
+    find = fill.keep(port, sid, "search_files", {
+        "query": f"title = '{name}' and mimeType = '{FOLDER_MIME}' and parentId = '{parent}'"})
+    make = fill.keep(port, sid, "create_file", {"title": name, "contentMimeType": FOLDER_MIME, "parentId": parent})
+    return (f"First find the store's folder {joined}, one level at a time; the harness reads each answer of Drive, "
+            f"keeps the folder's id and says the next level. Level {level + 1} of {len(names)}, {name}:\n"
+            f"  search_files with query: {find}\n"
+            f"  If Drive lists none, create_file with title: {make}")
 
 
 def asked_names(port: PlanStore) -> set[str]:
@@ -269,4 +291,27 @@ def placed(port: PlanStore, event: Event) -> list[str]:
     at = int(time.time() * 1000)
     if news:
         port.write(lambda con, rec: [note(con, FOLDER, n, p, i, event.session, at) for (n, p), i in news.items()])
-    return [f"The store's {n} folder is Drive folder {i}." for (n, _), i in news.items()]
+    return [f"The store's {n} folder is Drive folder {i}." + next_words(port, event.session, n, i)
+            for (n, _), i in news.items()]
+
+
+def next_words(port: PlanStore, sid: str, name: str, found: str) -> str:
+    """The short calls for the level under a folder just kept, on each asked path where that folder is the deepest one
+    known.
+
+    Args:
+        port: the harness ledger.
+        sid: the session that sends the calls.
+        name: the folder's name.
+        found: its Drive id.
+
+    Returns:
+        "\n" and the words of each next level (level_words); "" when no asked path goes deeper.
+    """
+    said: list[str] = []
+    for row in port.rows("SELECT target FROM pl_notes WHERE kind = ? AND key = ? ORDER BY rowid", (PATH, folder())):
+        names = [n for n in str(row["target"]).split("/") if n]
+        level = names.index(name) + 1 if name in names else 0
+        if level and level < len(names) and held_path(port, names) == (found, level):
+            said.append(level_words(port, sid, names, level, found))
+    return "\n" + "\n".join(said) if said else ""

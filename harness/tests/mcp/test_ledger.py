@@ -84,7 +84,7 @@ class ExportActionTest(unittest.TestCase):
     def test_the_answer_is_the_drive_call_of_a_copy_that_holds_its_own_record(self):
         first = self.export("folder-from-env-1")
         self.assertFalse(first.is_error, first.text)
-        self.assertIn("parentId = 'folder-from-env-1'", first.text)  # its project folder is found (or made) first
+        self.assertIn("parentId = 'folder-from-env-1'", self.queries())  # its project folder is found (or made) first
         self.assertIn("  parentId: <the id Drive gave for project>", first.text.splitlines())
         self.assertRegex(first.text, r"  title: session-manual-\d{4}-\d\d-\d\d-\d{4}-1\.db\.gz\n")
         result = self.export("folder-from-env-1", folder="folder-given-22", reason="push")
@@ -133,7 +133,7 @@ class ExportActionTest(unittest.TestCase):
             self.assertTrue(name.startswith(f"child-{word}-"), name)
         self.assertIn("First find the store's folder AISDLC/P51-login/api", text)
         self.assertIn("title = 'AISDLC' and mimeType = 'application/vnd.google-apps.folder' and parentId = "
-                      "'1RootFolderId0001'", text)
+                      "'1RootFolderId0001'", self.queries())
         repos = {"probe": {"url": "https://github.com/gunnybd02/AISDLC"}}
         for plan, scope in (({"id": 51, "title": "Login", "children": [{"name": "api"}], "repos": repos}, "parent"),
                             ({"id": 52, "title": "Fix it", "repos": repos}, "plan")):
@@ -146,6 +146,11 @@ class ExportActionTest(unittest.TestCase):
         where, name, _ = placed(reason="turn-end")  # the plan is closed: the project's folder
         self.assertEqual(where, "<the id Drive gave for AISDLC>")
         self.assertTrue(name.startswith("session-turn-"), name)
+
+    def queries(self):
+        """The search_files calls the harness kept (the answer holds only their fill tags)."""
+        return "\n".join(json.loads(r["text"])["query"] for r in self.port.rows(
+            "SELECT text FROM pl_notes WHERE kind = 'fill.call' AND target = 'search_files'"))
 
     def rows_of(self, result, sql):
         """The rows a copy holds, read from the gz file its upload call names."""
