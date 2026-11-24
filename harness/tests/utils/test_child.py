@@ -54,6 +54,18 @@ class ChildTest(unittest.TestCase):
                           ("p7.api.ac2", "AC2: an unknown user gets 404", "tests/test_orders.py")])
         self.assertEqual(items["steps"][0]["commit"], "List the orders of a user")
 
+    def test_the_card_plan_frees_the_unit_test_files_but_not_the_locked_ones(self):
+        """p96.freetests.ac1: a child's card plan frees every test file of its unit; its locked acceptance tests stay out."""
+        from harness.utils.plan import desk, files
+        text = brief.brief(7, "pd-x", {**CARD, "acTests": ["tests/test_orders_ac.py"]}, "session_parent01", rounds=3)
+        items = child.card_plan(child.parse(text), "/repo")
+        self.assertIs(items["freeTests"], True)
+        self.assertEqual(items["lockedTests"], ["tests/test_orders_ac.py"])
+        self.assertTrue(files.allows(items, "harness/tests/utils/test_old.py"))
+        self.assertFalse(files.allows(items, "tests/test_orders_ac.py"))
+        self.assertFalse(files.allows(items, "harness/utils/x.py"))
+        self.assertNotIn("freeTests", desk.clean({"title": "x", "freeTests": True, "lockedTests": []}))  # a model cannot set it
+
     def test_a_child_never_presents_or_closes_a_plan_nor_asks_for_the_grant(self):
         self.prompt("c1", BRIEF)
         ctx = ActionContext({"plans": self.port, "session": lambda: "c1", "limits": lambda: {"children": 3, "rounds": 3}})
