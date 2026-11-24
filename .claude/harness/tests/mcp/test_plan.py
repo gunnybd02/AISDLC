@@ -242,6 +242,8 @@ class RepoBindingTest(unittest.TestCase):
             plan_id = re.search(r"plan (pd-[0-9a-z]+-[0-9a-f]{6}) rev", result.text).group(1)
             return self.port.revision(plan_id)["items"]["root"]
         self.assertEqual(root(harness_files), str(home.resolve()).replace("\\", "/"))
+        moved = {**harness_files, "files": ["harness/a.py"]}  # the layout with harness/ at the repository root
+        self.assertEqual(root(moved), str(home.resolve()).replace("\\", "/"))
         here = os.getcwd().replace("\\", "/")
         self.assertEqual(root({**PLAN, "repos": shop}), here)  # no harness file: the project's folder
         subprocess.run(["git", "-C", str(home), "remote", "set-url", "origin", "https://github.com/acme/web.git"],

@@ -22,15 +22,19 @@ from harness.utils.shapes import Facts
 
 
 def beside_harness(path: str | Path) -> bool:
-    """Whether the file sits beside a .claude folder that holds a harness: the root of a core repository.
+    """Whether the file sits at the root of a core repository: beside a .claude folder that holds a harness, or beside
+    harness/ with its .claude home (the layout with harness/ at the repository root).
 
     Args:
         path: the file written (absolute).
 
     Returns:
-        True when <its folder>/.claude/harness is a folder.
+        True when <its folder>/.claude/harness is a folder, or <its folder>/harness and <its folder>/.claude both are.
     """
-    return os.path.isdir(os.path.join(os.path.dirname(str(path)), ".claude", "harness"))
+    folder = os.path.dirname(str(path))
+    if os.path.isdir(os.path.join(folder, ".claude", "harness")):
+        return True
+    return os.path.isdir(os.path.join(folder, "harness")) and os.path.isdir(os.path.join(folder, ".claude"))
 
 
 def parts(path: str | Path) -> list[str]:

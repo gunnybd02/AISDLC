@@ -31,6 +31,35 @@ def anchor(home: str | Path) -> Path:
     return Path(home).resolve().parent / "anchor.py"
 
 
+def work_code(folder: str | Path) -> Path:
+    """The code folder a home or a release stands for: the folder itself when harness/ is in it (a release, or a home
+    of the old layout, .claude/harness/), else its parent when harness/ sits beside it (the layout with harness/ at
+    the repository root, .claude/ beside it). The one owner of where the work tree's code is.
+
+    Args:
+        folder: a harness home (.claude) or a release (state/live/<sha>).
+
+    Returns:
+        The folder holding harness/; the folder itself when neither holds it.
+    """
+    here = Path(folder)
+    return here if (here / "harness").is_dir() or not (here.parent / "harness").is_dir() else here.parent
+
+
+def home_of(code: str | Path) -> Path:
+    """The home of a work tree's code folder: its .claude folder when one sits in it (harness/ at the repository
+    root), else the folder itself (the old layout .claude/harness/, or a release run on its own).
+
+    Args:
+        code: the folder holding harness/.
+
+    Returns:
+        The home: state, config.
+    """
+    here = Path(code)
+    return here / ".claude" if (here / ".claude").is_dir() else here
+
+
 def entry_of(code: str | Path, name: str) -> Path:
     """An entry of a code folder: harness/entry/<name>.py (a release built before the entries moved: entry/).
 
@@ -52,12 +81,12 @@ def code_files(code_dir: str | Path) -> Iterator[tuple[str, Path]]:
     """Every code file of a code folder: the files under CODE, __pycache__ left out, sorted per folder.
 
     Args:
-        code_dir: the code folder (a home or a release).
+        code_dir: the code folder (a home or a release; work_code finds where its harness/ is).
 
     Returns:
-        An iterator of (path from code_dir with forward slashes, the file's path).
+        An iterator of (path from the code folder with forward slashes, the file's path).
     """
-    root = Path(code_dir)
+    root = work_code(code_dir)
     for top in CODE:
         for path in sorted((root / top).rglob("*")):
             if path.is_file() and not any(part in SKIP for part in path.parts):

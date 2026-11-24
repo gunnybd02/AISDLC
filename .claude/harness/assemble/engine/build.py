@@ -16,24 +16,25 @@ from harness.assemble.engine.runner import Act, Runner
 from harness.assemble.engine.select import select
 from harness.utils.contracts import Detector, Translator
 from harness.utils.forge import fill
-from harness.utils.gateway.release import anchor
+from harness.utils.gateway.release import anchor, home_of, work_code
 from harness.utils.secret.vault import DOWNLOAD, caught
 from harness.utils.shapes import ApprovedPlan
 
-CLAUDE_DIR = Path(__file__).resolve().parents[3]
+CLAUDE_DIR = home_of(Path(__file__).resolve().parents[3])
 CODE_ENV = "HARNESS_CODE"  # the release a session runs (anchor.py); unset: the home's own code
 
 
 def code_of(claude_dir: str | Path) -> Path:
-    """The folder whose code runs for the home claude_dir: the release boot chose, or the home itself.
+    """The folder whose code runs for the home claude_dir: the release boot chose, or the home's work tree.
 
     Args:
         claude_dir: the home, the .claude folder (state, config).
 
     Returns:
-        HARNESS_CODE when set (a release folder), else claude_dir.
+        HARNESS_CODE when set (a release folder), else the work tree's code folder (release.work_code: the home, or
+        the repository root when harness/ sits there).
     """
-    return Path(os.environ.get(CODE_ENV) or claude_dir)
+    return Path(os.environ[CODE_ENV]) if os.environ.get(CODE_ENV) else work_code(claude_dir)
 
 
 def skill_docs(claude_dir: str | Path) -> Path:

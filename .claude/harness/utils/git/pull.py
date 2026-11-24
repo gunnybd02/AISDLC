@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from harness.utils.gateway.release import work_code
 from harness.utils.git.run import GitError, git, run_git
 
 BRANCH = "main"
@@ -52,7 +53,7 @@ def fast_forward(home: str | Path, timeout: float = 120) -> tuple[str, str]:
         branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
         changed = git(root, "status", "--porcelain", "--untracked-files=no").strip()
         loose = git(root, "status", "--porcelain", "--untracked-files=all", "--",
-                    str(Path(home).resolve() / "harness")).strip()
+                    str(work_code(Path(home).resolve()) / "harness")).strip()
         before = git(root, "rev-parse", "HEAD").strip()
     except GitError as e:
         raise PullError(str(e)) from e

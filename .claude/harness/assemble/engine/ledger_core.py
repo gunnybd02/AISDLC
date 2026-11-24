@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Callable, Optional, TypeVar
 
 from harness.utils.contracts import now
-from harness.utils.gateway.release import current, release_dir
+from harness.utils.gateway.release import current, release_dir, work_code
 from harness.utils.plan import opening
 from harness.utils.ledger.db import Ledger
 from harness.utils.ledger.recorder import Recorder
@@ -29,7 +29,7 @@ def in_force(claude_dir: str | Path) -> bool:
     """
     home, here = Path(claude_dir).resolve(), Path(__file__).resolve().parents[3]
     sha = current(home)
-    return here == (release_dir(home, sha).resolve() if sha else home)
+    return here == (release_dir(home, sha).resolve() if sha else work_code(home).resolve())
 
 
 class LedgerCore:

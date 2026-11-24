@@ -9,7 +9,7 @@ import ast
 from collections.abc import Iterator
 from pathlib import Path
 
-from harness.nets import python, read
+from harness.nets import anchor_of, python, read
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
@@ -61,8 +61,8 @@ def check(claude_dir: Path) -> list[str]:
     out = []
     for rel, tree in python(claude_dir, ("harness", "harness/nets")):
         out += problems(rel, tree)
-    anchor = Path(claude_dir).resolve().parent / "anchor.py"
-    if Path(claude_dir).name == ".claude" and anchor.is_file():
+    anchor = anchor_of(claude_dir)  # beside .claude, or beside harness/ at the repository root
+    if anchor is not None and anchor.is_file():
         try:
             out += problems("../anchor.py", ast.parse(read(anchor)))
         except (SyntaxError, UnicodeDecodeError, ValueError):

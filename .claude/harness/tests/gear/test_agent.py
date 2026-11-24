@@ -54,8 +54,10 @@ class AgentTest(unittest.TestCase):
         event = Event("PreToolUse", "Write", {"file_path": "/r/.claude/entry/hook.py"}, "s1", "/r")
         self.assertEqual(detect(event, Places().translate(event)), [])  # the gates judge it; publish ships it
         core = tree(self, {".claude/harness/__init__.py": "", "src/anchor.py": ""})
-        for path, kinds in ((core / "anchor.py", ["agent.anchor"]), (core / "src" / "anchor.py", [])):
-            with self.subTest(path=path):  # only the anchor.py beside a .claude that holds a harness
+        rooted = tree(self, {"harness/__init__.py": "", ".claude/project/x.json": "{}", "src/harness/a.py": ""})
+        for path, kinds in ((core / "anchor.py", ["agent.anchor"]), (core / "src" / "anchor.py", []),
+                            (rooted / "anchor.py", ["agent.anchor"]), (rooted / "src" / "anchor.py", [])):
+            with self.subTest(path=path):  # s3.rules.both: only the anchor beside a harness, in either layout
                 event = Event("PreToolUse", "Write", {"file_path": str(path)}, "s1", str(core))
                 self.assertEqual([f.kind for f in detect(event, Places().translate(event))], kinds)
 

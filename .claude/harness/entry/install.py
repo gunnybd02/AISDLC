@@ -8,7 +8,9 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-CLAUDE_DIR = Path(__file__).resolve().parent.parent.parent  # the .claude folder of this clone
+CODE_DIR = Path(__file__).resolve().parent.parent.parent  # the folder holding harness/ (.claude, or the repository root)
+BESIDE = CODE_DIR / ".claude"  # harness/ at the repository root: the home is the .claude folder in it
+CLAUDE_DIR = BESIDE if BESIDE.is_dir() else CODE_DIR  # the .claude folder of this clone
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -22,7 +24,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     """
     sys.stdout.reconfigure(encoding="utf-8")
     try:
-        sys.path.insert(0, str(CLAUDE_DIR))
+        sys.path.insert(0, str(CODE_DIR))
         from harness.assemble.engine.cli_install import install, uninstall
         parser = argparse.ArgumentParser(prog="install.py")
         parser.add_argument("--uninstall", action="store_true")
