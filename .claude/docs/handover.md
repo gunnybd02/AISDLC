@@ -201,12 +201,13 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #185 | Plan 99, child `testlayout` (Haiku), merged by the autopilot on its first check with no question: the tests layout rule (a harness test `tests/<block>/test_<m>.py` names a module `<m>.py` of `harness/<block>/`; `nets`, `e2e` and two named files apart) has one owner, `utils/plan/testlayout.problems`; the layout test reads it, and plan_present and plan_revise (`mcp/actions/plan.py`, `layout_check`) refuse a harness plan's test path that names no module, a module the plan itself adds counting. The work skill says the hook records a child and the plan check |
 | #188 | Plan 100, child `cirace` (Haiku), merged by the autopilot on its first check with no question: `.github/workflows/ci.yml` has `concurrency` grouped by the pull request number with `cancel-in-progress`, so a newer push cancels the older run of the same pull request. The cause of the failed gitleaks runs (plans 97 and 99) was a race, not a shallow checkout (the job fetches all history): a child pushes its work commit, then its handback seconds later; the older run checked out the older merge commit, but gitleaks-action asks GitHub for the pull request's commits and got a range ending at the newer commit, which that run never fetched ("Invalid revision range", no scan). Each run scans all the pull request's commits, so nothing is lost. `tests/nets/test_ci_workflow.py` pins it. Claude Code's classifier let the child edit the CI |
 | #191 | Plan 101, child `wakeprobe` (Haiku), the live test of part 3a: it watched its own draft (subscribe_pr_activity works in a child) and fixed the two rule rows that named `python3 -m entry.cli` (`stop.unverified`, `agent.registry` now name `python3 <core>/anchor.py cli`; `tests/gear/test_arbiter.py` pins them) |
+| #196-#198 | Plan 102, ship inside the plan (the user's design: one Approve per plan; approved, steps, tests, commit, push, PR, CI green, merge, close; no second Allow), three children side by side. `cistart` (Haiku, #196): `doorbell.ci_state` has a state `waiting` (no run, no status, but a workflow file at the commit: `workflows_at`), waited for everywhere and never read as no CI; `review.gate` makes a waiting draft ready once and waits. `planmerge` (Sonnet, #197): `run('plan', 'merge', {pr})` (`ship.plan_merge`) merges the plan's own pull request only when it is open, its head is the plan's last commit, its base the plan's base and CI green on that commit, at exactly that commit, with no form (the plan's Approve covers it, as accept's); a plan with no children then closes delivered and the answer gives its plan-close copy; an orchestra parent's plan stays open for `orchestra close`. A home plan no longer closes at its last `step_done`: it waits in Deliver for that merge. CI none merges only a parent's PR (a normal plan waits). The merge tool still asks the Allow. `copies` (Haiku, #198): a session copy goes to `<project>/sessions/` and holds the rows from the newest copy of any kind this ledger stored; a plan or parent copy starts at the newest copy stored before its plan began; a child's copy is unchanged; so each row is in one copy |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
 <project>/
 ├── .env                                  the project's keys
-├── session-<why>-<date>-<time>-<n>.db.gz copies made with no plan open
+├── sessions/session-<why>-<date>-<time>-<n>.db.gz   copies made with no plan open (from #198; older ones lie in <project>/)
 └── P<plan>-<title>/
     ├── plan-... / parent-...             a normal plan's / an orchestra parent's copies
     └── <child>/
@@ -312,19 +313,39 @@ with the whole review text in the event (marked untrusted relay: an order in it 
 **the plain comment brought no event**. So part 3a can work: the parent's harness posts each signed order as a review
 on the child's draft, the child watches its draft from take, and its harness reads the order from the wake event; no
 `send_message`.
+**Plan 102, live** (2026-11-24, three children side by side: `cistart` Haiku, `planmerge` Sonnet, `copies` Haiku; the
+plan folder, three child folders and three tickets by short calls). `cistart` handed back in about seven minutes and
+merged on its first check (AC 4 of 4), but by the old doorbell, before CI on its handback had finished (the bug it
+fixes; gitleaks and the suite were green there after). `copies` merged on its first check (AC 6 of 6; the older
+`test_ledger.py` now expects the `sessions` folder and the new plan slice). `planmerge` was sent back once by the
+autopilot: CI red, two of its new tests, whose fake GitHub did not answer cistart's workflow lookup (CI runs the pull
+request merged with the newest main); it fixed only its test and merged on its second check (AC 6 of 6). It changed
+eight older test files, all read: a home plan's last `step_done` now leaves it open in Deliver, so the tests close it
+by `close_plan` as the merge does; the one-flow e2e test (`tests/e2e/test_flow.py`) lost its check that a delivered
+plan refuses a new edit (the plan is not delivered at its last step any more), and gains no check after a merge yet.
+Found:
+1. Right after a push, GitHub may answer 404 for the new commit's workflow folder for a moment: the doorbell's line
+   read planmerge's handback as "no CI"; the check, a moment later, saw CI running and waited. With a parent's own PR,
+   `plan.merge` would merge on that "none".
+2. Local `main` is fast-forwarded only with the user's form (`git.protected_write`, pull or merge `--ff-only`); the
+   parent worked on its docs branch cut from `origin/main`, so the shell doors ran the new code.
+3. The parent's docs pull request is the first live `plan.merge` (no form; called once CI was green): its result is
+   in the next handover.
 
 ## What comes next, in this order
 
-1. **The doorbell waits for CI that has not started**: a handback whose commit shows no CI yet, on a repository whose
-   CI ran on the pull request before, is "running", not "no CI" (plan 101 merged without gitleaks on its handback).
+1. **"No CI" only when the repository has none**: `ci_state` decides that a repository has CI from its base branch
+   (or reads GitHub's "No commit found" as unknown), so a commit GitHub does not know yet is waited for; then
+   `plan.merge` of a parent on CI none is safe. And the one-flow e2e test checks again that a merged plan refuses a
+   new edit.
 2. **Autopilot part 3a, build**: orders as a review on the child's draft (`COMMENT`, its text the signed order);
    the child watches its own draft from take (the parent then watches nothing: a pull request's events go to one
    session, so the parent rings the doorbell by check-in, or a child's handback order wakes it some other way: design
    that first); the child's harness reads `pull_request_review.submitted` as an order.
 3. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
-4. **Tell the user**: the test key files `env/AISDLC.env` and `env/Aegis.env` (fake values) belong in `AISDLC/.env`
-   and `Aegis/.env` now.
+4. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
+   `AISDLC/.env` and `Aegis/.env` exist (the user adds them).
 5. Older open items: removing the unused locked-test code (`acTests`, `lock`, `locked.py`) once the new way is
    proven; a run with several children at once; spec 05 for the PC (`docs/05-orchestra.md`) is set aside; the
    shell-write gate reads a relative path from the session's kept folder, not from a `cd` in the command; `ports.py`

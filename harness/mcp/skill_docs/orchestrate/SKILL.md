@@ -101,6 +101,7 @@ and status of the project's CI, new comments, the head), records them, and names
 | The doorbell says | Do |
 |---|---|
 | wait (CI runs, CI red while it works, no handback yet) | nothing; the next result wakes you |
+| CI has not started on `<sha>`: wait (a workflow file, no run yet: `waiting`, never read as no CI) | nothing; its result wakes you |
 | CI is RED after its handback, the failed checks named | `reject` with those checks |
 | it asked a question | `answer` (its comment holds the question) |
 | it handed back and CI is green, or there is no CI | `check`, then `accept` |
@@ -117,7 +118,8 @@ A repository with no CI skips the CI phase. When only the user can decide, ask t
 ## 4. Check, then accept or send back
 The doorbell runs these by itself; call them by hand only when it says so or the user asks.
 1. `run("orchestra", "check", {"name"})`: the head of the pull request must be its handback's commit; the project's CI
-   on it must not be red (red: send it back) and must have finished (running: wait); no CI: skipped. The child makes
+   on it must not be red (red: send it back) and must have finished (running, or `waiting`: a workflow file at the
+   commit and no run yet, wait); no CI (no run, no status, no workflow file): skipped. The child makes
    its draft ready at its handback, before it pushes, so a CI that skips drafts runs on the handback commit; a draft
    that still shows no CI is made ready once here (the fallback), so a CI that skips drafts runs. Then it clones the branch merged with the
    newest base (a conflict names the files: send it back). For a card with no `acTests` (the way now,
@@ -144,7 +146,9 @@ The doorbell runs these by itself; call them by hand only when it says so or the
 The hook closes the plan by itself when it sees the last child's copy in a Drive answer and every child is merged or
 forgotten: its note starts `Autopilot: Plan ... is delivered` and gives your plan-close copy's upload call and each
 archive call. Else, when every child is merged or forgotten: `run("orchestra", "close", {})`.
-- Your own files: commit them with `step_done`, then close again.
+- Your own files: commit them with `step_done` on a branch of the plan, push it, open its pull request into the
+  base, and once CI is green on it merge it with `run("plan", "merge", {"pr"})` (no form: the plan's Approve covers
+  it). The plan stays open after that merge; then close again.
 - **The children's databases.** With a store folder set (`HARNESS_DRIVE_FOLDER`), the plan is done only when every
   child that ended has its database in the store. Each child uploads its own at handback, as `child-...db.gz` in its
   own folder `<project>/P<plan>-<title>/<child>/` (beside its `ticket.csv`). When close says "Not synced yet": search

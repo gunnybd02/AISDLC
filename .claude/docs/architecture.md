@@ -237,7 +237,7 @@ judged.
 
 | Block | Actions |
 |---|---|
-| `plan` | `plan_present`, `plan_revise`, `plan_show`, `plan_status`, `plan_drop`, `step_done`, `step_skip`, `plan_close` |
+| `plan` | `plan_present`, `plan_revise`, `plan_show`, `plan_status`, `plan_drop`, `step_done`, `step_skip`, `plan_close`, `merge` (the plan's own pull request on green CI; it closes a plan with no children) |
 | `verify` | `run` |
 | `orchestra` | parent: `spawn`, `started`, `status`, `check`, `accept`, `reject`, `answer`, `forget`, `release`, `read`, `land`, `remove`, `digest`; child: `take`, `push`, `question`, `handback` (skill `orchestrate`) |
 | `git` | `run`, `commit`, `push`, `mr_open` |
