@@ -105,7 +105,7 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
     set_entry(port, sid, name, card, {"state": crew.ACCEPTED, MERGED: {"sha": sha, "at": now()},
                                       "pr": {"number": held["number"], "url": held.get("url"), "repo": held["repo"],
                                              "base": into}}, crew.ACCEPTED)
-    stop = orders.give(port, sid, name, "stop")
+    stop = orders.give(port, sid, name, "stop", github=github)
     archive = (f"Once its ledger copy is in the store (it uploads it at the stop order), archive its session: {ARCHIVE} "
                f"{json.dumps({'session_id': entry.get('sid')})}" if entry.get("sid") else "")
     return " ".join(x for x in (f"{name} accepted and merged: #{held['number']} into {into} at {tested[:12]} "

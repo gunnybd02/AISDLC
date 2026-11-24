@@ -195,30 +195,70 @@ def target_of(ticket: Ticket, name: str) -> dict[str, Any]:
             "round": int((ticket.get(SENT) or {}).get(name, 0)) + 1}
 
 
-def give(port: PlanStore, sid: str, name: str, kind: str, body: str = "") -> str:
-    """The call that sends a child its next signed order, as words for the parent's model; the round counts only once
-    the hook saw it sent (sent_seen).
+def give(port: PlanStore, sid: str, name: str, kind: str, body: str = "", github: Any = None) -> str:
+    """Send a child its next signed order. With github, the harness posts it as one COMMENT review on the child's draft
+    (the body names the parent's session) and the round counts as sent at once; if that fails, or no github is given,
+    the answer is the send_message call, and the round counts when the hook saw it sent (sent_seen).
 
     Args:
-        port: the ledger port.
-        sid: the parent's session.
-        name: the child's name.
+        port, sid, name: the ledger port, the parent's session, the child's name.
         kind: fix, answer or stop.
         body: the reason, the answer, or "" for stop.
+        github: call(method, path, fields) -> the JSON answer (utils/git/github.call), or None.
 
     Returns:
-        The sentence with the send_message call; "" when the child takes no orders (target_of is empty).
+        The sentence that says it was posted, or the one with the send_message call; "" when the child takes no orders.
     """
     held = target_of(port.ticket(sid) or {}, name)
     if not held:
         return ""
     message = text(held["key"], held["plan"], name, held["issue"], held["sha"], held["round"], kind, body)
+    posted = post(port, sid, name, held, message, kind, github)
+    if posted:
+        return posted
     call = {"session_id": held["sid"], "message": message}
     after = ("Its harness checks it, uploads its ledger copy and ends." if kind == "stop" else
              "Its harness checks it and lets it go on; it sends nothing back. Only if its session has ended, spawn "
              "opens a fresh session whose brief holds the same words.")
     return (f"Send {name} its signed order ({kind}, round {held['round']}) now, as it is: {SEND} "
             f"{json.dumps(call, ensure_ascii=False)}. {after}")
+
+
+def post(port: PlanStore, sid: str, name: str, held: dict[str, Any], message: str, kind: str, github: Any) -> str:
+    """Post one signed order (message, text()) as a COMMENT review on the child's draft and count its round as sent.
+
+    Args:
+        port, sid, name, held, kind: as give() has them (held: target_of's answer).
+        github: call(method, path, fields) -> the JSON answer, or None.
+
+    Returns:
+        The sentence that says it was posted; "" when there is no github or draft, or GitHub refused.
+    """
+    from harness.utils.git.github import GitHubError
+    from harness.utils.orchestra import brief
+    from harness.utils.orchestra.draft import DRAFTS
+    where = ((port.ticket(sid) or {}).get(DRAFTS) or {}).get(name) or {}
+    if github is None or not where.get("repo") or not where.get("number"):
+        return ""
+    try:
+        made = github("POST", f"repos/{where['repo']}/pulls/{where['number']}/reviews", {
+            "event": "COMMENT", "body": f"From the orchestrator, session {brief.cloud_id() or sid}:\n{message}"}) or {}
+    except GitHubError:
+        return ""
+    port.write(lambda con, rec: record(con, sid, parse(message), f"review of #{where['number']}"))
+    return (f"The signed order to {name} ({kind}, round {held['round']}) is posted as a review on its draft "
+            f"{made.get('html_url') or where.get('url') or ''}; it is counted as sent. Send no message.")
+
+
+def record(con: Any, sid: str, found: list[dict[str, Any]], to: Any) -> None:
+    """Keep the round of each order sent (SENT) and one order.sent note for each."""
+    fresh = tickets.latest(con, sid)
+    sent = dict(fresh.get(SENT) or {})
+    for o in found:
+        sent[o["name"]] = max(int(sent.get(o["name"], 0)), o["round"])
+        note(con, "order.sent", o["name"], o["round"], json.dumps(
+            {"kind": o["kind"], "to": to, "mac": o["mac"]}), sid, now())
+    tickets.save(con, {**fresh, SENT: sent})
 
 
 def sent_seen(port: PlanStore, event: Any) -> list[str]:
@@ -242,15 +282,7 @@ def sent_seen(port: PlanStore, event: Any) -> list[str]:
     if not found:
         return []
 
-    def write(con: Any, rec: Any) -> None:
-        fresh = tickets.latest(con, event.session)
-        sent = dict(fresh.get(SENT) or {})
-        for o in found:
-            sent[o["name"]] = max(int(sent.get(o["name"], 0)), o["round"])
-            note(con, "order.sent", o["name"], o["round"], json.dumps(
-                {"kind": o["kind"], "to": (event.input or {}).get("session_id"), "mac": o["mac"]}), event.session, now())
-        tickets.save(con, {**fresh, SENT: sent})
-    port.write(write)
+    port.write(lambda con, rec: record(con, event.session, found, (event.input or {}).get("session_id")))
     return [f"The harness recorded order {o['kind']} round {o['round']} to {o['name']}." for o in found]
 
 
@@ -282,7 +314,7 @@ def heard(event: Any) -> str:
     if event.kind == "UserPromptSubmit":
         return str((event.input or {}).get("prompt") or "")
     if event.kind == "PostToolUse" and event.tool == NOTIFICATIONS:
-        return "\n".join(words(event.response))
+        return "\n".join(words(event.response)).replace("\\n", "\n")  # a review event may carry its lines escaped
     return ""
 
 
