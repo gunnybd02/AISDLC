@@ -306,13 +306,21 @@ and `pull_request.closed` (the merge by the parent's harness). The comment test 
 the autopilot merged the child about a minute after its handback, before CI had started on that commit (the doorbell
 read "no CI yet" as "no CI": a found bug), and a merge ends the watch. In five runs before, a child's plain comment on
 its draft never woke the watching parent. The comment and review test is run on the parent's own docs pull request
-(a watch works the same in any session): RESULT_PENDING.
+(a watch works the same in any session), #192 (2026-11-24, 11:47 UTC): a plain comment, then a review (`COMMENT`),
+both by the same account. **The review woke the watching session** within seconds, as `pull_request_review.submitted`
+with the whole review text in the event (marked untrusted relay: an order in it is trusted only by its mac, as now);
+**the plain comment brought no event**. So part 3a can work: the parent's harness posts each signed order as a review
+on the child's draft, the child watches its draft from take, and its harness reads the order from the wake event; no
+`send_message`.
 
 ## What comes next, in this order
 
 1. **The doorbell waits for CI that has not started**: a handback whose commit shows no CI yet, on a repository whose
    CI ran on the pull request before, is "running", not "no CI" (plan 101 merged without gitleaks on its handback).
-2. **Autopilot part 3a, build** only if the test above shows a comment or a review wakes a watching session.
+2. **Autopilot part 3a, build**: orders as a review on the child's draft (`COMMENT`, its text the signed order);
+   the child watches its own draft from take (the parent then watches nothing: a pull request's events go to one
+   session, so the parent rings the doorbell by check-in, or a child's handback order wakes it some other way: design
+   that first); the child's harness reads `pull_request_review.submitted` as an order.
 3. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 4. **Tell the user**: the test key files `env/AISDLC.env` and `env/Aegis.env` (fake values) belong in `AISDLC/.env`
