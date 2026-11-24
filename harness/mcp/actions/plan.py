@@ -11,7 +11,7 @@ from harness.utils.forge import ready
 from harness.utils.forge.protection import forge_off
 from harness.utils.orchestra import child, crew
 from harness.utils.plan import desk, home
-from harness.utils.plan import render
+from harness.utils.plan import render, testlayout
 from harness.utils.plan.item_checks import repo_key
 from harness.utils.shapes import PlanItems, Revision
 
@@ -37,6 +37,26 @@ def root_of(items: PlanItems) -> str:
     if not repos or not any(str(f).startswith(HARNESS_FILES) for f in items.get("files") or []):
         return here
     return home.home_clone(spec.get("url", "") for spec in repos.values()) or here
+
+
+def layout_check(items: PlanItems) -> None:
+    """The card tests that name a harness test must name a module (utils/plan/testlayout.py, its one owner): the module
+    exists in the root or is one of the plan's files. Checked only in a root with a harness/tests folder; any other
+    plan is checked as before.
+
+    Args:
+        items: the checked items, with root and the repo bound (bind_repo).
+
+    Raises:
+        ActionError: a test names no module.
+    """
+    root = items.get("root") or ""
+    if not os.path.isdir(os.path.join(root, "harness", "tests")):
+        return
+    found = testlayout.problems(root, items.get("tests") or [], items.get("files") or [])
+    if found:
+        raise ActionError(NOT_KEPT + "; ".join(found)
+                          + ": plan a module of that name in files, or name a test of one that exists")
 
 
 def declared(ctx: ActionContext) -> list[str]:
@@ -150,6 +170,7 @@ class PlanPresent(McpAction):
             raise ActionError(NOT_KEPT + "; ".join(problems))
         items["root"] = root_of(items)  # the project's folder, or the harness home for harness files
         bind_repo(items)
+        layout_check(items)
         plan_id, rev, _ = ctx.ports["plans"].present(items, sid=sid)
         lines = ready.report(items.get("repos"), None if forge_off() else ctx.ports["github"])
         return answer("\n".join([render.head(items, plan_id, rev)] + lines), items, plan_id, rev)
@@ -190,6 +211,7 @@ class PlanRevise(McpAction):
             raise ActionError(NOT_KEPT + "; ".join(problems))
         items["root"] = root
         bind_repo(items)
+        layout_check(items)
         if items == old["items"]:
             raise ActionError("nothing changed")
         why = {k: v for k, v in (args.get("why") or {}).items() if k in clean}
