@@ -34,6 +34,15 @@ class HomeTest(unittest.TestCase):
         self.assertIsNone(self.found([HARNESS], where=""))
         self.assertIsNone(self.found([HARNESS], where=str(tree(self, {}))))
 
+    def test_only_the_homes_own_files_need_the_home(self):
+        """s1.work.own-checkout: a card of .claude/ files needs the home's clone; harness code and others do not."""
+        self.assertTrue(home.needs_home(["harness/a.py", ".claude/docs/x.md"]))
+        self.assertTrue(home.needs_home(["./.claude/project/behaviors.json"]))
+        self.assertTrue(home.needs_home([".claude\\settings.json"]))
+        self.assertFalse(home.needs_home(["harness/utils/plan/fast.py", "harness/tests/e2e/test_fast_ac.py"]))
+        self.assertFalse(home.needs_home(["src/.claude.py", "docs/a.md"]))
+        self.assertFalse(home.needs_home([]))
+
     def test_origin_of_reads_the_clone_remote(self):
         """The origin of a folder in a clone, and "" outside any clone."""
         self.assertEqual(home.origin_of(str(self.clone / ".claude")), HARNESS)

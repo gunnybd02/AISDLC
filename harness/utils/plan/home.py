@@ -1,6 +1,7 @@
-"""Home: the harness home's own clone, the one place harness files (.claude/...) are committed: commit.agent_files
+"""Home: the harness home's own clone, the one place the home's files (.claude/...) are committed: commit.agent_files
 refuses them in any other clone (gear/translate/agent.py). A plan that changes harness files (mcp/actions/plan.root_of)
-and a child of the harness's own repository (utils/orchestra/work.take) both work in that clone."""
+works in that clone; a child of the harness's own repository (utils/orchestra/work.take) only when its card changes
+the home's files (needs_home): the harness code, harness/ at the root, commits in any checkout."""
 from __future__ import annotations
 
 import os
@@ -12,6 +13,19 @@ from harness.utils.git.run import GitError, git
 from harness.utils.plan.item_checks import repo_key
 
 HOME_ENV = "HARNESS_HOME"  # the harness home the server runs for (its .claude folder)
+HOME_FILES = ".claude/"  # the home's own files: agent files, committed only in the home's clone
+
+
+def needs_home(files: Iterable[str]) -> bool:
+    """Whether files hold one of the home's own (.claude/...), which commit only in the home's clone.
+
+    Args:
+        files: paths from the repository root (a child's card change list).
+
+    Returns:
+        True when one is under .claude/; False for harness code (harness/...) and any other file.
+    """
+    return any(str(f).replace("\\", "/").removeprefix("./").startswith(HOME_FILES) for f in files)
 
 
 def origin_of(folder: str) -> str:

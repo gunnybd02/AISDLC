@@ -374,6 +374,27 @@ class WorkTest(unittest.TestCase):
         refused = detect(Event("PreToolUse"), {**facts, "commit_repo": str(checkout)})
         self.assertEqual([(f.kind, f.detail) for f in refused], [("commit.agent_files", ".claude/harness/a.py")])
 
+    def test_a_child_that_changes_harness_code_works_in_its_own_checkout(self):
+        """s1.work.own-checkout: a card of harness/ files (no agent files since the move) opens in the checkout."""
+        bare = tree(self, {}) / "o" / "harness.git"
+        bare.mkdir(parents=True)
+        git(bare, "init", "-q", "--bare")
+        home, checkout = (git_repo(self, {"harness/a.py": "X = 1\n", ".claude/x.json": "{}"}) for _ in range(2))
+        for clone in (home, checkout):
+            git(clone, "remote", "add", "origin", str(bare))
+        card = {**CARD, "change": ["harness/a.py"]}
+        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", card, "session_p1", rounds=3,
+                                                                              pr=PR)}, "h2", str(checkout)), {}, ALLOW)
+        with mock.patch.dict("os.environ", {homes.HOME_ENV: str(home / ".claude")}):
+            work.take(self.port, "h2", str(checkout))
+        root = self.port.approved("h2")["root"]
+        self.assertEqual(Path(root).resolve(), checkout.resolve())
+        self.assertEqual(git(checkout, "branch", "--show-current").strip(), "orch/p7/api")
+        self.assertEqual(git(home, "branch", "--show-current").strip(), "work")  # the live home is left as it was
+        view = GitView(home / ".claude", ("main",))
+        self.assertEqual(detect(Event("PreToolUse"), {"commit_repo": root, "commit_files": ["harness/a.py"],
+                                                      "git_view": view}), [])
+
 
 if __name__ == "__main__":
     unittest.main()
