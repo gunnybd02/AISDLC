@@ -157,7 +157,11 @@ def watch_seen(port: PlanStore, event: Event) -> list[str]:
         return []
     args = event.input or {}
     slug, number = f"{args.get('owner')}/{args.get('repo')}".lower(), str(args.get("pullNumber"))
-    held = (port.ticket(event.session) or {}).get(DRAFTS) or {}
+    ticket = port.ticket(event.session) or {}
+    role = ticket.get("child")
+    if isinstance(role, dict) and role.get("name"):
+        return child_watch_seen(port, event, role, slug, number)
+    held = ticket.get(DRAFTS) or {}
     name = next((n for n, d in held.items() if str(d.get("repo")).lower() == slug and str(d.get("number")) == number), "")
     if not name:
         return []
@@ -173,6 +177,47 @@ def watch_seen(port: PlanStore, event: Event) -> list[str]:
         tickets.save(con, {**fresh, DRAFTS: drafts})
     port.write(keep)
     return [f"The harness recorded your watch of the draft pull request #{number} of {name}: started may record it."]
+
+
+def unwatched_words(port: PlanStore, sid: str) -> str:
+    """What take answers while the child's own draft is not watched: the call that watches it, first, and no plan. A
+    child whose brief names no draft is never held.
+
+    Returns:
+        The words; "" when the session is no child, its brief names no draft, or its watch is recorded.
+    """
+    role = (port.ticket(sid) or {}).get("child") or {}
+    pr, record = (role.get("record") or {}).get("pr") or {}, role.get("record") or {}
+    if not (role.get("name") and pr.get("repo") and pr.get("number")) or record.get("watched"):
+        return ""
+    return (f"Watch your draft pull request first, so the CI results of your pushes wake you: {WATCH} "
+            f"{json.dumps(watch_call(pr))}. Then run('orchestra', 'take') again: it registers you and opens your "
+            "card plan. No plan is open yet.")
+
+
+def child_watch_seen(port: PlanStore, event: Event, role: dict[str, Any], slug: str, number: str) -> list[str]:
+    """At the answer of WATCH in a child's session: when it names the child's own draft (its brief's), record the watch
+    in the role's record (watched, the time); take then registers and opens the plan. An answer that says another
+    session or agent watches it records nothing: take still holds.
+
+    Returns:
+        A note for the model; [] when the call names another pull request.
+    """
+    pr = (role.get("record") or {}).get("pr") or {}
+    if str(pr.get("repo")).lower() != slug or str(pr.get("number")) != number:
+        return []
+    answer = event.response if isinstance(event.response, str) else json.dumps(event.response, ensure_ascii=False)
+    if OTHER.search(answer):
+        return [f"Your draft pull request #{number} is watched by another session or agent: its CI results will not "
+                "wake you, and take holds until you watch it here. Stop that watch, then watch it again."]
+
+    def keep(con: sqlite3.Connection, rec: Recorder) -> None:
+        fresh = tickets.latest(con, event.session)
+        fchild = dict(fresh.get("child") or {})
+        fchild["record"] = {**(fchild.get("record") or {}), "watched": now()}
+        tickets.save(con, {**fresh, "child": fchild})
+    port.write(keep)
+    return [f"The harness recorded your watch of your draft pull request #{number}: run('orchestra', 'take') now."]
 
 
 def unwatched(ticket: Ticket, name: str) -> str:

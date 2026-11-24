@@ -133,11 +133,11 @@ def take(port: PlanStore, sid: str, root: str, first: Optional[Callable[[str], A
         WorkError: no child, a card with no change paths, another plan in force, no repository, or git refuses.
     """
     ticket, role = mine(port, sid)
-    watch = talk.watch_words(role)  # the answer begins with the call that watches the draft (its CI wakes the child)
+    if hold := drafts.unwatched_words(port, sid): return hold  # before anything opens: the watch of the draft first
     held = tickets.approved_plan(ticket)
     if held:
         if held.get("branch") == role["branch"]:
-            return watch + f"Your card plan {held['plan_id']} (plan {held['id']}) is open already, on {role['branch']}."
+            return f"Your card plan {held['plan_id']} (plan {held['id']}) is open already, on {role['branch']}."
         raise WorkError(f"plan {held['plan_id']} is in force in this session; a child works only on its card")
     if not role["card"].get("change"):
         raise WorkError("your card names no files to change: ask the orchestrator (run('orchestra', 'question'))")
@@ -160,7 +160,7 @@ def take(port: PlanStore, sid: str, root: str, first: Optional[Callable[[str], A
     by = f"grant of plan {role['plan']} ({role['parent']})" + (
         f", registration #{record['issue']} in comment {record['comment']}" if record else "")
     number = port.approve(sid, port.revision(plan_id), by=by)
-    return (watch + f"Card plan {plan_id} (plan {number}) is open, approved by the grant of plan {role['plan']}; "
+    return (f"Card plan {plan_id} (plan {number}) is open, approved by the grant of plan {role['plan']}; "
             f"you are on {role['branch']} ({how}). It works in {folder}: write and verify there, its paths are from "
             f"there (live run of plan 85). Files: {', '.join(role['card']['change'])}. Behaviours: "
             f"{', '.join(role['behaviours'])}. Loop: write the tests, make them pass, verify bare, "

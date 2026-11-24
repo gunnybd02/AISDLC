@@ -321,7 +321,6 @@ class Status(McpAction):
         return crew.status(ctx.ports["plans"].ticket(sid), cap)
 
 
-
 class Take(McpAction):
     """orchestra.take: a child opens its card plan."""
     block, name, effect = "orchestra", "take", WRITE
@@ -339,7 +338,8 @@ class Take(McpAction):
         sid, port = session_of(ctx), ctx.ports["plans"]
 
         def go() -> str:
-            line = register.check(port, sid, os.getcwd(), ctx.ports["github"])
+            hold = drafts.unwatched_words(port, sid)  # its own draft is watched before it registers or opens a plan
+            line = "" if hold else register.check(port, sid, os.getcwd(), ctx.ports["github"])
 
             def first(repo: str) -> Optional[dict[str, Any]]:
                 return register.on_issue(port, sid, ctx.ports["github"])
