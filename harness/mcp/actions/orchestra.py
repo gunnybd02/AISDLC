@@ -148,7 +148,9 @@ class Spawn(McpAction):
         url = unit["repo"] or source_url(ticket["plan"].get("root") or os.getcwd())
         fresh = ((ticket.get("crew") or {}).get(card["name"]) or {}).get("fresh") or {}
         start = ""  # no plan branch: every child starts from its unit's base, its tests in its start commit
-        issue, made = self.recorded(ctx.ports["plans"], ticket, card["name"]) if ticket.get(locked.LOCK) else ({}, {})
+        # a plan with a lock, or a child that has an issue (tickets ran, with no acTests to lock), starts by its issue
+        registered = ticket.get(locked.LOCK) or ((ticket.get(issues.ISSUES) or {}).get("children") or {}).get(card["name"])
+        issue, made = self.recorded(ctx.ports["plans"], ticket, card["name"]) if registered else ({}, {})
         try:  # the draft comes first, for every child: the brief names it, and the talk goes there (talk.py)
             pr = drafts.open_draft(ctx.ports["plans"], sid, card, unit, ctx.ports["github"])
         except drafts.DraftError as e:

@@ -10,7 +10,7 @@ from harness.utils.forge import fill
 from harness.utils.orchestra import draft, talk
 from harness.utils.plan import tickets as plan_tickets
 from harness.tests import tree
-from harness.tests.utils.test_review import LOCKED_UNITS, LockedScenario, git
+from harness.tests.utils.test_review import LOCKED_UNITS, UNITS, LockedScenario, Scenario, git
 
 
 class FakeGitHub:
@@ -136,6 +136,156 @@ class DraftTest(DraftScenario):
         self.assertIn("Your draft pull request is #5 (https://github.com/o/r/pull/5)", prompt)
         self.assertEqual(child.parse(prompt)["record"]["pr"],
                          {"repo": "o/r", "number": 5, "url": "https://github.com/o/r/pull/5"})
+
+
+class NoLockScenario(Scenario):
+    """A plan whose card names no acTests (the parent wrote no test first), with its issue and ticket file."""
+
+    def setUp(self):
+        super().setUp()
+        self.port.write(lambda con, rec: plan_tickets.save(con, {**self.port.ticket("s1"), "crew": {}, "drafts": {}}))
+        self.github = FakeGitHub()
+        self.ctx = ActionContext({"plans": self.port, "session": lambda: "s1", "units": lambda: UNITS,
+                                  "github": self.github, "limits": lambda: {"children": 3, "rounds": 3}})
+        Tickets().run(self.ctx, {"into": str(tree(self, {}))})
+
+    def prompt(self):
+        text = Spawn().run(self.ctx, {"name": "hello"})
+        return fill.call_in(self.port, text)["prompt"]
+
+
+class NoAcTestsTest(NoLockScenario):
+    def test_spawn_after_tickets_gives_a_brief_naming_its_issue_and_ticket_file(self):
+        """p96.accheck.ac1: no lock is kept, yet the child is registered by its issue and its ticket file."""
+        self.assertNotIn("lock", {k for k, v in self.port.ticket("s1").items() if v})
+        prompt = self.prompt()
+        title = self.port.ticket("s1")["issues"]["files"]["hello"]["title"]
+        self.assertIn("Your task on record: issue #41 (https://github.com/o/r/issues/41)", prompt)
+        self.assertIn(f"your ticket file {title}", prompt)
+        self.assertIn('"issue": {"number": 41', prompt)
+        self.assertEqual(git(self.origin, "log", "--format=%s", f"work..orch/p{self.plan}/hello").splitlines(),
+                         ["#41 hello: start"])
+
+    def test_the_orders_and_the_brief_of_that_child_name_the_same_issue(self):
+        """p96.accheck.ac2: the order line's issue number is the brief's."""
+        from harness.mcp.actions.orchestra import Started
+        from harness.utils.orchestra import child, orders
+        prompt = self.prompt()
+        self.port.write(lambda con, rec: plan_tickets.save(con, {**plan_tickets.latest(con, "s1"), "drafts": {
+            "hello": {**self.port.ticket("s1")["drafts"]["hello"], "watched": 1}}}))
+        Started().run(self.ctx, {"name": "hello", "sid": "session_child0001"})
+        held = orders.target_of(self.port.ticket("s1"), "hello")
+        record = child.parse(prompt)["record"]
+        self.assertEqual(held["issue"], record["issue"]["number"])
+        self.assertEqual(held["sha"], record["issue"]["sha"][:12])
+        self.assertIn(f"issue #{held['issue']} {held['sha']}",
+                      orders.text(held["key"], held["plan"], "hello", held["issue"], held["sha"], 1, "fix", "x"))
+
+    def test_started_is_refused_until_the_draft_is_watched(self):
+        """p96.accheck.ac3: with no lock, an issue still holds started to the watch of its draft."""
+        from harness.mcp.actions.orchestra import Started
+        from harness.utils.contracts import ActionError
+        self.prompt()
+        with self.assertRaisesRegex(ActionError, r"watch the draft pull request #5 of hello first"):
+            Started().run(self.ctx, {"name": "hello", "sid": "session_child0001"})
+        self.port.write(lambda con, rec: plan_tickets.save(con, {**plan_tickets.latest(con, "s1"), "drafts": {
+            "hello": {**self.port.ticket("s1")["drafts"]["hello"], "watched": 1}}}))
+        self.assertIn("runs in session session_child0001",
+                      Started().run(self.ctx, {"name": "hello", "sid": "session_child0001"}))
+        self.assertEqual(draft.unwatched({}, "hello"), "")  # no lock and no issue: nothing to wait for
+
+
+ONE = {"probe": {**UNITS["probe"], "verify": ["{python}", "{test}"]}}  # a command with {test}: one file per run
+MAIN = "\n\nif __name__ == '__main__':\n    unittest.main()\n"
+CODE = "def hello(name):\n    if not name:\n        raise ValueError('empty')\n    return f'Hello, {name}'\n"
+WRONG = "def hello(name):\n    return f'Hello, {name}'\n"  # AC2 fails
+T1 = ("import unittest\nfrom hello import hello\n\nclass T(unittest.TestCase):\n    def test_ac1(self):\n"
+      "        self.assertEqual(hello('Ann'), 'Hello, Ann')\n" + MAIN)
+T2 = ("import unittest\nfrom hello import hello\n\nclass T(unittest.TestCase):\n    def test_ac2(self):\n"
+      "        self.assertRaises(ValueError, hello, '')\n" + MAIN)
+OLD = "import unittest\n\nclass T(unittest.TestCase):\n    def test_old(self):\n        self.assertEqual(1, 1)\n" + MAIN
+
+
+class NoAcTestsCheckTest(Scenario):
+    """A card with no acTests: its check keeps what proved each AC, names older tests changed, names a red AC."""
+
+    def setUp(self):
+        super().setUp()
+        (self.repo / "orch-probe").mkdir(exist_ok=True)
+        (self.repo / "orch-probe" / "test_old.py").write_text(OLD, encoding="utf-8")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "an older test")
+        git(self.repo, "push", "-q", "origin", "work")
+
+    def split(self, code=CODE, old=None):
+        """Hand back a branch with one test file per AC (and the older test as the child rewrote it)."""
+        import time
+        from harness.tests import tree
+        child = tree(self, {})
+        git(child, "clone", "-q", str(self.origin), ".")
+        git(child, "config", "user.name", "c")
+        git(child, "config", "user.email", "c@c")
+        git(child, "switch", "-q", "-C", f"orch/p{self.plan}/hello", "origin/work")
+        files = {"hello.py": code, "test_t1.py": T1, "test_t2.py": T2, **({"test_old.py": old} if old else {})}
+        for path, text in files.items():
+            (child / "orch-probe" / path).write_text(text, encoding="utf-8")
+        git(child, "add", "-A")
+        git(child, "commit", "-q", "-m", "work")
+        git(child, "commit", "--allow-empty", "-q", "-m", "receipt")
+        git(child, "push", "-q", "-f", "origin", f"orch/p{self.plan}/hello")
+        seen = {f"p{self.plan}.hello.ac{n}": {"what": f"AC{n}: x", "status": "active",
+                                              "tests": [f"orch-probe/test_t{n}.py"]} for n in (1, 2)}
+        self.say("handback", git(child, "rev-parse", "HEAD").strip(), "Changed: hello", {
+            "name": "hello", "parent": "s1", "at": int(time.time() * 1000), "verify": "ok", "uncommitted": [],
+            "refused": [], "behaviours": seen})
+
+    def check(self, units):
+        from harness.utils.orchestra import review
+        self.drafted()
+        return review.check(self.port, "s1", "hello", units, [], self.gh)
+
+    def test_check_keeps_the_text_and_hash_of_each_ac_test_in_the_parents_ledger(self):
+        """p96.accheck.ac4: pl_notes of the parent hold each test's text and hash; the ticket maps each AC to them."""
+        from harness.utils.ledger.writes import content_hash
+        self.split()
+        self.assertIn("Green", self.check(ONE))
+        rows = {r["target"]: r for r in self.port.rows("SELECT target, key, text, sid FROM pl_notes "
+                                                       "WHERE kind = 'proof.test'")}
+        self.assertEqual(sorted(rows), ["orch-probe/test_t1.py", "orch-probe/test_t2.py"])
+        self.assertEqual((rows["orch-probe/test_t1.py"]["text"], rows["orch-probe/test_t2.py"]["text"],
+                          rows["orch-probe/test_t1.py"]["sid"]), (T1, T2, "s1"))
+        (self.repo / "t.py").write_text(T1, encoding="utf-8")
+        self.assertEqual(rows["orch-probe/test_t1.py"]["key"], content_hash(str(self.repo / "t.py")))
+        kept = self.port.ticket("s1")["proof"]["hello"]
+        self.assertEqual(kept, {"AC1": {"orch-probe/test_t1.py": rows["orch-probe/test_t1.py"]["key"]},
+                                "AC2": {"orch-probe/test_t2.py": rows["orch-probe/test_t2.py"]["key"]}})
+
+    def test_check_names_each_older_test_the_child_changed_and_runs_it_with_a_test_command(self):
+        """p96.accheck.ac5: an edited older test is named; with {test} it runs too (red here), else the suite holds it."""
+        self.split(old=OLD.replace("assertEqual(1, 1)", "assertEqual(1, 2)"))
+        text = self.check(ONE)
+        self.assertIn("older test files the child changed: orch-probe/test_old.py; they ran too", text)
+        self.assertIn("Not green", text)
+        self.assertIn("1 != 2", text)
+        self.split()  # the child leaves the older test alone: nothing is named, and new test files are no older ones
+        self.assertNotIn("older test files", self.check(ONE))
+        self.split(old=OLD.replace("assertEqual(1, 1)", "assertEqual(2, 2)"))
+        text = self.check(UNITS)
+        self.assertIn("older test files the child changed: orch-probe/test_old.py; the unit's suite, which holds "
+                      "them, ran", text)
+        self.assertIn("Green", text)
+
+    def test_check_is_red_when_an_ac_has_no_green_test_and_names_it(self):
+        """p96.accheck.ac6: AC2's test fails, AC1's passes: red, and only AC2 is named (apart, and in a suite)."""
+        for units in (ONE, UNITS):
+            self.split(code=WRONG)
+            text = self.check(units)
+            self.assertIn("Not green", text)
+            self.assertIn("AC2 has no green test: orch-probe/test_t2.py", text)
+            self.assertNotIn("AC1 has no green test", text)
+            self.assertFalse(self.port.ticket("s1")["crew"]["hello"]["lastCheck"]["green"])
+        self.split()
+        self.assertNotIn("has no green test", self.check(ONE))
 
 
 class ReadyTest(LockedScenario):
