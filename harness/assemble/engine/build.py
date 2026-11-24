@@ -168,11 +168,15 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
     if found is not None:  # the kept call stands in for the short one: the gate judges it, the tool gets it
         text = json.dumps({**json.loads(text), "tool_input": found[1]}, ensure_ascii=False)
     event = hook_io.read(text)
+    sent = fill.complete(port, found[1])[0] if found is not None else {}  # the folder id and the file content
     outcome = build_runner(claude_dir, items, port.approved(event.session)).run(event, waive)
     verdict = replace(outcome.verdict, reason=with_hint(outcome.verdict.reason, claude_dir))
+    if found is None and "harness-fill:" in text:  # a tag that may not be filled: say why beside the gate's reason
+        why = fill.problem(port, event.session, event.tool, event.input)
+        verdict = replace(verdict, reason=f"{verdict.reason} {why}".strip()) if why else verdict
     out = hook_io.write(event, verdict, outcome.notes)
     if found is not None and event.kind == "PreToolUse":
-        out = hook_io.with_input(out, verdict, found[1])
+        out = hook_io.with_input(out, verdict, sent)
     elif found is not None and event.kind == "PostToolUse":
         fill.used(port, found[0])  # it ran: the tag is not filled again
     return out if shown is None else hook_io.with_mcp_output(out, shown)
