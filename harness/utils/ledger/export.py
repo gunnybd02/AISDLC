@@ -17,6 +17,7 @@ import re
 import shutil
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 from harness.utils.ledger.db import LedgerError, fingerprint, pinned
 from harness.utils.ledger.store import session_part
@@ -108,7 +109,23 @@ def snapshot(db_path: str | Path, out_dir: str | Path, record: StoreRecord, sinc
             "size": len(data)}
 
 
-def upload_call(copy: ExportCopy, folder: str, place: tuple[str, str] | None = None) -> str:
+def kept_call(copy: ExportCopy, parent: str | dict[str, list[str]]) -> dict[str, Any]:
+    """The whole create_file call that uploads a copy, as the harness keeps it (utils/forge/fill.py): the copy's title,
+    gzip, no conversion, its sha256 reference, and parentId: the folder's Drive id, or {"storePath": [...]} for the
+    store folder the path names (the harness puts its id in when Drive's answer records it).
+
+    Args:
+        copy: the copy snapshot() made; its title is the name it gets in Drive.
+        parent: a folder's Drive id given by hand, or {"storePath": the path's names from the store folder down}.
+
+    Returns:
+        The call's input.
+    """
+    return {"title": copy["title"], "parentId": parent, "contentMimeType": MIME, "disableConversionToGoogleType": True,
+            "base64Content": f"sha256:{copy['sha256']}:{copy['path']}"}
+
+
+def upload_call(copy: ExportCopy, folder: str, place: tuple[str, str] | None = None, tag: str = "") -> str:
     """The words of the one Drive call that uploads a copy into its folder of the project tree (a file reference: the
     app reads the file); when that folder is not known yet, first the calls that find or make it.
 
@@ -117,17 +134,21 @@ def upload_call(copy: ExportCopy, folder: str, place: tuple[str, str] | None = N
         folder: the store folder's Drive id, or a folder given by hand.
         place: (the words that find or make its folder, "" when known; the folder's id or the placeholder for it)
             (layout.path_words); None to upload into folder itself (a folder given by hand).
+        tag: the fill tag of the call the harness kept for this copy (kept_call); "" for the whole call said here.
 
     Returns:
         The text for the model: the create_file arguments to send, and what to do when it cannot.
     """
     first, parent = ((place[0] + "\n" if place[0] else ""), place[1]) if place else ("", folder)
-    return (f"Exported the ledger: {copy['title']} ({copy['size']} bytes).\n" + first +
-            "Upload it now, once, with the Google Drive tool create_file, exactly:\n"
+    head = f"Exported the ledger: {copy['title']} ({copy['size']} bytes).\n" + first
+    tail = ("The store only grows: never change, move or trash a file in it. With no Google Drive tool in this "
+            "session, tell the user the copy was not uploaded. If Drive answers that the file cannot be sent by "
+            "reference, export again with {into: '<a folder inside this session's working folder>'}.")
+    if tag:  # the harness keeps the whole call: the model sends only the tag as its one value
+        return (head + "Upload it now, once, with the Google Drive tool create_file, exactly this call (its only value "
+                f"is the fill tag; the harness puts the whole call in its place):\n  title: {tag}\n" + tail)
+    return (head + "Upload it now, once, with the Google Drive tool create_file, exactly:\n"
             f"  title: {copy['title']}\n  parentId: {parent}\n"
             f"  contentMimeType: {MIME}\n"
             f"  disableConversionToGoogleType: true\n"
-            f"  base64Content: sha256:{copy['sha256']}:{copy['path']}\n"
-            "The store only grows: never change, move or trash a file in it. With no Google Drive tool in this "
-            "session, tell the user the copy was not uploaded. If Drive answers that the file cannot be sent by "
-            "reference, export again with {into: '<a folder inside this session's working folder>'}.")
+            f"  base64Content: sha256:{copy['sha256']}:{copy['path']}\n" + tail)

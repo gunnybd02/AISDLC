@@ -1,5 +1,6 @@
 """h24.store-life: a turn does not end while work of the ledger is in no copy of the store; it is held once for the
 same work, never without a store folder, never when the harness cannot look."""
+import re
 import unittest
 from unittest import mock
 
@@ -8,6 +9,7 @@ from harness.assemble.engine.runner import Act
 from harness.gear.decide.arbiter import Decide
 from harness.gear.detect.store import StoreGuard
 from harness.utils.contracts import Event, Finding, Verdict
+from harness.utils.forge import fill
 from harness.utils.ledger import store
 from harness.tests import CODE_DIR, tree
 
@@ -46,8 +48,9 @@ class StoreGuardTest(unittest.TestCase):
         first, _, words = detail.partition("\n")
         self.assertEqual(first, "1 commit(s)")
         self.assertIn("Exported the ledger: session-turn-", words)
-        self.assertIn("Upload it now, once, with the Google Drive tool create_file, exactly:", words)
-        self.assertIn("  base64Content: sha256:", words)
+        self.assertIn("Upload it now, once, with the Google Drive tool create_file, exactly", words)
+        code = re.search(r"^  title: harness-fill:([0-9a-f]{12})$", words, re.M).group(1)  # the upload's tag, not a folder's
+        self.assertIn("sha256:", fill.kept(self.port, code)["call"]["base64Content"])  # the kept call names the copy
         self.assertEqual(len(list((here / ".harness-export").glob("*turn-end*.db.gz"))), 1)
         row = Decide.load(CODE_DIR).rules["store.unsaved"]
         self.assertIn("The harness made the copy: upload it", row["why"])

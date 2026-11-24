@@ -11,7 +11,8 @@ from pathlib import Path
 from harness.utils.git.branches import current
 from harness.utils.git.facts import top
 from harness.utils.ledger import layout, store
-from harness.utils.ledger.export import FOLDER, snapshot, upload_call
+from harness.utils.forge import fill
+from harness.utils.ledger.export import FOLDER, kept_call, snapshot, upload_call
 from harness.utils.orchestra import crew
 from harness.utils.shapes import PlanStore
 
@@ -60,8 +61,13 @@ def make(port: PlanStore, sid: str, reason: str, into: str | Path, folder: str =
     copy = snapshot(port.path, Path(into) / FOLDER, record, since)
     named = {**copy, "title": record["name"]}  # its short Drive name; the local file keeps the long one
     if folder != store.folder():  # a folder given by hand: its tree is not known
-        return upload_call(named, folder)
-    return upload_call(named, folder, place=layout.path_words(port, sid, path))
+        parent, place = folder, None
+    else:
+        parent, place = {"storePath": path}, layout.path_words(port, sid, path)
+    if not sid:  # no session to keep the call for: the whole call is said
+        return upload_call(named, folder, place=place)
+    tag = fill.keep(port, sid, "create_file", kept_call(named, parent))  # the harness keeps the whole call
+    return upload_call(named, folder, place=place, tag=tag)
 
 
 def turn_end(port: PlanStore, sid: str, into: str) -> str:

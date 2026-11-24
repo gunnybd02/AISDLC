@@ -2,6 +2,7 @@
 import gzip
 import json
 import os
+import re
 import sqlite3
 import time
 import unittest
@@ -9,6 +10,7 @@ from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
 from harness.utils.contracts import Event
+from harness.utils.forge import fill
 from harness.utils.ledger.db import LedgerError, query
 from harness.tests import tree
 from harness.tests.e2e import copy_tree
@@ -72,6 +74,11 @@ class ExportActionTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"HARNESS_DRIVE_FOLDER": folder_env}):
             return self.run_action("ledger", "export", **{"into": str(self.work), **args})
 
+    def kept(self, result):
+        """The whole upload call the harness kept for a copy: the answer names its tag on the title line."""
+        (code,) = re.findall(r"^  title: harness-fill:([0-9a-f]{12})$", result.text, re.M)
+        return fill.kept(self.port, code)["call"]
+
     def test_with_no_store_folder_nothing_is_copied(self):
         for result in (self.export(), self.export(folder="no")):
             self.assertTrue(result.is_error)
@@ -85,17 +92,17 @@ class ExportActionTest(unittest.TestCase):
         first = self.export("folder-from-env-1")
         self.assertFalse(first.is_error, first.text)
         self.assertIn("parentId = 'folder-from-env-1'", self.queries())  # its project folder is found (or made) first
-        self.assertIn("  parentId: <the id Drive gave for project>", first.text.splitlines())
-        self.assertRegex(first.text, r"  title: session-manual-\d{4}-\d\d-\d\d-\d{4}-1\.db\.gz\n")
+        self.assertEqual(self.kept(first)["parentId"], {"storePath": ["project"]})  # the kept call: the project's folder
+        self.assertRegex(self.kept(first)["title"], r"^session-manual-\d{4}-\d\d-\d\d-\d{4}-1\.db\.gz$")
         result = self.export("folder-from-env-1", folder="folder-given-22", reason="push")
         self.assertFalse(result.is_error, result.text)
-        self.assertIn("  parentId: folder-given-22", result.text.splitlines())  # a folder given by hand: directly
+        self.assertEqual(self.kept(result)["parentId"], "folder-given-22")  # a folder given by hand: directly
         self.assertIn("create_file", result.text)
         (copy,) = (self.work / ".harness-export").glob("s-export-test__*.db.gz")  # one copy a session, gzipped
         self.assertRegex(copy.name,
                          r"^s-export-test__[0-9a-f]{6}-002__\d{8}T\d{6}Z__push__nocommit__s[0-9a-f]{8}\.db\.gz$")
         self.assertEqual((self.work / ".harness-export" / ".gitignore").read_text(encoding="utf-8"), "*\n")
-        self.assertIn(copy.resolve().as_posix(), result.text)
+        self.assertIn(copy.resolve().as_posix(), self.kept(result)["base64Content"])
         plain = self.work / "plain.db"
         plain.write_bytes(gzip.decompress(copy.read_bytes()))
         con = sqlite3.connect(plain)
@@ -121,15 +128,15 @@ class ExportActionTest(unittest.TestCase):
             result = self.export("1RootFolderId0001", **args)
             self.assertFalse(result.is_error, result.text)
             self.assertNotIn("db folder", result.text)
-            return (result.text.split("parentId: ", 1)[1].split("\n", 1)[0],
-                    result.text.split("  title: ", 1)[1].split("\n", 1)[0], result.text)
+            kept = self.kept(result)
+            return kept["parentId"]["storePath"][-1], kept["title"], result.text  # the folder's name, the title
         where, name, _ = placed(reason="stop")  # no plan, no role: the project's own folder
-        self.assertEqual(where, "<the id Drive gave for project>")
+        self.assertEqual(where, "project")
         self.assertRegex(name, r"^session-stop-\d{4}-\d\d-\d\d-\d{4}-\d+\.db\.gz$")
         ticket(draft="pd-abc", child={"name": "api", "draft": "pd-abc", "record": {"store": {"path": sub}}})
         for reason, word in (("stop", "stop"), ("turn-end", "turn"), ("handback", "handback"), ("push", "push")):
             where, name, text = placed(reason=reason)
-            self.assertEqual(where, "<the id Drive gave for api>")
+            self.assertEqual(where, "api")
             self.assertTrue(name.startswith(f"child-{word}-"), name)
         self.assertIn("First find the store's folder AISDLC/P51-login/api", text)
         self.assertIn("title = 'AISDLC' and mimeType = 'application/vnd.google-apps.folder' and parentId = "
@@ -140,11 +147,11 @@ class ExportActionTest(unittest.TestCase):
             ticket(draft="pd-abc", plan=plan)
             for reason, word in (("plan-close", "close"), ("turn-end", "turn"), ("push", "push")):
                 where, name, _ = placed(reason=reason)
-                self.assertEqual(where, f"<the id Drive gave for P{plan['id']}-{'login' if scope == 'parent' else 'fix-it'}>")
+                self.assertEqual(where, f"P{plan['id']}-{'login' if scope == 'parent' else 'fix-it'}")
                 self.assertTrue(name.startswith(f"{scope}-{word}-"), name)
         ticket(draft="pd-abc", plan={"id": 52, "title": "Fix it", "repos": repos}, state=tickets.CLOSED)
         where, name, _ = placed(reason="turn-end")  # the plan is closed: the project's folder
-        self.assertEqual(where, "<the id Drive gave for AISDLC>")
+        self.assertEqual(where, "AISDLC")
         self.assertTrue(name.startswith("session-turn-"), name)
 
     def queries(self):
@@ -154,7 +161,7 @@ class ExportActionTest(unittest.TestCase):
 
     def rows_of(self, result, sql):
         """The rows a copy holds, read from the gz file its upload call names."""
-        path = result.text.split("base64Content: sha256:", 1)[1].split(":", 1)[1].split("\n", 1)[0]
+        path = self.kept(result)["base64Content"].split(":", 2)[2]  # sha256:<hex>:<path>
         plain = self.work / "read.db"
         plain.write_bytes(gzip.decompress(open(path, "rb").read()))
         con = sqlite3.connect(plain)
@@ -176,7 +183,7 @@ class ExportActionTest(unittest.TestCase):
         self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank(sid), "draft": "pd-abc", "plan": plan}))
         result = self.export("1RootFolderId0001", reason="push")
         self.assertFalse(result.is_error, result.text)
-        self.assertIn("  title: plan-push-", result.text)
+        self.assertTrue(self.kept(result)["title"].startswith("plan-push-"))
         self.assertEqual(self.rows_of(result, "SELECT uid FROM pl_logs"), [("later",)])  # 'u' at 1 is before the plan
         kinds = {k for (k,) in self.rows_of(result, "SELECT kind FROM pl_notes")}
         self.assertTrue({"store.ledger", "store.export"} <= kinds)
@@ -189,7 +196,7 @@ class ExportActionTest(unittest.TestCase):
         from harness.utils.ledger import store
         first = self.export("1RootFolderId0001", reason="manual")
         self.assertEqual(self.rows_of(first, "SELECT uid FROM pl_logs"), [("u",)])  # whole: nothing stored yet
-        name = first.text.split("  title: ", 1)[1].split("\n", 1)[0]
+        name = self.kept(first)["title"]
         answer = {"id": "1StoredCopy00001", "title": name}
         store.uploaded(self.port, Event("PostToolUse", "mcp__Google_Drive__create_file", {"title": name},
                                         "s-export-test", "/w", answer))

@@ -2,12 +2,14 @@
 the hook reads Drive's own answer and tells whose copy it is by that folder; a plan is delivered and a child archived
 only once its database is in the store (newer than its handback, a minute of slack), or the user waived it for a child
 that can never upload."""
+import re
 import time
 import unittest
 from unittest import mock
 
 from harness.assemble.engine.runner import Act
 from harness.utils.contracts import Event, Verdict
+from harness.utils.forge import fill
 from harness.utils.ledger import layout, store
 from harness.utils.orchestra import cleanup, crew, land, review, synced
 from harness.utils.plan import tickets
@@ -124,8 +126,10 @@ class SyncedTest(Scenario):
         self.assertIn("is delivered", close)
         self.assertIn("mcp__claude-code-remote__archive_session", close)
         self.assertIn("Your own ledger is saved too, as the plan-close copy.", close)
-        self.assertIn("  title: parent-close-", close)
-        self.assertIn(f"  base64Content: sha256:", close)
+        code = re.search(r"^  title: harness-fill:([0-9a-f]{12})$", close, re.M).group(1)  # the upload's tag
+        kept = fill.kept(self.port, code)["call"]
+        self.assertTrue(kept["title"].startswith("parent-close-"), kept["title"])
+        self.assertIn("sha256:", kept["base64Content"])
         self.assertTrue(list((here / ".harness-export").glob("*plan-close*.db.gz")))
         self.assertNotEqual(self.port.ticket("s1")["state"], "open")
         self.assertFalse(land.ready_to_close(self.port, "s1", FOLDER))  # closed: nothing to close again
