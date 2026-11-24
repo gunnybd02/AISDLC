@@ -1,13 +1,22 @@
 ---
 name: secret
-description: Use the user's own keys (database passwords, SSH keys, Docker logins, any secret a command needs inside the container) without reading them, one project at a time - when the user asks, load <project>/.env of the Drive store with secret.expect and one Drive download, list keys with secret.keys, run a command with a project's keys with secret.run, its output masked.
+description: Use the user's own keys (database passwords, SSH keys, Docker logins, GH_TOKEN, any secret a command needs inside the container) without reading them - when the user asks, load <project>/.env of the Drive store with secret.expect and one Drive download; its keys are then variables of every later Bash command, as on the user's own computer; list keys with secret.keys; secret.run runs a command with only named keys, its output masked.
 ---
 # Secret
 The user keeps one env file per project in its project folder of the Drive store (the folder `HARNESS_DRIVE_FOLDER`
 names): `AISDLC/.env`, `Aegis/.env`... The harness keeps each project's keys in its own space in its state
 folder, which the shell, Read, Grep and Glob never open. You use a key by project and name; you never see its value.
 
-**Nothing loads by itself.** A session starts with no key. Load a project's keys only when the user asks for them.
+**Nothing loads by itself.** A session starts with no key loaded; when its project has none, the session's start note
+gives the calls that load `<project>/.env`. Load a project's keys only when the user asks for them.
+
+**Keys in every command (the user's choice, 2026-11-24, plan 105).** Each load rewrites `state/secrets/env.sh` (mode
+600): `export KEY='value'` for every key of every loaded project, no `# use` line needed. Each session's start adds one
+line to Claude Code's `CLAUDE_ENV_FILE` that sources it, so every later Bash command has the keys, as on the user's own
+computer (from the next session start after the harness got it). `GH_TOKEN` and `GITHUB_TOKEN` go in only when
+`gh api user` works with them (a bad token never breaks the shell's GitHub calls; the load's answer says when one was
+left out). Reading `env.sh` or the vault stays refused. Use a key by its name in a command (`$KEY`); never print it:
+a Bash command's output is not masked.
 
 ## Which key goes where
 | Key | Where | Why |
@@ -17,7 +26,8 @@ folder, which the shell, Read, Grep and Glob never open. You use a key by projec
 | a secret used inside the container (database, SSH, Docker, a CLI's password) | `<project>/.env` in the Drive store, used by `secret.run` | hidden by the harness's rules |
 
 ## The env file of a project
-One `KEY=value` per line. A key is used only by the programs a `# use KEY: <programs>` line names. A project's name is
+One `KEY=value` per line. Every key is in every Bash command (above); `secret.run`, the stricter way, gives a key
+only to the programs a `# use KEY: <programs>` line names. A project's name is
 letters, digits, `-` and `_`. The template is `env.example` in the root of the Drive store:
 ```
 # Copy this file to <project>/.env in the Drive store, then fill in the values.
