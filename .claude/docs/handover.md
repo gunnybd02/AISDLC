@@ -193,6 +193,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #148 | The move, part B: `.claude/harness/` is now `harness/` at the repository root; `.claude/` keeps only the home. The tests name the code folder (`CODE_DIR`) and the home (`HOME_DIR`) apart. The layout check reads `harness/__init__.py` (`release.holds_code`, and the anchor's `work_tree`), because a pull of the move leaves ignored `__pycache__` folders in `.claude/harness/`. CI, the docs and the cloud setup line (it runs `install.py` from whichever place exists) name the new place. A moved file reads as all-new lines to the secret check (`--no-renames`), so the three fake secrets of the secret and GitLab tests are built from two pieces |
 | #149 | A harness child works in its own checkout: `take` moves a child of the harness repo to the home's clone only when its card changes the home's files (`.claude/`, `home.needs_home`); a card of `harness/` files stays in the session's checkout, so a child never edits the live home for code that commits anywhere |
 | #153-#155 | Plan 93, three children of the harness repo, each in its own checkout, each merged by the autopilot after the parent's locked tests: `fast` (Sonnet, #153) `utils/plan/fast.py` runs each test module in a process of its own on `-j` workers, keeps a JSON map of the files each module opened and whether it started a process, and `--changed` picks the readers, the process modules and the new modules; `mapdir` (Haiku, #154) `verify.map_path`: the map lives in the clone's git folder; `digest` (Haiku, #155) the digest names a run and its branches by `tickets.number` |
+| #159-#160 | Plan 94, two children, each merged by the autopilot after the parent's locked tests: `fastfix` (Sonnet, #159) `fast.py` starts each module with `PYTHONPATH` and `PYTHONSAFEPATH` taken out of its environment and `PYTHONDONTWRITEBYTECODE=1`, so the tests' own processes behave as in the plain suite; `may_read_tree`: a process counts (its module always runs) only when it runs Python, works in the tree, or gets a tree path (git in a temp folder does not); `restop` (Haiku, #160) `orders.stop_sent`: the doorbell gives a merged child's stop order again until the hook saw it sent |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -240,24 +241,25 @@ pushed in its own checkout, no refusal; Claude Code's classifier let `fast` writ
    module ran `python -c pass`.
 3. The process rule picks nearly every harness module (87 of 112 for one changed file, 69 s against 67 s for all):
    most harness tests start git. The harness's own verify stays `tests/parallel.py` until both are fixed.
+**Plan 94, live** (2026-11-24, children `fastfix` Sonnet and `restop` Haiku): both handed back in about three minutes
+and merged on their first check; every doorbell rang through the shell door, so no answer was lost. Measured after
+the merge on the harness suite: `fast.py --full` gives 801 tests OK, as the plain suite (the 7 false reds are gone).
+One changed file picks 72-86 of 114 modules and takes 67-72 s, against 73 s for all: the picking is right now (only
+36 modules count for a process), but most harness tests load the engine, which imports nearly the whole harness (a
+module reads 147 files at the median, 73 read over 100), so 74 modules really read `utils/orchestra/cleanup.py`.
+Picking by file cannot skip much of this suite; it does for a project whose tests are units (the locked tests). The
+harness's own verify stays `tests/parallel.py`; a project's plain `unittest discover` verify goes through `fast.py`.
 
 ## What comes next, in this order
 
-1. **`fast.py` fixes** (found in plan 93, above): no environment leak into the tests' own processes (`-P` and the
-   folder on the path inside the worker, not `PYTHONSAFEPATH`/`PYTHONPATH`), no bytecode; a process counts as reading
-   the tree only when it runs Python or works inside the tree (git in a temp folder does not), so a change picks few
-   harness modules. Then the harness skill names the plain `unittest discover` verify. Until then a project whose
-   verify is a plain `unittest discover` runs through `fast.py` once main is in force (#141).
-2. **The doorbell offers a stop order again** for a merged child whose stop was never seen sent (`orders.sent_seen`
-   records each one), so an answer lost to the 60 s limit loses nothing.
-3. **Autopilot part 2b** (after the live check): the Drive calls through the same fill (the ticket, the copies, the
+1. **Autopilot part 2b** (after the live check): the Drive calls through the same fill (the ticket, the copies, the
    folders): the hook puts in folder ids and the file's content, so the model never copies a `sha256:` reference.
-4. **Autopilot part 3** (its own plan, after the user's choice): orders by pull request comment only (check first that
+2. **Autopilot part 3** (its own plan, after the user's choice): orders by pull request comment only (check first that
    a comment by the same GitHub account wakes the child's watch), so no `send_message`; and the harness calling Drive
    with its own credential (a service account in the vault: the user's security choice), so no Drive call by hand.
-5. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
+3. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
-6. **Tell the user**: the test key files `env/AISDLC.env` and `env/Aegis.env` (fake values) belong in `AISDLC/.env`
+4. **Tell the user**: the test key files `env/AISDLC.env` and `env/Aegis.env` (fake values) belong in `AISDLC/.env`
    and `Aegis/.env` now.
 6. Older open items: a run with several children at once; spec 05 for the PC (`docs/05-orchestra.md`) is set aside;
    two rule rows still name `python3 -m entry.cli` (it is `python3 <core>/anchor.py cli`); the shell-write gate reads a
