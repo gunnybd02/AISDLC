@@ -135,9 +135,10 @@ def unwatched(ticket: Ticket, name: str) -> str:
         name: the child's name.
 
     Returns:
-        The refusal with the call to make; "" when the plan has no lock or the draft is watched.
+        The refusal with the call to make; "" when the plan has neither a lock nor an issue for this child (a child
+        registered by its issue with no lock is held to the watch too), or the draft is watched.
     """
-    if not ticket.get(LOCK):
+    if not ticket.get(LOCK) and not ((ticket.get(ISSUES) or {}).get("children") or {}).get(name):
         return ""
     held = (ticket.get(DRAFTS) or {}).get(name)
     if not held:

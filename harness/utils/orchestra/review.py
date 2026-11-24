@@ -19,7 +19,7 @@ from harness.utils.contracts import now
 from harness.utils.git.facts import top
 from harness.utils.git.github import GitHubError
 from harness.utils.git.run import git, run_git
-from harness.utils.orchestra import crew, locked, talk
+from harness.utils.orchestra import crew, locked, proof, talk
 from harness.utils.orchestra.brief import branch
 from harness.utils.orchestra.card import card_of, unit_spec
 from harness.utils.orchestra.doorbell import ci_state
@@ -222,7 +222,10 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
         dirty = list(receipt.get("uncommitted") or [])
         root = folder if unit.get("path", ".") in ("", ".") else str(Path(folder) / unit["path"])
         touched = locked.changed(root, ticket, card) if card.get("acTests") else []
-        merged_with(folder, into)
+        by_ac = {} if card.get("acTests") else proof.tests_by_ac(receipt, card)
+        proof.keep(port, sid, name, root, by_ac) if by_ac else None  # no locked test: keep what proved each AC
+        base_sha, bad = merged_with(folder, into), {}
+        older = [] if card.get("acTests") else proof.older(folder, base_sha, said["sha"], str(unit.get("path", ".")))
         if card.get("acTests"):  # the parent's own copy judges it, whatever the branch holds
             for test in card["acTests"]:
                 (Path(root) / test).write_text(own[test], encoding="utf-8")
@@ -230,8 +233,7 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
             ok, tail = rerun(root, command, list(card["acTests"]), int(timeout_min) * 60)
         else:
             missing = covered(receipt, card)
-            tests = sorted({t for b in (receipt.get("behaviours") or {}).values() for t in b.get("tests", [])})
-            ok, tail = rerun(root, command, tests, int(timeout_min) * 60)
+            ok, bad, tail = proof.judge(root, command, by_ac, older, int(timeout_min) * 60)
     green = ok and not missing and not dirty and not touched and receipt.get("verify") == "ok"
     place = f"in the {unit.get('path', '.')} folder of {ref} merged with the newest {into}: {'green' if ok else 'RED'}."
     if card.get("acTests"):
@@ -241,7 +243,7 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
         lines = [f"The locked acceptance tests are {state}; {how} {place}"]
     else:
         lines = [f"AC {len(card['ac']) - len(missing)} of {len(card['ac'])} covered by a registered behaviour; the "
-                 f"tests run again {place}"]
+                 f"tests run again {place}"] + proof.lines(bad, older, command)
     lines += [f"missing: AC{n}" for n in missing] + [f"uncommitted at handback: {f}" for f in dirty]
     lines += [] if receipt.get("verify") == "ok" else [f"the child's own verify was {receipt.get('verify')}"]
     lines += [f"refused (nobody could answer): {r}" for r in receipt.get("refused", [])]

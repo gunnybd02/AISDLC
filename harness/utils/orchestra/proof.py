@@ -1,0 +1,156 @@
+"""Proof: what the parent's check keeps and runs for a child whose card has no acTests (the parent wrote no test first).
+Such a child is registered by its issue with no lock; it writes its own tests, and each AC is proved by the active
+behaviour whose description starts "AC<n>:" and the tests it names (the receipt). The check
+- keeps the text and the hash of each of those tests in the parent's ledger (keep: pl_notes of kind TEST, the hashes
+  also in the ticket's PROOF), taken from the child's branch before the base is merged in;
+- names each older test file the child changed (older: a test file the base already had, edited on the branch) and
+  runs it too when the unit's command has {test} (a suite command runs it already);
+- runs each AC's tests apart (judge) so a red AC is named: an AC with no green test makes the check red."""
+from __future__ import annotations
+
+import re
+import sqlite3
+import time
+from pathlib import Path
+from typing import Any
+
+from harness.utils.git.run import GitError, git
+from harness.utils.ledger.recorder import Recorder
+from harness.utils.ledger.store import note
+from harness.utils.ledger.writes import content_hash
+from harness.utils.orchestra.fetch import rerun
+from harness.utils.plan import tickets
+from harness.utils.shapes import Card, PlanStore, Ticket
+
+TEST = "proof.test"  # pl_notes of the parent: target = the test's path, key = its hash, text = it
+PROOF = "proof"  # the ticket's key: {child name: {"AC<n>": {path: hash}}}
+AC_WORD = re.compile(r"^\s*AC\s*(\d+)\s*[:.)-]", re.I)
+TEST_FILE = re.compile(r"(^|/)(test_[^/]*|[^/]*_test\.[^/]*|[^/]*\.(test|spec)\.[^/]*)$|(^|/)tests?/", re.I)
+
+
+def tests_by_ac(receipt: dict[str, Any], card: Card) -> dict[int, list[str]]:
+    """The test files that prove each criterion: those named by its active behaviours (description "AC<n>: ...").
+
+    Args:
+        receipt: the child's receipt.
+        card: its card.
+
+    Returns:
+        {n (from 1): sorted test paths}; a criterion with no registered test is left out.
+    """
+    found: dict[int, set[str]] = {}
+    for entry in (receipt.get("behaviours") or {}).values():
+        m = AC_WORD.match(str(entry.get("what", "")))
+        if m and entry.get("status") == "active" and entry.get("tests"):
+            found.setdefault(int(m.group(1)), set()).update(str(t) for t in entry["tests"])
+    return {n: sorted(found[n]) for n in range(1, len(card.get("ac", [])) + 1) if n in found}
+
+
+def keep(port: PlanStore, sid: str, name: str, root: str, by_ac: dict[int, list[str]]) -> dict[str, dict[str, str]]:
+    """Keep the text and hash of each AC's tests, as they are on the child's branch, in the parent's ledger.
+
+    Args:
+        port: the ledger port.
+        sid: the parent's session.
+        name: the child's name.
+        root: the unit's folder in the checkout of the child's branch.
+        by_ac: tests_by_ac.
+
+    Returns:
+        {"AC<n>": {path: hash}} as kept; a test that is not a file on the branch is left out.
+    """
+    kept: dict[str, dict[str, str]] = {}
+    texts: dict[str, tuple[str, str]] = {}
+    for n, paths in by_ac.items():
+        for path in paths:
+            file = Path(root) / path
+            if file.is_file():
+                texts.setdefault(path, (content_hash(str(file)), file.read_text(encoding="utf-8", errors="replace")))
+                kept.setdefault(f"AC{n}", {})[path] = texts[path][0]
+
+    def write(con: sqlite3.Connection, rec: Recorder) -> None:
+        at = int(time.time() * 1000)
+        for path, (digest, text) in texts.items():
+            note(con, TEST, path, digest, text, sid, at)
+        fresh = tickets.latest(con, sid)
+        tickets.save(con, {**fresh, PROOF: {**(fresh.get(PROOF) or {}), name: kept}})
+    port.write(write)
+    return kept
+
+
+def held(ticket: Ticket, name: str) -> dict[str, dict[str, str]]:
+    """The tests kept for a child: {"AC<n>": {path: hash}}; {} for none."""
+    return dict(((ticket or {}).get(PROOF) or {}).get(name) or {})
+
+
+def older(folder: str, base_sha: str, tip: str, unit_path: str = ".") -> list[str]:
+    """The older test files the child changed: test files that the base's commit already had, edited on the branch
+    (not new files). GitError is not raised: when git cannot tell, none are named.
+
+    Args:
+        folder: the checkout (it holds both commits).
+        base_sha: the newest base's commit.
+        tip: the child's tip commit (its receipt's).
+        unit_path: the unit's folder in the repository; only its files count, and paths are cut to it.
+
+    Returns:
+        The paths from the unit's folder, sorted.
+    """
+    try:
+        fork = git(folder, "merge-base", base_sha, tip).strip()
+        rows = git(folder, "diff", "--name-status", "--no-renames", fork, tip).splitlines()
+    except GitError:
+        return []
+    top = str(unit_path or ".").strip("/")
+    paths = [r.split("\t", 1)[1] for r in rows if r[:1] in ("M", "D") and "\t" in r]
+    return sorted(p[len(top) + 1:] if top not in ("", ".") else p for p in paths if TEST_FILE.search(p)
+                  and (top in ("", ".") or p.startswith(top + "/")))
+
+
+def lines(bad: dict[int, list[str]], changed: list[str], command: list[str]) -> list[str]:
+    """The check's lines for a card with no acTests: each criterion with no green test, and the older test files changed.
+
+    Args:
+        bad: the criteria with no green test (judge).
+        changed: the older test files the child changed (older).
+        command: the unit's test command.
+
+    Returns:
+        The lines.
+    """
+    out = [f"AC{n} has no green test: {', '.join(p)}" for n, p in sorted(bad.items())]
+    if changed:
+        how = "they ran too" if any("{test}" in w for w in command) else "the unit's suite, which holds them, ran"
+        out.append(f"older test files the child changed: {', '.join(changed)}; {how}")
+    return out
+
+
+def judge(root: str, command: list[str], by_ac: dict[int, list[str]], extra: list[str], timeout: int
+          ) -> tuple[bool, dict[int, list[str]], str]:
+    """Run the tests of each criterion apart, and the older changed test files too, when the command has {test}; else
+    run the unit's suite once, which holds them all.
+
+    Args:
+        root: the unit's folder in the checkout.
+        command: the unit's test command.
+        by_ac: tests_by_ac.
+        extra: the older changed test files, relative to the unit's folder (older, cut to it).
+        timeout: the seconds each run may take.
+
+    Returns:
+        (everything green, {n: its tests} for each criterion with no green test, the tail of the output).
+    """
+    if not any("{test}" in w for w in command):
+        ok, tail = rerun(root, command, [], timeout)
+        if ok:
+            return True, {}, tail
+        named = {n: p for n, p in by_ac.items() if any(Path(t).name in tail or t in tail for t in p)}
+        return False, named or dict(by_ac), tail
+    tails, bad, ran = [], {}, {}
+    for path in dict.fromkeys([t for p in by_ac.values() for t in p] + list(extra)):
+        ran[path], tail = rerun(root, command, [path], timeout)
+        tails.append(tail)
+    for n, paths in by_ac.items():
+        if not all(ran.get(p) for p in paths):
+            bad[n] = paths
+    return all(ran.values()), bad, "\n".join(t for t, ok in zip(tails, ran.values()) if not ok) or "\n".join(tails)
