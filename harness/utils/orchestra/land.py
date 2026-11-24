@@ -146,7 +146,8 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "") -> str:
                 "with step_done, then run('orchestra', 'close', {}) again.")
     gaps = synced.missing(port, ticket) if folder else []
     if gaps:
-        return "Every child is merged or forgotten. " + synced.ask_text(ticket, folder, gaps)
+        find = synced.find_words(port, sid, ticket, gaps)  # a child's folder no Drive answer showed yet: found first
+        return "Every child is merged or forgotten. " + synced.ask_text(ticket, folder, gaps, find=find)
     sessions = [e["sid"] for e in team.values() if e.get("sid") and e.get("state") != crew.REMOVED]
     lines = [f"Archive the child session {s} now, if it is not archived yet: {ARCHIVE} {json.dumps({'session_id': s})}"
              for s in sessions]
