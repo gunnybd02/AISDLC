@@ -20,8 +20,9 @@ from harness.utils.git.github import GitHubError
 from harness.utils.git.run import git
 from harness.utils.ledger.mask import mask
 from harness.utils.ledger.store import note
+from harness.utils.orchestra import draft as drafts
 from harness.utils.orchestra.brief import child_subject
-from harness.utils.shapes import PlanStore
+from harness.utils.shapes import ChildRole, PlanStore
 
 MARK = "<!-- harness-comment {meta} -->"  # the last line of every comment a harness posts
 MARKED = MARK.split("{")[0].strip()  # "<!-- harness-comment"
@@ -198,14 +199,44 @@ def signal(repo: str, message: str, judge: Callable[..., Any]) -> str:
     return git(repo, "rev-parse", "HEAD").strip()
 
 
+def watch_words(role: ChildRole) -> str:
+    """The call that watches the child's draft (drafts.WATCH): its CI results on each push wake the child. "" when the
+    brief names no draft."""
+    pr = (role.get("record") or {}).get("pr") or {}
+    return f"{drafts.WATCH} {json.dumps(drafts.watch_call(pr))}. " if pr.get("repo") and pr.get("number") else ""
+
+
+def review(github: Callable[..., Any], control: dict[str, Any], kind: str, name: str, sha: str) -> str:
+    """One COMMENT review on the control pull request, "<kind> of <name> at <sha12>": the wake of the parent there.
+
+    Args:
+        github: call(method, path, fields?) -> the JSON answer.
+        control: the control pull request {repo, number, url?}.
+        kind: "question" or "handback".
+        name: the child's name.
+        sha: the signal commit.
+
+    Returns:
+        The review's URL ("" when GitHub gives none).
+
+    Raises:
+        GitHubError: GitHub refuses the review.
+    """
+    made = github("POST", f"repos/{control['repo']}/pulls/{control['number']}/reviews",
+                  {"event": "COMMENT", "body": f"{kind} of {name} at {sha[:12]}"}) or {}
+    return str(made.get("html_url") or control.get("url") or "")
+
+
 def tell(port: PlanStore, sid: str, github: Callable[..., Any], role: dict[str, Any], repo: str, kind: str,
          lines: list[str], judge: Callable[..., Any], n: Optional[int] = None) -> dict[str, str]:
     """A child's question or handback: the signal commit, then one comment on its draft naming that commit (meta sha,
-    and n for a question). A comment that is not posted takes the commit back, so a failed post leaves none.
+    and n for a question). A comment that is not posted takes the commit back, so a failed post leaves none. When the
+    record names a control pull request, one COMMENT review there follows the draft comment; a review that is not
+    posted fails neither the talk nor the commit: the draft comment stays, and the answer says so.
 
     Args:
         port, sid, github: the ledger port, the child's session and the GitHub call.
-        role: the child's role (its record names its draft).
+        role: the child's role (its record names its draft, and a control pull request when the brief gives one).
         repo: its clone, on its branch.
         kind: "question" or "handback".
         lines: the words.
@@ -213,7 +244,8 @@ def tell(port: PlanStore, sid: str, github: Callable[..., Any], role: dict[str, 
         n: the question's number.
 
     Returns:
-        {sha: the signal commit, url: the comment's URL}.
+        {sha: the signal commit, url: the comment's URL, control: the words about the control review ("" when the
+        record names none)}.
 
     Raises:
         ValueError: no draft in the brief, the rules stop the commit, or the comment was not posted.
@@ -230,7 +262,16 @@ def tell(port: PlanStore, sid: str, github: Callable[..., Any], role: dict[str, 
         unsignal(repo, sha)
         raise ValueError(f"the {kind} was not posted on your draft #{pr['number']} ({str(e)[-200:]}); its commit was "
                          "taken back: try again") from e
-    return {"sha": sha, "url": str(made.get("html_url") or pr.get("url") or "")}
+    control = {"repo": pr.get("repo"), **((role.get("record") or {}).get("control") or {})}
+    words = ""
+    if control.get("number"):
+        try:
+            seen = review(github, control, kind, role["name"], sha)
+            words = f"The control review {seen} is posted. " if seen else "The control review is posted. "
+        except GitHubError as e:
+            words = (f"The control review was not posted on #{control['number']} ({str(e)[-200:]}); your draft comment "
+                     "stays. ")
+    return {"sha": sha, "url": str(made.get("html_url") or pr.get("url") or ""), "control": words}
 
 
 def unsignal(repo: str, sha: str) -> None:
