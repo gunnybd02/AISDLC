@@ -197,6 +197,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #165 | Plan 95 (part 2b), child `fillcore` (Sonnet), merged by the autopilot after the parent's locked tests: `fill.complete()` puts in a kept call the recorded Drive id of a store folder named by path (`{"storePath": [...]}`) and the base64 content of a file named by `sha256:<hex>:<path>` (hash checked); `fill.problem()` says why a tag cannot be filled, and `run_hook` adds it to the gate's reason. Nothing calls the new forms yet: `copyfill` and `folderfill` were dropped (below) |
 | #169-#170 | Plan 96, children write their own tests (the user's choice), built by two children with no test written by the parent, each merged by the autopilot on its first check: `freetests` (Haiku, #169) `files.is_test` (a `tests`, `test` or `__tests__` folder, or `test_*`, `*_test.*`, `*.test.*`, `*.spec.*`) and `free_test`: a child's card plan (`child.card_plan` sets `freeTests` and `lockedTests`; a model cannot) lets it write and commit any test file of its unit, locked tests apart; `grants.not_locked` lets the add doors take any test file for a registered child; a code file outside the card stays refused. `accheck` (Sonnet, #170) spawn registers a child by its issue with no lock, and `started` waits for its draft's watch; `utils/orchestra/proof.py`: the check of a card with no `acTests` keeps each AC's tests (text and hash, `pl_notes` `proof.test`, the ticket's `proof`), names every older test file the child changed (run too with a `{test}` command), and names an AC with no green test. The parent's own step: `proof.older` uses `files.is_test` (one owner; the two children were built side by side), and the skills and spec 05b say the new way |
 | #174-#175 | Plan 97, autopilot part 2b: the Drive calls are short calls the hook fills (`fill.complete()`, #165), each child merged by the autopilot on its first check with no test written by the parent. `folderfill` (Sonnet, #174): `layout.path_words` says only the first level not known, as two short calls (`level_words`: `search_files` with a tag as its query, `create_file` with a tag as its title), each kept whole with the real parent id; `layout.placed` adds the next level's short calls to its note when a Drive answer records a level; `issues.upload_words` gives each `ticket.csv` upload as a short call whose kept parent is a `storePath`. `copyfill` (Haiku, #175): `copies.make` keeps a copy's whole upload call (`export.kept_call`: title, `{"storePath": path}`, gzip, no conversion, the `sha256:` reference) and `export.upload_call` answers one short call; a copy into a folder given by hand keeps its id; a copy with no session gives the whole call. The store skill says so. A child's own ticket search at take (`register.py`) keeps the whole calls |
+| #180-#182 | Plan 98, three fixes found by plans 96 and 97, three children side by side, each merged by the autopilot with no test written by the parent. `autostart` (Sonnet, #180): `crew.autostart`, called by the hook after `create_session` answers (`runner.py`), records a child as running with the answer's session id when the call was filled from a spawn's kept call; its note gives the first check-in and says to watch an unwatched draft; spawn says so; `started` stays as the fallback (the same id: recorded already; another id: refused). `brieftests` (Haiku, #181): the brief says the child may write and change any test file of its unit with no question, names what a test file is, and that a code file outside its card's change is refused (locked tests, when a card has them, never change). `closefolders` (Haiku, #182): `synced.find_words` gives the short calls that find a child's store folder no Drive answer showed yet, and close says them before the copy search, so a run with no `tickets` closes with no waiver |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -279,12 +280,20 @@ range" (a shallow checkout of a push range), no leak found; the check of the han
 The parent's own mistake: it sent `started` in the same batch as `create_session`, before its answer, with a session
 id it made up; `started` keeps the first id, so copyfill's orders went by hand to its real session (the order text
 holds no session id).
+**Plan 98, live** (2026-11-24, three children side by side: `autostart` Sonnet, `brieftests` Haiku, `closefolders`
+Haiku). Part 2b proven on tickets: the plan folder, three child folders and three `ticket.csv` went up by eight short
+calls. `brieftests` and `closefolders` merged on their first check (about 3 and 5 minutes). `autostart` asked twice,
+both from the parent's card: its test file `test_autostart.py` could not exist (the tests layout net wants a module of
+that name), and its AC behaviours still named that file after its tests moved to `test_crew.py` (the answer: retire
+each card behaviour and add one naming the new test; `step_done` skips retired ones, the check counts any active
+`AC<n>:` behaviour). Then it merged on its first check. Every older test the check named was read: only additions, or
+a check of the old spawn words replaced by the new ones.
 
 ## What comes next, in this order
 
-1. **Small harness fixes found by plans 96 and 97**: the hook records a child as started from `create_session`'s own
-   answer (the model never types the session id); the brief says a child may write and change any test of its unit;
-   `close` asks for the children's store folders itself when `tickets` never did.
+1. **Plan check of a card's tests**: plan_present refuses a card test path the tests layout net would refuse (no module
+   of that name), so a child is never handed an impossible test file (plan 98's `autostart`). The work skill's line on
+   `started` still says the parent records a child by hand (now the fallback).
 2. **Autopilot part 3** (its own plan, after the user's choice): orders by pull request comment only (check first that
    a comment by the same GitHub account wakes the child's watch), so no `send_message`; and the harness calling Drive
    with its own credential (a service account in the vault: the user's security choice), so no Drive call by hand.

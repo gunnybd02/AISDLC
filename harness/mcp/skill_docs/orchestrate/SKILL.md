@@ -82,10 +82,13 @@ that call, so it runs with no form. A tag is filled once (`fill.unknown` refuses
 Spawn first cuts the child's branch from the unit's base with one start commit (`#N <name>: start`; it adds the locked
 acceptance tests when a card has them, else it changes no file), and opens its draft pull request into the base, once; its answer begins with the watch call,
 `mcp__claude-code-remote__subscribe_pr_activity {owner, repo, pullNumber}`. Make that call first: the harness records
-the watch from its answer, and started waits for it, so a CI result or a push of the child wakes you. Then make the
-`create_session` call, and at once `run("orchestra", "started", {"name", "sid": "<the new session id>"})`: it records
-the card's model. After the first child, set the one check-in its answer gives (a child that dies silently wakes
-nobody). With locked tests, the brief carries the hash of each: the child's harness refuses take and push when one
+the watch from its answer (as the fallback below, started waits for it; the hook's note says to watch when it is not),
+so a CI result or a push of the child wakes you. Then make the `create_session` call and
+wait for its answer: the hook records the child as running with the session id that answer gives, and the card's
+model (`crew.autostart`, only for a call filled from a spawn's kept call). You type no session id and make no
+`started` call; `run("orchestra", "started", {"name", "sid"})` is the fallback for a session opened by hand (the same
+id says it is recorded already; another id is refused). After the first child, set the one check-in the hook's note
+gives (a child that dies silently wakes nobody). With locked tests, the brief carries the hash of each: the child's harness refuses take and push when one
 drifted.
 Accept later makes that draft ready and merges it.
 
