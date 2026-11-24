@@ -173,16 +173,18 @@ class ClosureTest(unittest.TestCase):
         self.assertEqual(row["mismatches"], "[]")
         self.assertEqual(len(self.closures()), 1)
 
-    def test_the_last_step_of_a_home_plan_keeps_its_closure_and_a_commit_the_ledger_lacks_is_a_mismatch(self):
+    def test_the_merge_of_a_home_plan_keeps_its_closure_and_a_commit_the_ledger_lacks_is_a_mismatch(self):
         from harness.assemble.engine.ticket_port import closure
         from harness.utils.plan.steps import step_done
         (self.repo / "a.py").write_text("X = 2\n", encoding="utf-8")
         verify(self.port, SUITE, self.plan_id)
-        self.assertIn("plan is delivered", step_done(self.port, "s1", "Set X"))
+        self.assertIn("stays open in Deliver", step_done(self.port, "s1", "Set X"))
+        self.assertEqual(self.closures(), [])  # the last step closes nothing: the merge of its pull request does
+        self.port.close_plan("s1", self.port.ticket("s1"), "delivered", ["Merged #1 into main."])
         row = self.closures()[0]
         self.assertEqual((row["choice"], row["mismatches"]), ("delivered", "[]"))  # its commit is in the ledger
         facts = json.loads(row["facts"])
-        self.assertEqual(facts["lines"], ["Closed by its last step, with no form."])
+        self.assertEqual(facts["lines"], ["Merged #1 into main."])
         self.assertEqual(len(facts["commits"]), 1)
         ticket = {**self.port.ticket("s1"), "commits": ["f" * 40]}  # a commit the ticket declares and the ledger lacks
         self.port.write(lambda con, rec: closure(con, "s1", ticket, "delivered", []))

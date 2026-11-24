@@ -53,12 +53,14 @@ class StepsTest(unittest.TestCase):
         self.write("other.py", "Y = 2\n")  # changed, staged even, but no file of the plan
         git(self.repo, "add", "other.py")
         self.verify()
-        self.assertIn("plan is delivered and its ticket is closed", step_done(self.port, "s1", "Set X"))
+        said = step_done(self.port, "s1", "Set X")
+        self.assertIn("stays open in Deliver", said)  # p102.planmerge.ac1
+        self.assertIn("run('plan', 'merge', {pr: <its number>})", said)
         self.assertEqual(git(self.repo, "show", "--name-only", "--format=%s", "HEAD").split(), ["Set", "X", "a.py"])
         self.assertIn("other.py", git(self.repo, "diff", "--cached", "--name-only"))
         ticket = self.port.ticket("s1")
-        self.assertEqual((ticket["state"], ticket["closeReason"], len(ticket["commits"])), ("closed", "delivered", 1))
-        self.refused("no plan in force")
+        self.assertEqual((ticket["state"], ticket["phase"], len(ticket["commits"])), ("open", "deliver", 1))
+        self.refused("only a step in Execute")
 
     def test_a_childs_commit_names_its_issue(self):
         """s2.commit.step: "#N <name>: " starts the message once; one that starts with it already is kept."""
@@ -89,7 +91,7 @@ class StepsTest(unittest.TestCase):
         self.write("lib/b.py", "B = 2\n")
         self.refused("changed after the last verify: lib/b.py")
         self.verify()
-        self.assertIn("plan is delivered", step_done(self.port, "s1", "Set B"))
+        self.assertIn("stays open in Deliver", step_done(self.port, "s1", "Set B"))
         self.assertEqual(self.subjects()[:2], ["Set B", "Set A"])
         self.assertEqual(len(self.port.rows("SELECT 1 FROM rec_commits")), 2)
 
@@ -116,14 +118,14 @@ class StepsTest(unittest.TestCase):
         self.refused("its test lib/test_b.py is not written yet", "Set B")  # its own step still owes it
         self.write("lib/test_b.py", TEST)
         self.verify()
-        self.assertIn("plan is delivered", step_done(self.port, "s1", "Set B"))
+        self.assertIn("stays open in Deliver", step_done(self.port, "s1", "Set B"))
 
     def test_a_deletion_already_staged_is_committed(self):
         self.approve({**LIGHT, "files": ["a.py", "other.py"]})
         git(self.repo, "rm", "-q", "other.py")  # staged: in neither the tree nor the index
         self.write("a.py", "X = 2\n")
         self.verify()
-        self.assertIn("plan is delivered", step_done(self.port, "s1", "Set X and drop other"))
+        self.assertIn("stays open in Deliver", step_done(self.port, "s1", "Set X and drop other"))
         self.assertEqual(sorted(git(self.repo, "show", "--name-only", "--format=", "HEAD").split()), ["a.py", "other.py"])
         self.assertNotIn("other.py", git(self.repo, "ls-files"))
 
@@ -161,7 +163,7 @@ class StepsTest(unittest.TestCase):
         self.refused("step-protected-branch: main")
         self.assertEqual(git(self.repo, "rev-list", "--count", "HEAD").strip(), "1")
         git(self.repo, "checkout", "-q", "work")
-        self.assertIn("delivered", step_done(self.port, "s1", "Set X", self.judge()))
+        self.assertIn("Deliver", step_done(self.port, "s1", "Set X", self.judge()))
 
     def test_refusals_before_anything(self):
         self.approve(LIGHT)

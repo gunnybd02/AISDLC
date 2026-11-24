@@ -70,7 +70,8 @@ class LifeTest(unittest.TestCase):
         (self.repo / "a.py").write_text("X = 2\n", encoding="utf-8")
         verify(self.port, ["{python}", "-m", "unittest", "discover", "-s", "."], delivered)
         step_done(self.port, "s1", "Set X")
-        self.assertIn("No plan is open", settle(self.port))  # step_done ended it already
+        self.port.close_plan("s1", self.port.ticket("s1"), "delivered", [])  # the merge of its pull request ends it
+        self.assertIn("No plan is open", settle(self.port))
         self.port.touch_session("s2")
         stale = self.approve("s2")
         self.assertIn(f"{stale} (no", settle(self.port))

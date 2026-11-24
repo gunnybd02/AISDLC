@@ -256,5 +256,20 @@ class RepoBindingTest(unittest.TestCase):
         self.assertIn("unknown item verify", result.text)
 
 
+class PlanMergeActionTest(unittest.TestCase):
+    """p102.planmerge: plan.merge is a registered action of the plan block; it refuses with no plan in force."""
+
+    def setUp(self):
+        self.root = copy_tree(self)
+        self.port = LedgerPort(self.root)
+        self.port.touch_session("s1")
+        self.run = caller(self.root)
+
+    def test_merge_without_a_plan_in_force_is_refused_and_merges_nothing(self):
+        result = self.run("plan", "merge", pr=7)
+        self.assertTrue(result.is_error)
+        self.assertIn("no plan in force", result.text)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,7 @@ PINNED = {
     "maint.grant": READ, "maint.status": READ,
     "plan.plan_present": WRITE, "plan.plan_status": READ, "plan.plan_revise": WRITE, "plan.plan_show": READ,
     "plan.plan_drop": WRITE,
+    "plan.merge": WRITE,
     "plan.step_done": WRITE, "plan.step_skip": WRITE, "plan.plan_close": READ,
     "verify.run": WRITE,
     "git.run": WRITE, "git.commit": WRITE, "git.push": WRITE, "git.mr_open": WRITE,

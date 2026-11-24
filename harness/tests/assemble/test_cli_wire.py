@@ -97,7 +97,7 @@ class CliTest(unittest.TestCase):
         code, out = self.cli("add", "test", self.path("test_a.py") + "#test_x", "--behavior", "s1.sets-a",
                              "--what", "AC1: a is 2")
         self.assertEqual((code, out), (0, "behaviour s1.sets-a: test test_a.py#test_x added (active)."))
-        self.assertIn("plan is delivered", step_done(self.port, "s1", "Set A"))
+        self.assertIn("stays open in Deliver", step_done(self.port, "s1", "Set A"))
 
     def test_drop_file_retire_and_behaviors(self):
         self.assertIn("is changed", self.write_and("a.py", lambda: self.cli("add", "drop-file", self.path("a.py"),
