@@ -290,10 +290,9 @@ def autostart(port: PlanStore, event: Event, cap_of: int = 0) -> list[str]:
         cap_of: the children that may run at once; 0 for the number of the plan's children (spawn kept the cap).
 
     Returns:
-        The note for the parent: the child runs, the first check-in when it is the first child, and the watch of its
-        draft when that is not watched; [] when nothing was recorded.
+        The note for the parent: the child runs, and the first check-in when it is the first child (the parent
+        watches only its control pull request, never a child's draft); [] when nothing was recorded.
     """
-    from harness.utils.orchestra import draft  # draft imports modules that import crew
     if event.kind != "PostToolUse" or not sessions.is_call(event.tool) or not event.session:
         return []
     text = event.response if isinstance(event.response, str) else json.dumps(event.response)
@@ -313,8 +312,5 @@ def autostart(port: PlanStore, event: Event, cap_of: int = 0) -> list[str]:
         entry = port.write(lambda con, rec: start(con, event.session, name, child_sid, cap, model))
     except ValueError as e:
         return [f"The harness could not record {name} from the create_session answer: {e}"]
-    shown = (ticket.get(draft.DRAFTS) or {}).get(name)
-    watch = (f" Its draft pull request is not watched yet: {draft.WATCH} {json.dumps(draft.watch_call(shown))}."
-             if shown and not shown.get("watched") else "")
     return [f"The harness recorded child {name} as running in session {entry['sid']}: no started call is needed."
-            f"{watch}{checkin(ticket)}"]
+            f"{checkin(ticket)}"]

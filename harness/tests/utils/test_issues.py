@@ -26,6 +26,8 @@ class FakeIssues:
         self.calls = []
 
     def __call__(self, method, path, fields=None):
+        if path.endswith("/pulls"):  # the control pull request of the plan: not an issue
+            return {"number": 5, "html_url": "https://github.com/o/r/pull/5", "node_id": "PR_kw5"}
         self.calls.append((method, path, dict(fields or {})))
         n = 40 + len(self.calls)
         return {"number": n, "html_url": f"https://github.com/o/r/issues/{n}"}
@@ -102,7 +104,7 @@ class IssuesTest(LockedScenario):
         file goes there (the folders found or made first), and the brief names that path for the child's stop copy."""
         root = "1RootFolderId0001"
         fresh = self.port.ticket("s1")
-        plan = {**fresh["plan"], "title": "Hello module", "repos": {"probe": {"url": "https://github.com/o/r"}}}
+        plan = {**fresh["plan"], "title": "Hello module", "repos": {"probe": {"url": "https://github.com/o/r", "base": "work"}}}
         self.port.write(lambda con, rec: plan_tickets.save(con, {**fresh, "plan": plan}))
         path = ["r", f"P{self.plan}-hello-module", "hello"]
         with mock.patch.dict("os.environ", {store.ENV: root}):
@@ -129,7 +131,7 @@ class IssuesTest(LockedScenario):
         self.assertNotIn(issues.ISSUES, self.port.ticket("s1"))
         (self.repo / "orch-probe" / "test_hello_ac.py").write_text(AC_TEST, encoding="utf-8")
         text = self.tickets()
-        self.assertTrue(text.startswith("Locked: orch-probe/test_hello_ac.py"), text)
+        self.assertIn("Locked: orch-probe/test_hello_ac.py", text)  # after the watch of the control pull request
         self.assertNotIn("Now spawn", text)
         self.assertIn("hello: issue #41", text)
         self.assertIn(locked.LOCK, self.port.ticket("s1"))

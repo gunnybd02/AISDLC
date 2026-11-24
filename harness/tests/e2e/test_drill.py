@@ -113,7 +113,8 @@ class DrillTest(unittest.TestCase):
         (self.repo / "orch-probe").mkdir()
         (self.repo / "orch-probe" / "test_hello_ac.py").write_text(AC_TEST, encoding="utf-8")
         words = Tickets().run(self.ctx, {"into": str(self.here)})  # one call: lock, issue, ticket file
-        self.assertTrue(words.startswith("Locked: orch-probe/test_hello_ac.py"), words)
+        self.assertTrue(words.startswith("First watch the control pull request"), words)  # p104 AC2
+        self.assertIn("Locked: orch-probe/test_hello_ac.py", words)
         self.assertIn("hello: issue #41", words)
         parent = ROOT
         for i, name in enumerate(layout.run_path(self.port.ticket("s1")["plan"], "hello")):
