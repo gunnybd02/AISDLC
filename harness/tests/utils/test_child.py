@@ -13,6 +13,7 @@ from harness.utils.contracts import ActionContext, ActionError, Event, Verdict
 from harness.utils.orchestra import brief, child, orders
 from harness.tests.e2e import copy_tree
 from harness.tests.utils.test_draft import DraftScenario
+from harness.tests.utils.watching import watch_event
 
 CARD = {"name": "api", "unit": "home", "goal": "List the orders of a user",
         "ac": ["GET /orders returns the user's orders", "an unknown user gets 404"],
@@ -35,6 +36,12 @@ class ChildTest(unittest.TestCase):
                          ("api", 7, "session_parent01", "orch/p7/api", ["p7.api.ac1", "p7.api.ac2"]))
         self.prompt("c1", BRIEF.replace('"api"', '"web"'))  # a later brief changes nothing
         self.assertEqual(child.role_of(self.port.ticket("c1"))["name"], "api")
+
+    def test_ac1_a_brief_naming_the_control_pr_keeps_its_repo_and_number_as_record_control(self):
+        control = {"repo": "o/ctl", "number": 9, "url": "https://github.com/o/ctl/pull/9"}
+        role = child.parse(brief.brief(7, "pd-x", CARD, "session_parent01", rounds=3, control=control))
+        self.assertEqual(role["record"]["control"], {"repo": "o/ctl", "number": 9})
+        self.assertNotIn("control", child.parse(BRIEF)["record"])
 
     def test_a_later_prompt_or_a_brief_that_disagrees_makes_no_child(self):
         self.prompt("s2", "hello")
@@ -193,6 +200,77 @@ class ExpectedAfterTest(unittest.TestCase):
         self.assertEqual(child.expected_after(str(repo), {}, base), base)
         self.assertEqual(child.expected_after(str(repo), {"asks": [{"sha": "f" * 40, "at": 1}]}, base), base)
         self.assertIsNone(importlib.util.find_spec("harness.utils.orchestra.catchup"))
+
+
+class WatchTest(unittest.TestCase):
+    """p106.childwake: a child watches its own draft before take registers it or opens a plan."""
+
+    def setUp(self):
+        from harness.tests import tree
+        from harness.tests.e2e import git_repo
+        from harness.tests.utils.test_work import git
+        self.port, self.repo = LedgerPort(copy_tree(self)), git_repo(self, {"a.py": "X = 1\n"})
+        origin = tree(self, {})
+        git(origin, "init", "-q", "--bare")
+        git(self.repo, "remote", "add", "origin", str(origin))
+
+    def start(self, **kw):
+        text = brief.brief(7, "pd-x", CARD, "session_parent01", rounds=3, **kw)
+        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": text}, "c1", str(self.repo)), {}, Verdict("allow"))
+
+    def take(self):
+        from harness.utils.orchestra import work
+        return work.take(self.port, "c1", str(self.repo))
+
+    def watch(self, response="Subscribed to activity on o/r#5."):
+        return Act(self.port).run(watch_event("c1", self.repo, response), {}, Verdict("allow"))
+
+    def test_ac2_a_question_and_a_handback_each_post_one_review_on_the_control_pr_of_the_brief(self):
+        """No mocked parse: the brief is parsed by the real hook, its control PR comes from the brief text."""
+        from harness.utils.orchestra import work
+        from harness.tests.utils.test_work import REPORT, Talk
+        reviews, allow = [], lambda *a: Verdict("allow")
+
+        class Github(Talk):
+            def __call__(self, method, path, fields=None):
+                if path == "repos/o/ctl/pulls/9/reviews":
+                    reviews.append((method, fields))
+                    return {"html_url": "https://github.com/o/ctl/pull/9#review-1"}
+                return super().__call__(method, path, fields)
+        self.start(pr={"repo": "o/r", "number": 5, "url": "u"}, control={"repo": "o/ctl", "number": 9})
+        self.watch()
+        self.take()
+        github = Github()
+        text = work.ask(self.port, "c1", "Which code?", allow, allow, github)
+        self.assertEqual([(m, f["event"], f["body"].split(" at ")[0]) for m, f in reviews],
+                         [("POST", "COMMENT", "question of api")])
+        self.assertIn("The control review https://github.com/o/ctl/pull/9#review-1 is posted.", text)
+        work.handback(self.port, "c1", REPORT, allow, allow, github)
+        self.assertEqual([f["body"].split(" at ")[0] for _, f in reviews], ["question of api", "handback of api"])
+
+    def test_ac3_take_before_the_watch_answers_with_the_watch_call_and_opens_no_plan(self):
+        self.start(pr={"repo": "o/r", "number": 5, "url": "u"})
+        text = self.take()
+        self.assertIn('mcp__claude-code-remote__subscribe_pr_activity {"owner": "o", "repo": "r", "pullNumber": 5}', text)
+        self.assertIsNone(self.port.approved("c1"))
+
+    def test_ac4_the_hook_records_the_watch_and_take_then_opens_the_plan(self):
+        self.start(pr={"repo": "o/r", "number": 5, "url": "u"})
+        self.assertIn("recorded your watch", " ".join(self.watch()))
+        self.assertIn("approved by the grant of plan 7", self.take())
+        self.assertIsNotNone(self.port.approved("c1"))
+
+    def test_ac5_an_answer_that_another_session_watches_records_nothing_and_take_holds(self):
+        self.start(pr={"repo": "o/r", "number": 5, "url": "u"})
+        notes = self.watch("Already watched: another Claude session is watching this pull request.")
+        self.assertIn("another session or agent", " ".join(notes))
+        self.assertNotIn("watched", self.port.ticket("c1")["child"]["record"])
+        self.assertIn("subscribe_pr_activity", self.take())
+        self.assertIsNone(self.port.approved("c1"))
+
+    def test_ac6_a_child_whose_brief_names_no_draft_is_not_held(self):
+        self.start()
+        self.assertIn("approved by the grant of plan 7", self.take())
 
 
 if __name__ == "__main__":

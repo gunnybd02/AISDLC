@@ -9,13 +9,13 @@ from pathlib import Path
 from unittest import mock
 
 from harness.assemble.engine.ports import GitView, LedgerPort
-from harness.assemble.engine.runner import Act
 from harness.utils.contracts import Event, Verdict
 from harness.utils.git.github import GitHubError
 from harness.utils.orchestra import brief, talk, work
 from harness.utils.plan import home as homes
 from harness.tests import tree
 from harness.tests.e2e import copy_tree, git_repo
+from harness.tests.utils.watching import bound
 from harness.tests.gear.test_agent import detect
 
 CARD = {"name": "api", "unit": "home", "goal": "List the orders of a user",
@@ -59,7 +59,7 @@ class WorkTest(unittest.TestCase):
         self.origin = tree(self, {})
         git(self.origin, "init", "-q", "--bare")
         git(self.repo, "remote", "add", "origin", str(self.origin))
-        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", CARD, "session_p1", rounds=3,
+        bound(self.port, Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", CARD, "session_p1", rounds=3,
                                                                               pr=PR)}, "c1", str(self.repo)), {}, ALLOW)
 
     def take(self):
@@ -94,7 +94,7 @@ class WorkTest(unittest.TestCase):
         prompt = brief.brief(7, "pd-x", {**CARD, "acTests": [rel]}, "session_p1", rounds=3, start="work", pr=PR,
                              locks=locks)
         self.assertIn(json.dumps(locks), prompt)
-        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": prompt}, "c3", str(self.repo)), {}, ALLOW)
+        bound(self.port, Event("UserPromptSubmit", "", {"prompt": prompt}, "c3", str(self.repo)), {}, ALLOW)
         (self.repo / rel).write_text("# changed by the child\n", encoding="utf-8")
         with self.assertRaisesRegex(work.WorkError, f"{rel}: a locked acceptance test differs"):
             work.take(self.port, "c3", str(self.repo))
@@ -123,7 +123,7 @@ class WorkTest(unittest.TestCase):
         text = brief.brief(7, "pd-x", web, "session_p1", rounds=3, start="plan/p7")
         self.assertIn("pull request into plan/p7", text)
         self.assertIn("Acceptance tests (locked): tests/test_web_ac.py", text)
-        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": text}, "c2", str(self.repo)), {}, ALLOW)
+        bound(self.port, Event("UserPromptSubmit", "", {"prompt": text}, "c2", str(self.repo)), {}, ALLOW)
         self.assertEqual(self.port.ticket("c2")["child"]["start"], "plan/p7")
         self.assertIn("new from origin/plan/p7", work.take(self.port, "c2", str(self.repo)))
         self.assertEqual(git(self.repo, "branch", "--show-current").strip(), "orch/p7/web")
@@ -184,7 +184,7 @@ class WorkTest(unittest.TestCase):
         prompt = brief.brief(7, "pd-x", CARD, "session_p1", rounds=3, issue=issue,
                              ticket_file={"title": "t.csv", "sha256": "b" * 64}, pr=PR)
         self.assertIn('Every commit names #41: it starts "#41 api: ", and the harness writes that.', prompt)
-        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": prompt}, "c3", str(self.repo)), {}, ALLOW)
+        bound(self.port, Event("UserPromptSubmit", "", {"prompt": prompt}, "c3", str(self.repo)), {}, ALLOW)
         work.take(self.port, "c3", str(self.repo))
         work.ask(self.port, "c3", "Which status code?", lambda *a: ALLOW, lambda *a: ALLOW, Talk())
         work.handback(self.port, "c3", REPORT, lambda *a: ALLOW, lambda *a: ALLOW, Talk())
@@ -199,7 +199,7 @@ class WorkTest(unittest.TestCase):
         issue = {"repo": "o/r", "number": 41, "url": "https://github.com/o/r/issues/41", "sha": "a" * 64}
         prompt = brief.brief(7, "pd-x", CARD, "session_p1", rounds=3, issue=issue,
                              ticket_file={"title": "t.csv", "sha256": "b" * 64})
-        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": prompt}, "c3", str(self.repo)), {}, ALLOW)
+        bound(self.port, Event("UserPromptSubmit", "", {"prompt": prompt}, "c3", str(self.repo)), {}, ALLOW)
         kept = json.dumps({"issue": "a" * 64, "ticket": "b" * 64, "plan": "f" * 64})
         self.port.write(lambda con, rec: note(con, register.REGISTERED, "orch/p7/api", 41, kept, "c3", 1))
         posts = []
@@ -236,7 +236,7 @@ class WorkTest(unittest.TestCase):
         git(fresh, "clone", "-q", str(self.origin), ".")
         port = LedgerPort(copy_tree(self))
         prompt = brief.brief(7, "pd-x", CARD, "session_p1", resume="send-back 1 (url): AC1 is not tested", rounds=3)
-        Act(port).run(Event("UserPromptSubmit", "", {"prompt": prompt}, "c2", str(fresh)), {}, ALLOW)
+        bound(port, Event("UserPromptSubmit", "", {"prompt": prompt}, "c2", str(fresh)), {}, ALLOW)
         text = work.take(port, "c2", str(fresh))
         self.assertIn("you are on orch/p7/api (tracked)", text)
         self.assertNotIn("Notes on your branch", text)
@@ -305,7 +305,7 @@ class WorkTest(unittest.TestCase):
         repo = git_repo(self, {"services/api/a.py": "X = 1\n", "web/b.js": "1\n"})
         unit = {"repo": "https://github.com/me/shop", "path": "services/api", "verify": ["{python}", "-c", "pass"],
                 "base": "develop"}
-        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", {**CARD, "unit": "api"},
+        bound(self.port, Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", {**CARD, "unit": "api"},
                                                                               "session_p1", unit, rounds=3)}, "u1", str(repo)),
                            {}, ALLOW)
         work.take(self.port, "u1", str(repo / "web"))  # anywhere in the clone: the plan is rooted in the unit
@@ -315,7 +315,7 @@ class WorkTest(unittest.TestCase):
         from harness.utils.plan.verify import command_of
         self.assertEqual(command_of(plan, ["other"])[1:], ["-c", "pass"])
         bad = {**unit, "path": "nowhere"}
-        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", {**CARD, "unit": "api"},
+        bound(self.port, Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", {**CARD, "unit": "api"},
                                                                               "session_p1", bad, rounds=3)}, "u2", str(repo)),
                            {}, ALLOW)
         with self.assertRaisesRegex(work.WorkError, "folder nowhere is not in this clone"):
@@ -357,7 +357,7 @@ class WorkTest(unittest.TestCase):
         for clone in (home, checkout):
             git(clone, "remote", "add", "origin", str(bare))
         card = {**CARD, "change": [".claude/harness/a.py"]}
-        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", card, "session_p1", rounds=3,
+        bound(self.port, Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", card, "session_p1", rounds=3,
                                                                               pr=PR)}, "h1", str(checkout)), {}, ALLOW)
         with mock.patch.dict("os.environ", {homes.HOME_ENV: str(home / ".claude")}):
             said = work.take(self.port, "h1", str(checkout))
@@ -383,7 +383,7 @@ class WorkTest(unittest.TestCase):
         for clone in (home, checkout):
             git(clone, "remote", "add", "origin", str(bare))
         card = {**CARD, "change": ["harness/a.py"]}
-        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", card, "session_p1", rounds=3,
+        bound(self.port, Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", card, "session_p1", rounds=3,
                                                                               pr=PR)}, "h2", str(checkout)), {}, ALLOW)
         with mock.patch.dict("os.environ", {homes.HOME_ENV: str(home / ".claude")}):
             work.take(self.port, "h2", str(checkout))

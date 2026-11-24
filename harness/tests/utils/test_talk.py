@@ -12,6 +12,7 @@ from harness.utils.orchestra import brief, child, talk, work
 from harness.tests import tree
 from harness.tests.e2e import copy_tree, git_repo
 from harness.tests.utils.test_work import ALLOW, CARD, REPORT, Talk, git
+from harness.tests.utils.watching import watch_event
 
 PR = {"repo": "o/r", "number": 5, "url": "https://github.com/o/r/pull/5"}
 TOKEN = "ghp_" + "a" * 36
@@ -220,6 +221,7 @@ class ChildWatchTest(unittest.TestCase):
         git(self.repo, "remote", "add", "origin", str(self.origin))
         prompt = brief.brief(7, "pd-x", CARD, "session_p1", rounds=3, pr=PR)
         Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": prompt}, "c1", str(self.repo)), {}, ALLOW)
+        Act(self.port).run(watch_event("c1", self.repo), {}, ALLOW)  # its draft is watched: take opens the plan
 
     def take(self):
         return work.take(self.port, "c1", str(self.repo))
@@ -233,10 +235,10 @@ class ChildWatchTest(unittest.TestCase):
             return role and {**role, "record": {**role["record"], "control": CONTROL}}
         return mock.patch.object(child, "role_of", side_effect=role_of)
 
-    def test_ac1_take_begins_with_the_watch_of_the_childs_own_draft(self):
-        """AC1: take's answer begins with the subscribe_pr_activity call for the child's own draft named in its record."""
-        self.assertTrue(self.take().startswith(WATCH + "Card plan "))
-        self.assertTrue(self.take().startswith(WATCH + "Your card plan"))  # open already: the same watch
+    def test_ac1_take_opens_the_plan_once_the_childs_own_draft_is_watched(self):
+        """AC1: the watch of the child's own draft comes first (work.unwatched); once recorded, take opens the plan."""
+        self.assertTrue(self.take().startswith("Card plan "))
+        self.assertTrue(self.take().startswith("Your card plan"))  # open already
 
     def test_ac2_a_question_and_a_handback_review_the_control_pr_after_the_draft_comment(self):
         """AC2: tell posts one COMMENT review on its record's control PR, '<kind> of <name> at <sha12>', after its draft

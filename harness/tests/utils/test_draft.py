@@ -357,6 +357,8 @@ class SayTest(unittest.TestCase):
             prompt = brief.brief(7, "pd-x", CARD, "session_p1", rounds=3, pr=pr)
             Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": prompt}, sid, str(self.repo)), {},
                                Verdict("allow"))
+        from harness.tests.utils.watching import watch_event
+        Act(self.port).run(watch_event("c1", self.repo), {}, Verdict("allow"))  # its draft is watched, then take
         work.take(self.port, "c1", str(self.repo))
 
     def github(self, method, path, fields=None):

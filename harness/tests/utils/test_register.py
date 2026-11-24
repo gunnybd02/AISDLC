@@ -185,6 +185,8 @@ class TakeTest(unittest.TestCase):
         prompt = brief.brief(7, "pd-x", CARD, "session_p1", rounds=3, start="plan/p7", issue=self.issue,
                              ticket_file=self.made, pr={"repo": "o/r", "number": 5, "url": f"{URL}/pull/5"})
         Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": prompt}, "c1", str(self.repo)), {}, ALLOW)
+        from harness.tests.utils.watching import watch_event
+        Act(self.port).run(watch_event("c1", self.repo), {}, ALLOW)  # its draft is watched: take registers
         here = os.getcwd()
         os.chdir(self.repo)  # the MCP server runs in the project's folder
         self.addCleanup(os.chdir, here)
