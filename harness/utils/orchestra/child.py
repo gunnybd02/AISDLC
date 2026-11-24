@@ -141,7 +141,9 @@ def card_plan(role: ChildRole, root: str) -> PlanItems:
     per criterion (id p<plan>.<name>.ac<n>, what "AC<n>: <criterion>", the first locked acceptance test when the card
     has one, else its first test; a locked test is never a file or test of the plan, so it cannot be edited), and the
     fixed checks, assumption, not doing and risk; verify, the unit's test command, when its unit names one (set here,
-    by the server, never by the model).
+    by the server, never by the model). The plan frees every test file of the unit for the child (freeTests; a test
+    file is written and committed without being named) except its locked acceptance tests (lockedTests, which it never
+    changes). Desk.clean drops the keys a model sends, so only this function sets them.
 
     Args:
         role: the child's role.
@@ -173,7 +175,9 @@ def card_plan(role: ChildRole, root: str) -> PlanItems:
         "branch": role["branch"],
     }
     verify = role.get("unit", HOME_SPEC).get("verify") or []
-    return {**desk.normalize(items), **({"verify": list(verify)} if verify else {}), "root": root}
+    locked = [str(p) for p in card.get("acTests", [])]
+    return {**desk.normalize(items), **({"verify": list(verify)} if verify else {}), "root": root,
+            "freeTests": True, "lockedTests": locked}
 
 
 def expected_after(repo: str, ticket: Any, expected: str) -> str:

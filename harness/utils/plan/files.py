@@ -140,12 +140,45 @@ def matches(patterns: Iterable[str], rel: str) -> bool:
     return any(pattern_re(rel_key(p).replace("\\", "/") if not is_pattern(p) else p).match(rel) for p in patterns)
 
 
-def allows(plan: ApprovedPlan, rel: str) -> bool:
-    """Whether the plan allows the path rel (from its root): the newest grant of that path decides (add allows, drop
-    refuses), else a pattern of its files and tests matches.
+TEST_FOLDERS = ("tests", "test", "__tests__")
+TEST_NAME = re.compile(r"^test_|[._](test|spec)\.[^.]+$", re.I)  # test_a.py, a_test.go, a.test.js, a.spec.ts
+
+
+def is_test(rel: str) -> bool:
+    """Whether a path from a plan's root is a test file: it lies in a folder named tests, test or __tests__, or its
+    name is test_*, *_test.<ext>, *.test.<ext> or *.spec.<ext>.
 
     Args:
-        plan: the approved plan; grants, files and tests are read.
+        rel: a path from the plan's root.
+
+    Returns:
+        True for a test file (tests/a.py, src/test_a.py, a_test.go, a.spec.ts); False for src/a.py and testing.md.
+    """
+    parts = rel_key(rel).replace("\\", "/").split("/")
+    return any(p in TEST_FOLDERS for p in parts[:-1]) or bool(TEST_NAME.search(parts[-1]))
+
+
+def free_test(plan: ApprovedPlan, rel: str) -> bool:
+    """Whether a child's plan frees the test file rel: its card set freeTests (the harness sets it, child.card_plan),
+    rel is a test file (is_test) and it is not one of the card's locked acceptance tests (lockedTests).
+
+    Args:
+        plan: the approved plan; freeTests and lockedTests are read.
+        rel: a path from the plan's root.
+
+    Returns:
+        True when the child may write the file.
+    """
+    locked = {rel_key(p) for p in plan.get("lockedTests", [])}
+    return bool(plan.get("freeTests")) and is_test(rel) and rel_key(rel) not in locked
+
+
+def allows(plan: ApprovedPlan, rel: str) -> bool:
+    """Whether the plan allows the path rel (from its root): the newest grant of that path decides (add allows, drop
+    refuses), else a child's free test file (free_test), else a pattern of its files and tests matches.
+
+    Args:
+        plan: the approved plan; grants, files, tests and the child's freeTests and lockedTests are read.
         rel: a path from the plan's root.
 
     Returns:
@@ -154,7 +187,7 @@ def allows(plan: ApprovedPlan, rel: str) -> bool:
     for op, path in reversed(plan.get("grants", [])):
         if rel_key(path) == rel_key(rel):
             return op == "add"
-    return matches(plan.get("files", []) + plan.get("tests", []), rel)
+    return free_test(plan, rel) or matches(plan.get("files", []) + plan.get("tests", []), rel)
 
 
 def holds(plan: PlanItems, rel: str) -> bool:

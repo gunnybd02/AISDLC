@@ -13,7 +13,7 @@ from collections.abc import Iterable, Sequence
 from typing import Optional
 
 from harness.utils.plan.item_checks import BEHAVIOR_ID
-from harness.utils.plan.files import allows, matches, relative
+from harness.utils.plan.files import allows, is_test, matches, relative
 from harness.utils.shapes import ApprovedPlan, Behaviour, PlanStore
 
 LONGEST_WHY = 200
@@ -129,8 +129,9 @@ def known(plan: ApprovedPlan, registry: dict[str, Behaviour], bid: str) -> None:
 
 def not_locked(port: PlanStore, sid: str, rel: str) -> None:
     """Refuse a file the orchestrator locked for this child session: an acceptance test of its card (acTests), which
-    it must make pass and never change (utils/orchestra/locked.py); and, for a child with an issue, any file outside
-    its scope, its card's change and tests (the scope of its ticket row and issue).
+    it must make pass and never change (utils/orchestra/locked.py); and, for a child with an issue, any code file
+    outside its scope, its card's change and tests (the scope of its ticket row and issue). A test file (files.is_test)
+    of its unit is always in scope: the child may add or change any test of its unit.
 
     Args:
         port: the harness ledger (plans, tickets, audit rows).
@@ -146,7 +147,7 @@ def not_locked(port: PlanStore, sid: str, rel: str) -> None:
         raise DoorError(f"{rel} is an acceptance test the orchestrator locked for this child (plan {role.get('plan')}): "
                         "make it pass and never change it; ask the orchestrator if it is wrong")
     number = ((role.get("record") or {}).get("issue") or {}).get("number")
-    if number and not matches(list(card.get("change") or []) + list(card.get("tests") or []), rel):
+    if number and not matches(list(card.get("change") or []) + list(card.get("tests") or []), rel) and not is_test(rel):
         raise DoorError(f"{rel} is outside the scope of issue #{number} (its change and tests): the orchestrator's "
                         "check refuses any other file; ask the orchestrator (run('orchestra', 'question')) if the card needs it")
 
