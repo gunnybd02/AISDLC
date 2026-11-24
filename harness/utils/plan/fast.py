@@ -1,0 +1,239 @@
+"""Fast: run only the test modules a change touches, on all cores.
+
+A first run runs every test module and keeps a map (JSON) of what each module read and whether it started a process.
+With --changed FILE..., the next run picks the modules that read a changed file, every module that starts a process,
+and every module the map does not know; --full runs all. One summary is printed, and the exit code is 1 when any
+test fails or errs.
+
+Run it from the repository root: python3 harness/utils/plan/fast.py [--changed F...] [--full] [-j N]."""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any, Optional
+
+TOP = Path(__file__).resolve().parents[3]  # the repository root
+PROCESS_EVENTS = {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork", "os.forkpty"}
+
+
+def modules(start: Path, top: Path) -> list[str]:
+    """The dotted names of the test modules under start (test_*.py), the largest files first.
+
+    Args:
+        start: the folder the tests are found in.
+        top: the folder the dotted names start from.
+
+    Returns:
+        The module names.
+    """
+    files = sorted(start.rglob("test_*.py"), key=lambda p: (-p.stat().st_size, str(p)))
+    return [".".join(p.relative_to(top).with_suffix("").parts) for p in files]
+
+
+def source_of(path: str) -> str:
+    """The source file a cached .pyc stands for (else the path itself).
+
+    Args:
+        path: a path a module opened.
+
+    Returns:
+        The path of the source.
+    """
+    p = Path(path)
+    if p.suffix == ".pyc" and p.parent.name == "__pycache__":
+        return str(p.parent.parent / (p.name.split(".")[0] + ".py"))
+    return path
+
+
+def run_one(name: str, top: str) -> dict[str, Any]:
+    """Run one test module in this process and say how it went, what it read and whether it started a process.
+
+    Args:
+        name: the module's dotted name.
+        top: the top folder.
+
+    Returns:
+        {name, run, failures, errors, skipped, ok, seconds, output, reads, process}.
+    """
+    root, reads, process = Path(top).resolve(), set(), []
+
+    def hook(event: str, args: tuple) -> None:
+        if event == "open" and isinstance(args[0], (str, bytes, os.PathLike)):
+            try:
+                path = Path(os.fsdecode(args[0]))
+                path = path if path.is_absolute() else Path.cwd() / path
+                reads.add(Path(source_of(str(path))).resolve().relative_to(root).as_posix())
+            except (ValueError, OSError):
+                pass
+        elif event in PROCESS_EVENTS:
+            process.append(event)
+
+    sys.addaudithook(hook)
+    stream, started = io.StringIO(), time.monotonic()
+    with contextlib.redirect_stdout(stream):
+        suite = unittest.defaultTestLoader.loadTestsFromName(name)
+        result = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
+    return {"name": name, "run": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
+            "skipped": len(result.skipped), "ok": result.wasSuccessful(),
+            "seconds": round(time.monotonic() - started, 1), "output": stream.getvalue(),
+            "reads": sorted(reads), "process": bool(process)}
+
+
+def worker(name: str, top: Path) -> dict[str, Any]:
+    """Run one module in a fresh process (so what it reads is its own) and read its result.
+
+    Args:
+        name: the module's dotted name.
+        top: the top folder, which is the process's folder and its only import root.
+
+    Returns:
+        The result of run_one; a module that cannot be run is one error.
+    """
+    env = {**os.environ, "PYTHONPATH": str(top), "PYTHONSAFEPATH": "1"}
+    p = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--worker", name, "--top", str(top)],
+                       cwd=top, env=env, capture_output=True, text=True)
+    try:
+        return json.loads(p.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        return {"name": name, "run": 0, "failures": 0, "errors": 1, "skipped": 0, "ok": False, "seconds": 0,
+                "output": p.stdout + p.stderr, "reads": [], "process": False}
+
+
+def relative(path: str, top: Path) -> str:
+    """A changed file as a path under top (a relative one is read from the current folder).
+
+    Args:
+        path: the path as given.
+        top: the top folder.
+
+    Returns:
+        The posix path under top, or the path as given when it is outside.
+    """
+    p = Path(path)
+    p = (p if p.is_absolute() else Path.cwd() / p).resolve()
+    try:
+        return p.relative_to(top).as_posix()
+    except ValueError:
+        return Path(path).as_posix()
+
+
+def pick(names: list[str], known: dict[str, Any], changed: set[str]) -> list[str]:
+    """The modules a change touches: one that read a changed file, one that starts a process, one the map lacks.
+
+    Args:
+        names: every test module.
+        known: the map, {module: {reads, process}}.
+        changed: the changed files, under top.
+
+    Returns:
+        The picked modules, in order.
+    """
+    picked = []
+    for name in names:
+        seen = known.get(name)
+        if seen is None or seen.get("process") or changed & set(seen.get("reads", [])):
+            picked.append(name)
+    return picked
+
+
+def summary(results: list[dict[str, Any]], seconds: float, jobs: int) -> tuple[str, bool]:
+    """The run's last lines, as unittest prints them, and whether it is green.
+
+    Args:
+        results: one result per module.
+        seconds: the run's wall time.
+        jobs: the workers.
+
+    Returns:
+        (the text, True when every module passed).
+    """
+    total = {k: sum(r[k] for r in results) for k in ("run", "failures", "errors", "skipped")}
+    ok = all(r["ok"] for r in results)
+    noun = "test" if total["run"] == 1 else "tests"
+    lines = ["-" * 70, f"Ran {total['run']} {noun} in {seconds:.3f}s on {jobs} workers ({len(results)} modules)", ""]
+    skipped = f"skipped={total['skipped']}" if total["skipped"] else ""
+    if ok:
+        lines.append(f"OK ({skipped})" if skipped else "OK")
+    else:
+        parts = [f"failures={total['failures']}" if total["failures"] else "",
+                 f"errors={total['errors']}" if total["errors"] else "", skipped]
+        lines.append(f"FAILED ({', '.join(p for p in parts if p)})")
+    return "\n".join(lines), ok
+
+
+def load(path: Path) -> dict[str, Any]:
+    """The map kept by an earlier run (empty when there is none or it cannot be read).
+
+    Args:
+        path: the map file.
+
+    Returns:
+        {module: {reads, process}}.
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data.get("modules", {}) if isinstance(data, dict) else {}
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    """Run the test modules a change touches (all with --full or with no map) and print one summary.
+
+    Args:
+        argv: the command's words after the program (None: sys.argv[1:]).
+
+    Returns:
+        0 when every test passed, else 1.
+    """
+    parser = argparse.ArgumentParser(description="Run only the test modules a change touches, on all cores.")
+    parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 1)
+    parser.add_argument("--top", default=str(TOP))
+    parser.add_argument("--start", default=None, help="the folder of the tests (default: <top>/harness/tests)")
+    parser.add_argument("--map", default=None, help="the map file (default: <top>/.fast-map.json)")
+    parser.add_argument("--changed", nargs="*", default=None, help="the changed files")
+    parser.add_argument("--worker", default=None, help="(inside) run this one module and print its result as JSON")
+    parser.add_argument("--full", action="store_true", help="run every module")
+    args = parser.parse_args(argv)
+    top = Path(args.top).resolve()
+    if args.worker:
+        print(json.dumps(run_one(args.worker, str(top))))
+        return 0
+    start = Path(args.start).resolve() if args.start else top / "harness" / "tests"
+    map_path = Path(args.map) if args.map else top / ".fast-map.json"
+    names, known, began = modules(start, top), load(map_path), time.monotonic()
+    run = names
+    if args.changed is not None and not args.full:
+        run = pick(names, known, {relative(c, top) for c in args.changed})
+        print(f"Picked {len(run)} of {len(names)} modules", flush=True)
+    jobs = max(1, min(args.jobs, len(run) or 1))
+    results = []
+    if run:
+        with ThreadPoolExecutor(jobs) as pool:
+            for result in pool.map(lambda n: worker(n, top), run):
+                results.append(result)
+                if not result["ok"]:  # a failing module is shown whole, as unittest shows it
+                    print(f"=== {result['name']} ===\n{result['output']}", flush=True)
+    for r in results:
+        known[r["name"]] = {"reads": r["reads"], "process": r["process"]}
+    known = {n: known[n] for n in names if n in known}  # a module that is gone leaves the map
+    try:
+        map_path.write_text(json.dumps({"modules": known}, indent=1, sort_keys=True), encoding="utf-8")
+    except OSError as e:
+        print(f"Could not keep the map: {e}", file=sys.stderr)
+    text, ok = summary(results, time.monotonic() - began, jobs)
+    print(text, flush=True)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
