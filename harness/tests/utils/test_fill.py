@@ -1,9 +1,11 @@
 """Fill (utils/forge/fill.py): a call the harness keeps whole, and the one tag the model sends for it; one tool, one
 session, one use."""
 import unittest
+from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
 from harness.utils.forge import fill
+from harness.utils.ledger import store
 from harness.tests.e2e import copy_tree
 
 CALL = {"title": "Orchestra p7: api", "prompt": "the whole brief " * 400, "model": "claude-haiku-5-5",
@@ -52,6 +54,16 @@ class FillTest(unittest.TestCase):
         self.assertEqual(fill.tool_of("Bash"), "Bash")
         self.assertEqual(fill.codes_in({"prompt": f" {tag} ", "n": 3, "x": ["harness-fill:aaaaaaaaaaaa"]}),
                          [fill.TAG.match(tag)["code"]])  # top-level strings only
+
+    def test_complete_leaves_a_call_with_neither_as_it_is_and_refuses_what_is_not_known(self):
+        """s1.fill.complete: no storePath and no reference is no change; an unrecorded folder or a missing file says why."""
+        self.assertEqual(fill.complete(self.port, CALL), (CALL, ""))
+        with mock.patch.dict("os.environ", {store.ENV: "RootFolder0001"}):
+            call, why = fill.complete(self.port, {"parentId": {"storePath": ["proj", "P9"]}})
+            self.assertEqual(call, {"parentId": {"storePath": ["proj", "P9"]}})
+            self.assertIn("proj", why)
+        missing = f"sha256:{'0' * 64}:/nonexistent/none.db"
+        self.assertIn("none.db", fill.complete(self.port, {"base64Content": missing})[1])
 
 
 if __name__ == "__main__":

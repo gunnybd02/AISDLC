@@ -9,17 +9,21 @@ Rows of pl_notes: fill.call (target the tool, key the code, text the call as JSO
 (key the code) once the filled call ran."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
 import time
+from pathlib import Path
 from typing import Any, Optional
 
+from harness.utils.ledger.layout import held_path
 from harness.utils.ledger.store import note
 from harness.utils.shapes import PlanStore
 
 TAG = re.compile(r"^harness-fill:(?P<code>[0-9a-f]{12})$")
-KEPT, USED = "fill.call", "fill.used"
+REF = re.compile(r"^sha256:(?P<sha>[0-9a-f]{64}):(?P<path>.+)$", re.DOTALL)  # a file named by hash and path
+KEPT, USED ="fill.call", "fill.used"
 
 
 def tool_of(tool: Any) -> str:
@@ -125,7 +129,7 @@ def problem(port: PlanStore, sid: str, tool: Any, given: Any) -> str:
         return f"{tag_of(codes[0])} is kept for {row['tool']}, not {tool_of(tool)}"
     if row["sid"] != sid:
         return f"{tag_of(codes[0])} is kept for another session"
-    return ""
+    return complete(port, row["call"])[1]
 
 
 def resolve(port: PlanStore, sid: str, tool: Any, given: Any) -> Optional[tuple[str, dict[str, Any]]]:
@@ -145,6 +149,43 @@ def resolve(port: PlanStore, sid: str, tool: Any, given: Any) -> Optional[tuple[
         return None
     row = kept(port, codes[0])
     return (codes[0], row["call"]) if row else None
+
+
+def complete(port: PlanStore, call: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    """Put in a kept call what is known only now: the recorded Drive id of the store folder it names by path
+    ({"parentId": {"storePath": [...]}}) and the base64 of the file it names by reference
+    ("base64Content": "sha256:<hex>:<path>", the file must still hold that hash).
+
+    Args:
+        port: the ledger port.
+        call: the kept call.
+
+    Returns:
+        (the call to send, ""); (the call as kept, why not) when a folder is not recorded yet or a file is missing or
+        changed. A call with neither is returned as it is.
+    """
+    out = dict(call)
+    parent = call.get("parentId")
+    if isinstance(parent, dict) and isinstance(parent.get("storePath"), list):
+        names = [str(n) for n in parent["storePath"]]
+        found, known = held_path(port, names)
+        if not found or known < len(names):
+            first = names[known] if known < len(names) else "/".join(names)
+            return call, (f"the store folder {'/'.join(names)} is not recorded yet: find the folder {first} first "
+                          "(the harness reads Drive's answer and keeps its id), then send the call again")
+        out["parentId"] = found
+    content = call.get("base64Content")
+    ref = REF.match(content) if isinstance(content, str) else None
+    if ref:
+        path = ref["path"]
+        try:
+            data = Path(path).read_bytes()
+        except OSError:
+            return call, f"the file {path} is missing: make it again, then send the call again"
+        if hashlib.sha256(data).hexdigest() != ref["sha"]:
+            return call, f"the file {path} changed since the harness kept the call (its sha256 differs)"
+        out["base64Content"] = base64.b64encode(data).decode("ascii")
+    return out, ""
 
 
 def call_in(port: PlanStore, text: str) -> Optional[dict[str, Any]]:
