@@ -7,12 +7,55 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shlex
 import sys
 from pathlib import Path
 
 CODE_DIR = Path(__file__).resolve().parent.parent.parent  # the code this entry belongs to (a release, or the work tree)
 BESIDE = CODE_DIR / ".claude"  # harness/ at the repository root: the home is the .claude folder in it
 CLAUDE_DIR = Path(os.environ.get("HARNESS_HOME") or (BESIDE if BESIDE.is_dir() else CODE_DIR))  # the home (anchor.py)
+
+
+# The vault's facts, kept here because an entry may not import utils/secret/vault.py; test_session_start.py keeps them
+# equal to vault.FOLDER, vault.ENV_SH, vault.PROJECT, vault.LEGACY, vault.EXPECT and vault.projects.
+SECRETS, ENV_SH, EXPECT, LEGACY = "secrets", "env.sh", "expect.json", "vault"
+PROJECT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
+def loaded_projects(state: Path) -> list[str]:
+    """The projects whose keys are loaded (state/secrets/<project>.json), sorted: vault.projects's list."""
+    root = state / SECRETS
+    if not root.is_dir():
+        return []
+    return sorted(p.stem for p in root.glob("*.json") if p.name != EXPECT and PROJECT.match(p.stem) and p.stem != LEGACY)
+
+
+def keys_note(payload: str) -> str:
+    """Wire the session to its project's keys: one line in CLAUDE_ENV_FILE that sources state/secrets/env.sh (once),
+    and, when the project has no keys loaded, the calls that load <project>/.env (vault.hint's words). "" when it
+    fails: a start is never blocked."""
+    try:
+        data = json.loads(payload or "{}")
+        data = data if isinstance(data, dict) else {}
+        state = CLAUDE_DIR / "state"
+        env_file = os.environ.get("CLAUDE_ENV_FILE")
+        if env_file:
+            target = shlex.quote(str(state / SECRETS / ENV_SH))
+            line = f"[ ! -f {target} ] || . {target}"
+            path = Path(env_file)
+            have = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+            if line not in have:
+                with path.open("a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+        project = Path(str(data.get("cwd") or os.getcwd())).name
+        if not PROJECT.match(project) or project == LEGACY or project in loaded_projects(state):
+            return ""
+        return (f"No keys are loaded for project {project}. When the user asks to load them: find {project}/.env in "
+                f"the Drive store (search_files), run('secret', 'expect', {{fileId, project: '{project}'}}), then "
+                f"download_file_content with that fileId; its keys become variables of every later Bash command.")
+    except Exception:
+        return ""
 
 
 def main() -> int:
@@ -26,7 +69,7 @@ def main() -> int:
         sys.path.insert(0, str(CODE_DIR))
         from harness.assemble.engine.cli_live import session_began, session_update
         session_began(CLAUDE_DIR, payload)  # recorded by the code that runs now, before a newer one is put in force
-        text = session_update(CLAUDE_DIR)
+        text = f"{session_update(CLAUDE_DIR)} {keys_note(payload)}".strip()
     except BaseException as e:
         text = f"The harness was not brought up to date at session start: {type(e).__name__}: {e}"
     out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
