@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 
-from harness.utils.plan.fast import pick, relative, source_of, summary
+from harness.utils.plan.fast import may_read_tree, pick, relative, source_of, summary
 
 KNOWN = {"t.a": {"reads": ["pkg/a.py"], "process": False}, "t.b": {"reads": ["pkg/b.py"], "process": False},
          "t.c": {"reads": [], "process": True}}
@@ -22,6 +22,15 @@ class FastTest(unittest.TestCase):
     def test_relative_a_path_under_top(self):
         top = Path(__file__).resolve().parents[3]
         self.assertEqual(relative(str(top / "x" / "y.py"), top), "x/y.py")
+
+    def test_a_process_may_read_the_tree_only_when_it_can(self):
+        root = Path(__file__).resolve().parents[3]
+        popen = "subprocess.Popen"
+        self.assertTrue(may_read_tree(popen, ("python3", ["python3", "x.py"], None, None), root))
+        self.assertTrue(may_read_tree(popen, ("ls", ["ls"], str(root), None), root))
+        self.assertTrue(may_read_tree(popen, ("cat", ["cat", str(root / "a.py")], None, None), root))
+        self.assertFalse(may_read_tree(popen, ("git", ["git", "init", "-q", "/nowhere/x"], None, None), root))
+        self.assertTrue(may_read_tree("os.system", ("ls",), root))
 
     def test_summary_names_the_failures(self):
         row = {"run": 2, "failures": 1, "errors": 0, "skipped": 0, "ok": False}

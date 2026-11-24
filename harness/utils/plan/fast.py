@@ -23,6 +23,41 @@ from typing import Any, Optional
 
 TOP = Path(__file__).resolve().parents[3]  # the repository root
 PROCESS_EVENTS = {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork", "os.forkpty"}
+LEAKS = ("PYTHONPATH", "PYTHONSAFEPATH")  # settings of the runner that a test's own processes must not inherit
+
+
+def may_read_tree(event: str, args: tuple, root: Path) -> bool:
+    """Whether a process a test starts may read the tree: it runs Python, works inside the tree, or is given a path in it.
+
+    Args:
+        event: the audit event.
+        args: the event's arguments.
+        root: the top folder, resolved.
+
+    Returns:
+        False only for a process known to stay outside the tree (git in a temp folder); True when unsure.
+    """
+    if event != "subprocess.Popen":
+        return True
+    try:
+        executable, words, cwd = args[0], args[1], args[2] if len(args) > 2 else None
+        words = [words] if isinstance(words, (str, bytes, os.PathLike)) else list(words)
+        program = Path(os.fsdecode(words[0] if words else executable))
+        if program.name.lower().startswith("python") or program == Path(sys.executable):
+            return True
+        here = Path(os.fsdecode(cwd)).resolve() if cwd is not None else Path.cwd()
+        if cwd is not None and here.is_relative_to(root):
+            return True
+        for word in words[1:]:
+            w = os.fsdecode(word)
+            if w.startswith("-") or " " in w:
+                continue
+            path = Path(w) if os.path.isabs(w) else here / w
+            if (os.path.isabs(w) or path.exists()) and path.resolve().is_relative_to(root):
+                return True
+    except (TypeError, ValueError, OSError):
+        return True
+    return False
 
 
 def modules(start: Path, top: Path) -> list[str]:
@@ -74,7 +109,7 @@ def run_one(name: str, top: str) -> dict[str, Any]:
                 reads.add(Path(source_of(str(path))).resolve().relative_to(root).as_posix())
             except (ValueError, OSError):
                 pass
-        elif event in PROCESS_EVENTS:
+        elif event in PROCESS_EVENTS and may_read_tree(event, args, root):
             process.append(event)
 
     sys.addaudithook(hook)
@@ -98,9 +133,13 @@ def worker(name: str, top: Path) -> dict[str, Any]:
     Returns:
         The result of run_one; a module that cannot be run is one error.
     """
-    env = {**os.environ, "PYTHONPATH": str(top), "PYTHONSAFEPATH": "1"}
-    p = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--worker", name, "--top", str(top)],
-                       cwd=top, env=env, capture_output=True, text=True)
+    env = {k: v for k, v in os.environ.items() if k not in LEAKS}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    # -c puts the folder of the process (the top) first on the import path, as the plain suite has it; running the file
+    # by its path would put the folder of this file there instead.
+    code = "import runpy, sys; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+    p = subprocess.run([sys.executable, "-B", "-c", code, str(Path(__file__).resolve()), "--worker", name, "--top",
+                        str(top)], cwd=top, env=env, capture_output=True, text=True)
     try:
         return json.loads(p.stdout.strip().splitlines()[-1])
     except (IndexError, ValueError):
