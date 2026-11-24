@@ -12,6 +12,7 @@ the child or the orchestrator when a harness posted it, else the GitHub login) a
 - CI running, or not readable: wait;
 - CI red: send it back naming the failed checks when it has handed back, else wait while it works;
 - the handback for the head commit, CI green or none: check, then accept;
+- a merged child (accepted) whose stop order the hook never saw sent: its stop order again (orders.give);
 - else: wait.
 
 A GitHub event in a prompt of a parent with drafts, or in the answer of ReadNotifications that reads it, gets
@@ -29,6 +30,7 @@ from harness.utils.git.github import GitHubError
 from harness.utils.ledger.mask import mask
 from harness.utils.ledger.store import note
 from harness.utils.orchestra import crew
+from harness.utils.orchestra import orders
 from harness.utils.orchestra import talk
 from harness.utils.orchestra.draft import DRAFTS
 from harness.utils.shapes import PlanStore
@@ -95,10 +97,30 @@ def ring(port: PlanStore, sid: str, github: Callable[..., Any]) -> str:
     for name, pr in sorted(held.items()):
         entry = team.get(name) or {}
         if entry.get("state") in crew.ENDED:
-            out.append(f"{name}: {entry['state']}; nothing to do.")
+            out.append(ended(port, sid, name, entry["state"]))
             continue
         out.append(one(port, sid, name, pr, entry, github))
     return "\n".join(out)
+
+
+def ended(port: PlanStore, sid: str, name: str, state: str) -> str:
+    """The line of a child that has ended on GitHub's side. A merged child (accepted) whose stop order the hook never
+    saw sent gets that order again, as its send_message call; everything else is nothing to do.
+
+    Args:
+        port: the ledger port.
+        sid: the parent's session.
+        name: the child's name.
+        state: its crew state (crew.ENDED).
+
+    Returns:
+        The child's paragraph.
+    """
+    if state == crew.ACCEPTED and not orders.stop_sent(port, sid, name):
+        order = orders.give(port, sid, name, "stop")
+        if order:
+            return f"{name}: {state}; {order}"
+    return f"{name}: {state}; nothing to do."
 
 
 def one(port: PlanStore, sid: str, name: str, pr: dict[str, Any], entry: dict[str, Any],
