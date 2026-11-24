@@ -194,7 +194,7 @@ def digest(port: PlanStore, sid: str) -> str:
     ticket = port.ticket(sid)
     if not ticket or not ticket.get("plan") or not ticket["plan"].get("children"):
         return "No delegated plan in this session."
-    plan, team = ticket["plan"], ticket.get("crew") or {}
+    plan, team = tickets.numbered(ticket), ticket.get("crew") or {}  # the run's number, kept across revisions
     lines = [f"Plan {plan['id']} ({ticket.get('draft')}), {ticket.get('state')}: {len(plan['children'])} children."]
     for card in plan["children"]:
         e = team.get(card["name"], {})
