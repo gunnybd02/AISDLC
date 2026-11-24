@@ -80,16 +80,17 @@ one as superseded: to change work in hand, revise.
 
 **Parts for child sessions**: the whole procedure is the skill `orchestrate` (`guide("orchestrate", "skills")`). In
 short (`docs/05b-orchestra-cloud.md`): a full plan with `children`, each card
-`{name, unit, goal, ac, read?, change, tests?, acTests?, actions?}`; each AC names a visible case; a unit is `home`
-or a repo the plan names in `repos` (any repository, or a folder of a shared one). One "Approve" approves them all;
-then write the acceptance tests (`acTests`) and `run("orchestra", "lock", {})` keeps them (text and hash) in the
-ledger; per child, `run("orchestra", "spawn", {"name"})` gives the brief and the `create_session` call, and
+`{name, unit, goal, ac, read?, change, tests?, actions?}`; each AC names a visible case; a unit is `home`
+or a repo the plan names in `repos` (any repository, or a folder of a shared one). One "Approve" approves them all.
+You write no test: each child writes its own. `run("orchestra", "tickets", {})` opens each child's issue; per child,
+`run("orchestra", "spawn", {"name"})` gives the brief and the `create_session` call, and
 `run("orchestra", "started", {"name", "sid"})` records it (3 run at most; `run("orchestra", "status", {})`). While it
 runs no other plan opens in the session; revise it instead. When a child says "handed back":
-`run("orchestra", "check", {"name"})` (the project's CI not red, or no CI; then your own copy of the locked tests run
-on its pull request merged with the newest main), then `accept` (it merges the child into main itself) or `reject`
-with why (3 rounds). A question: `answer`. Both post a comment on its draft and
-give the signed order (fix or answer) for the child's running session: send it with `send_message` as given. When every child
+`run("orchestra", "check", {"name"})` (the project's CI not red, or no CI; then, on its pull request merged with the
+newest main, every AC needs a green test the child named for it; each AC's tests are kept in your ledger and every
+older test it changed is named), then `accept` (it merges the child into main itself) or `reject` with why (3
+rounds). A card may still name `acTests` (the old way: you write and lock them first, `run("orchestra", "lock", {})`,
+and the check runs your own copy). A question: `answer`. Both post a comment on its draft and give the signed order (fix or answer) for the child's running session: send it with `send_message` as given. When every child
 is merged or forgotten: `run("orchestra", "close", {})` closes the plan once each child's ledger copy is in the store.
 CI is the project's own: the harness never adds a CI file by itself (a plan may write one as normal work).
 
@@ -97,10 +98,14 @@ CI is the project's own: the harness never adds a CI file by itself (a plan may 
 `run("orchestra", "take", {})` first. When the brief names an issue and a ticket file, take registers you before any
 work: it gives two Drive calls (find the ticket file, download it once); the harness checks the file and the issue
 against the brief and keeps no copy; run take again. Registered, the harness posts your registration as a comment on your issue (no file,
-no commit); your card plan opens on your branch, cut from main by the orchestrator with the locked acceptance tests on it (make
-them pass, never change them: the doors refuse them, and any file outside your card's change and tests; take and push
-refuse a locked test that drifted). Every commit names #N by itself: it starts `#N <name>: `. Your merge request goes
-into main; you never push to main or merge. The orchestrator tests it with its own copy of the tests and merges it. "Registration failed": the reason is a question comment on your draft; stop at once. You talk by comments your
+no commit); your card plan opens on your branch, cut from main by the orchestrator. Write your own tests: you may
+write and commit any test file of your unit, new or older, with no door call (a file in a `tests`, `test` or
+`__tests__` folder, or named `test_*`, `*_test.*`, `*.test.*`, `*.spec.*`); register the test of each AC with
+`cli add test <file> --behavior <the AC's id> --what "AC<n>: ..."` (the card plan names its first test for every AC).
+A code file outside your card's change is refused. Locked acceptance tests, when your card has them, you make pass and
+never change (the doors refuse them; take and push refuse one that drifted). Every commit names #N by itself: it
+starts `#N <name>: `. Your merge request goes into main; you never push to main or merge. The orchestrator's check
+runs your AC tests on it merged with main, names every older test you changed, and merges it when each AC is green. "Registration failed": the reason is a question comment on your draft; stop at once. You talk by comments your
 harness posts on your draft (question, handback); the orchestrator's are there too. Nothing goes under `.harness/`.
 Then the loop of part 3, and
 `run("orchestra", "push", {})` after every step. A question: `run("orchestra", "question", {"question"})`. Last:
