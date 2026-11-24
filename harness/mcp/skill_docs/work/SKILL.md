@@ -83,8 +83,10 @@ short (`docs/05b-orchestra-cloud.md`): a full plan with `children`, each card
 `{name, unit, goal, ac, read?, change, tests?, actions?}`; each AC names a visible case; a unit is `home`
 or a repo the plan names in `repos` (any repository, or a folder of a shared one). One "Approve" approves them all.
 You write no test: each child writes its own. `run("orchestra", "tickets", {})` opens each child's issue; per child,
-`run("orchestra", "spawn", {"name"})` gives the brief and the `create_session` call, and
-`run("orchestra", "started", {"name", "sid"})` records it (3 run at most; `run("orchestra", "status", {})`). While it
+`run("orchestra", "spawn", {"name"})` gives the brief and the `create_session` call; the hook records the child from
+that call's answer, so you type no session id (`run("orchestra", "started", {"name", "sid"})` only for a session
+opened by hand; 3 run at most; `run("orchestra", "status", {})`). A harness plan's test paths must each name a module
+of their block (`utils/plan/testlayout.py`): plan_present refuses one that does not. While it
 runs no other plan opens in the session; revise it instead. When a child says "handed back":
 `run("orchestra", "check", {"name"})` (the project's CI not red, or no CI; then, on its pull request merged with the
 newest main, every AC needs a green test the child named for it; each AC's tests are kept in your ledger and every
