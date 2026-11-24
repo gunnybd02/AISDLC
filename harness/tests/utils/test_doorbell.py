@@ -157,6 +157,15 @@ class DoorbellTest(Drafts):
             with self.subTest(words=words[:30]):
                 self.assertIn(f"api (draft #5): {words}", self.ring(github))
 
+    def test_ac5_a_handback_whose_ci_runs_or_waits_gives_the_three_minute_check_in(self):
+        """AC5: doorbell: a handback whose CI runs or is waiting gives the 3-minute check-in, as it does for no CI; a
+        wait with no handback on a running CI gives none"""
+        check = 'mcp__claude-code-remote__send_later {"delay_minutes": 3, "message": "Orchestra: run('
+        for github in (FakeGitHub([run(status="queued", conclusion=None)], comments=[said(HANDBACK)]),
+                       FakeGitHub(workflow=True, comments=[said(HANDBACK)])):
+            self.assertIn(check, self.ring(github))
+        self.assertNotIn("send_later", self.ring(FakeGitHub([run(status="queued", conclusion=None)])))
+
     def test_a_handback_on_a_waiting_commit_is_never_checked_or_accepted(self):
         """s3.doorbell.ci-waiting: AC3: a handback whose CI is waiting gets 'CI has not started on <sha12>: wait', with
         no check and no accept, and the autopilot takes no step on it."""

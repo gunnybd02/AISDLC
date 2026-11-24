@@ -27,6 +27,7 @@ from harness.utils.plan import tickets
 from harness.utils.shapes import Card, PlanStore, Ticket
 
 DRAFTS = "drafts"  # the ticket's key: {name: {repo, number, url, node, watched?}}
+CONTROL = "control"  # the ticket's key: {repo, number, url, node, branch}: the one pull request the parent watches
 WATCH = "mcp__claude-code-remote__subscribe_pr_activity"
 OTHER = re.compile(r"already\s+watch|another\s+(?:claude\s+)?(?:session|agent)", re.I)  # the events go elsewhere
 READY = "mutation {{ markPullRequestReadyForReview(input: {{pullRequestId: \"{node}\"}}) {{ pullRequest {{ isDraft }} }} }}"
@@ -89,6 +90,53 @@ def open_draft(port: PlanStore, sid: str, card: Card, unit: dict[str, Any], gith
     def keep(con: sqlite3.Connection, rec: Recorder) -> None:
         fresh = tickets.latest(con, sid)
         tickets.save(con, {**fresh, DRAFTS: {**(fresh.get(DRAFTS) or {}), name: entry}})
+    port.write(keep)
+    return entry
+
+
+def open_control(port: PlanStore, sid: str, unit: dict[str, Any], github: Callable[..., Any]) -> dict[str, Any]:
+    """The parent's control pull request: branch plan/p<N> from the unit's base with one empty start commit, and one
+    draft pull request from it into that base; kept in the ticket (CONTROL). The parent watches only this one: the
+    orders to the children come as reviews on it. A second call opens no second one.
+
+    Args:
+        port: the ledger port.
+        sid: the parent's session.
+        unit: the unit's spec {repo, path, verify, base} the control branch is cut from.
+        github: call(method, path, fields?) -> the JSON answer.
+
+    Returns:
+        The control pull request {repo, number, url, node, branch}.
+
+    Raises:
+        DraftError: no repository URL, the start commit cannot be pushed, or GitHub refuses.
+    """
+    ticket = port.ticket(sid)
+    if ticket.get(CONTROL):
+        return dict(ticket[CONTROL])
+    plan, root = ticket["plan"], top(ticket["plan"]["root"]) or ""
+    into, number = unit.get("base") or "main", tickets.number(ticket)
+    url = unit.get("repo") or (git(root, "config", "--get", "remote.origin.url").strip() if root else "")
+    ref = f"plan/p{number}"
+    if not on_origin(unit, root, ref):
+        try:
+            put_files(unit, root, into, {}, f"p{number}: start of the control pull request\n\nThe orchestrator made "
+                      f"this branch from {into}; it changes no file.", target=ref)
+        except FetchError as e:
+            raise DraftError(f"the start commit of the control branch {ref} was not pushed: {str(e)[-300:]}") from e
+    try:
+        made = github("POST", f"repos/{repo_of(url)}/pulls", {
+            "head": ref, "base": into, "title": f"[p{plan['id']}] control of plan {number}"[:200], "draft": True,
+            "body": f"The control pull request of plan {number}: the orchestrator watches this one only; its orders "
+                    "to the children come as reviews here. It is never merged."})
+    except GitHubError as e:
+        raise DraftError(f"the control pull request of plan {number} was not opened: {str(e)[-300:]}") from e
+    entry = {"repo": repo_of(url), "number": made.get("number"), "url": made.get("html_url"),
+             "node": made.get("node_id"), "branch": ref}
+
+    def keep(con: sqlite3.Connection, rec: Recorder) -> None:
+        fresh = tickets.latest(con, sid)
+        tickets.save(con, {**fresh, CONTROL: entry})
     port.write(keep)
     return entry
 

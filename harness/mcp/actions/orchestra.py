@@ -155,21 +155,20 @@ class Spawn(McpAction):
             pr = drafts.open_draft(ctx.ports["plans"], sid, card, unit, ctx.ports["github"])
         except drafts.DraftError as e:
             raise ActionError(str(e)) from e
-        watch = (f"First watch its draft pull request #{pr['number']} ({pr['url']}), so a CI result of any push "
-                 f"wakes you: {drafts.WATCH} {json.dumps(drafts.watch_call(pr))}. Then ")
         prompt = briefs.brief(plan, draft, card, sid, unit, fresh.get("note", ""), rounds=limits["rounds"], start=start,
                               issue=issue, ticket_file=made, pr=pr, cloud=briefs.cloud_id(),
                               key=orders.key_for(ctx.ports["plans"], sid, card["name"]),
                               locks={p: h for p, h in locked.locked_files(ticket).items()
                                      if p in card.get("acTests", [])},  # the child's harness refuses a drifted test
-                              store_path=layout.run_path(tickets.numbered(ticket) or {}, card["name"]))  # stop copy
+                              store_path=layout.run_path(tickets.numbered(ticket) or {}, card["name"]),  # stop copy
+                              control=ticket.get(drafts.CONTROL) or None)  # orders come as reviews there
         call = briefs.create_call(plan, card, prompt, url)
         consented = (f" It opens on {model_of(card)} ({call['model']}), approved with the plan: no form is asked."
                      if sessions.plan_pass(ctx.ports["plans"], call) else "")
         where = "" if url else (" The unit's repository has no URL another machine can clone: the harness cannot "
                                 "fill source_url; tell the user.")
         short = {"title": call["title"], "prompt": fill.keep(ctx.ports["plans"], sid, "create_session", call)}
-        return (f"{watch}Child {card['name']} of plan {plan}: open it with mcp__claude-code-remote__create_session and these "
+        return (f"Child {card['name']} of plan {plan}: open it with mcp__claude-code-remote__create_session and these "
                 "arguments, exactly: the harness keeps the whole call (its brief, model, tags and source) and puts "
                 "it in place of the fill tag when the call runs. The hook then records the child as running from the "
                 "answer's session id: you type no id and make no started call. Until the answer comes it does not "
@@ -256,8 +255,14 @@ class Tickets(McpAction):
             files = issues.write_ticket(port, sid, into)
         except issues.IssueError as e:
             raise ActionError(str(e)) from e
-        plan = port.ticket(sid)["plan"]
-        return "\n".join(lines + [issues.upload_words(port, sid, plan, files, store.folder())])
+        first_card = next((c for c in own.get("children", []) if isinstance(c, dict)), {})
+        try:  # the one pull request the parent watches; a second call finds it kept and opens no second one
+            control = drafts.open_control(port, sid, unit_spec(first_card, units), ctx.ports["github"])
+        except drafts.DraftError as e:
+            raise ActionError(str(e)) from e
+        return (f"First watch the control pull request #{control['number']} ({control['url']}), so a CI result or a "
+                f"review wakes you: {drafts.WATCH} {json.dumps(drafts.watch_call(control))}. Then "
+                + "\n".join(lines + [issues.upload_words(port, sid, port.ticket(sid)["plan"], files, store.folder())]))
 
 
 class Started(McpAction):
@@ -287,9 +292,6 @@ class Started(McpAction):
         if recorded.get("sid") == child_sid and recorded.get("state") not in crew.ENDED:
             return (f"Child {args['name']} is recorded already in session {child_sid} (the hook records it from "
                     "create_session's answer): nothing changed.")
-        waiting = drafts.unwatched(ctx.ports["plans"].ticket(sid) or {}, str(args["name"]))
-        if waiting:  # with locked tests, a CI result must wake this session from the child's first push
-            raise ActionError(waiting)
         before = ctx.ports["plans"].ticket(sid)  # the crew before this child
         try:
             entry = ctx.ports["plans"].write(lambda con, rec: crew.start(con, sid, args["name"], child_sid, cap,

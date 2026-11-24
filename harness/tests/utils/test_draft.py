@@ -27,7 +27,11 @@ class FakeGitHub:
         return {"number": n, "html_url": f"https://github.com/o/r/issues/{n}"}
 
     def pulls(self):
-        return [c for c in self.calls if c[1].endswith("/pulls")]
+        """The children's drafts (the control pull request, from branch plan/p<N>, is not one)."""
+        return [c for c in self.calls if c[1].endswith("/pulls") and c[2]["head"].startswith("orch/")]
+
+    def controls(self):
+        return [c for c in self.calls if c[1].endswith("/pulls") and c[2]["head"].startswith("plan/")]
 
 
 class DraftScenario(LockedScenario):
@@ -67,15 +71,13 @@ class DraftTest(DraftScenario):
         block = json.loads(prompt[prompt.index(CARD_OPEN) + len(CARD_OPEN):prompt.index(CARD_CLOSE)])
         self.assertEqual(block["locks"], locked.locked_files(self.port.ticket("s1")))  # the hashes the child guards
         self.assertEqual(list(block["locks"]), ["orch-probe/test_hello_ac.py"])
-        self.assertNotIn(f"plan/p{self.plan}", git(self.origin, "branch", "--list"))
         self.assertIn("Issue #41: https://github.com/o/r/issues/41", git(self.origin, "log", "-1", "--format=%B", ref))
         (method, path, fields), = self.github.pulls()
         self.assertEqual((method, path), ("POST", "repos/o/r/pulls"))
         self.assertEqual((fields["head"], fields["base"], fields["draft"]), (ref, into, True))
         self.assertTrue(fields["title"].startswith(f"[p{self.plan}] hello: Add a hello module"))
-        watch = {"owner": "o", "repo": "r", "pullNumber": 5}
-        self.assertTrue(text.startswith("First watch its draft pull request #5 (https://github.com/o/r/pull/5)"))
-        self.assertIn(f"mcp__claude-code-remote__subscribe_pr_activity {json.dumps(watch)}. Then ", text)
+        self.assertTrue(text.startswith("Child hello of plan"))  # AC3: no watch call for the child's draft
+        self.assertNotIn(draft.WATCH, text)
         self.assertEqual(json.loads(text[text.index("\n{") + 1:])["title"], f"Orchestra p{self.plan}: hello")
         self.assertEqual(self.port.ticket("s1")[draft.DRAFTS]["hello"],
                          {"repo": "o/r", "number": 5, "url": "https://github.com/o/r/pull/5", "node": "PR_kw5"})
@@ -111,22 +113,36 @@ class DraftTest(DraftScenario):
         from harness.mcp.actions.orchestra import Started
         return Started().run(self.ctx_of(), {"name": "hello", "sid": "session_child0001"})
 
-    def test_started_waits_for_the_watch_the_hook_records(self):
-        """s2.draft.watch: no draft, then an unwatched one, refuse started; the answer of the watch records it."""
-        from harness.utils.contracts import ActionError
-        with self.assertRaisesRegex(ActionError, r"hello has no draft pull request yet: run\('orchestra', 'spawn'"):
-            self.started()
-        self.spawn()
-        with self.assertRaisesRegex(ActionError, r"watch the draft pull request #5 of hello first"):
-            self.started()
-        self.assertEqual(self.watch("Subscribed.", number=6), [])  # another pull request: not this child's draft
-        self.assertEqual(self.watch("Subscribed.", repo="other"), [])
-        other = self.watch("A Claude agent is already watching this PR; this session will not receive its events.")
-        self.assertIn("watched by another session or agent", other[0])
+    def test_ac3_started_neither_waits_for_nor_asks_for_a_watch_of_the_draft(self):
+        """AC3: spawn's answer gives no watch call for the child's draft, started and autostart neither wait for nor
+        ask for one"""
+        text = self.spawn()
+        self.assertNotIn(draft.WATCH, text)
+        answer = self.started()  # the draft is not watched, and started takes the child all the same
+        self.assertIn("runs in session session_child0001", answer)
+        self.assertNotIn(draft.WATCH, answer)
         self.assertNotIn("watched", self.port.ticket("s1")[draft.DRAFTS]["hello"])
-        self.assertIn("recorded your watch of the draft pull request #5 of hello", self.watch({"ok": True})[0])
-        self.assertIsInstance(self.port.ticket("s1")[draft.DRAFTS]["hello"]["watched"], int)
-        self.assertIn("runs in session session_child0001", self.started())
+
+    def test_ac1_tickets_opens_the_control_branch_and_a_draft_pull_request(self):
+        """AC1: tickets opens branch plan/p<N> from the base with one empty start commit and a draft PR into it, kept
+        in the ticket"""
+        ref = f"plan/p{self.plan}"
+        self.assertEqual(len(git(self.origin, "log", "--format=%s", f"work..{ref}").splitlines()), 1)  # one commit
+        self.assertEqual(git(self.origin, "show", "--name-only", "--format=", ref).split(), [])  # empty
+        (method, path, fields), = self.github.controls()
+        self.assertEqual((method, path), ("POST", "repos/o/r/pulls"))
+        self.assertEqual((fields["head"], fields["base"], fields["draft"]), (ref, "work", True))
+        held = self.port.ticket("s1")[draft.CONTROL]
+        self.assertEqual((held["repo"], held["number"], held["branch"]), ("o/r", 5, ref))
+
+    def test_ac2_tickets_answer_begins_with_the_watch_of_the_control_pr_and_opens_no_second(self):
+        """AC2: tickets' answer begins with the subscribe_pr_activity call for that control PR, tickets again opens no
+        second one"""
+        watch = {"owner": "o", "repo": "r", "pullNumber": 5}
+        again = Tickets().run(self.ctx_of(), {"into": str(tree(self, {}))})
+        self.assertTrue(again.startswith("First watch the control pull request #5"))
+        self.assertIn(f"mcp__claude-code-remote__subscribe_pr_activity {json.dumps(watch)}. Then ", again)
+        self.assertEqual(len(self.github.controls()), 1)  # none again
 
     def test_the_brief_and_the_record_of_the_child_name_its_draft(self):
         """s1.child.pr: spawn opens the draft first; the brief says it, and the child's role keeps it."""
@@ -181,18 +197,12 @@ class NoAcTestsTest(NoLockScenario):
         self.assertIn(f"issue #{held['issue']} {held['sha']}",
                       orders.text(held["key"], held["plan"], "hello", held["issue"], held["sha"], 1, "fix", "x"))
 
-    def test_started_is_refused_until_the_draft_is_watched(self):
-        """p96.accheck.ac3: with no lock, an issue still holds started to the watch of its draft."""
+    def test_started_does_not_wait_for_a_watch_of_the_draft(self):
+        """p104.controlpr.ac3: with an issue, started no longer holds to a watch of the child's draft."""
         from harness.mcp.actions.orchestra import Started
-        from harness.utils.contracts import ActionError
         self.prompt()
-        with self.assertRaisesRegex(ActionError, r"watch the draft pull request #5 of hello first"):
-            Started().run(self.ctx, {"name": "hello", "sid": "session_child0001"})
-        self.port.write(lambda con, rec: plan_tickets.save(con, {**plan_tickets.latest(con, "s1"), "drafts": {
-            "hello": {**self.port.ticket("s1")["drafts"]["hello"], "watched": 1}}}))
         self.assertIn("runs in session session_child0001",
                       Started().run(self.ctx, {"name": "hello", "sid": "session_child0001"}))
-        self.assertEqual(draft.unwatched({}, "hello"), "")  # no lock and no issue: nothing to wait for
 
 
 ONE = {"probe": {**UNITS["probe"], "verify": ["{python}", "{test}"]}}  # a command with {test}: one file per run

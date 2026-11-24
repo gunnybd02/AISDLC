@@ -346,9 +346,9 @@ class AutostartTest(unittest.TestCase):
             Started().run(self.ctx, {"name": "c1", "sid": "session_other0002"})
         self.assertEqual(crew.autostart(self.port, self.answer(call)), [])  # the same answer twice: nothing again
 
-    def test_ac4_the_note_gives_the_first_checkin_and_the_watch_when_not_watched(self):
-        """AC4: the hook's note gives the first check-in, as started did, and says to watch the draft when it is not
-        watched"""
+    def test_ac4_the_note_gives_the_first_checkin_and_never_a_watch_of_the_draft(self):
+        """AC4: the hook's note gives the first check-in, as started did, and never asks to watch the child's draft
+        (the parent watches only its control pull request)"""
         for name in ("c1", "c2"):
             _, call = self.spawn(name)
             ticket = self.port.ticket("s1")
@@ -359,11 +359,9 @@ class AutostartTest(unittest.TestCase):
             note = crew.autostart(self.port, self.answer(call, f"session_child000{name[1]}"))[0]
             if name == "c1":
                 self.assertIn("Orchestra check-in: run('orchestra', 'doorbell', {})", note)
-                self.assertIn(draft.WATCH, note)
-                self.assertIn('"pullNumber": 5', note)
             else:
                 self.assertNotIn("check-in", note)  # a second child: no new check-in
-                self.assertNotIn(draft.WATCH, note)  # its draft is watched
+            self.assertNotIn(draft.WATCH, note)  # watched or not, a draft is never asked for
 
     def test_ac5_spawn_says_the_hook_records_the_child_with_no_started_call(self):
         """AC5: spawn's answer says the hook records the child from the answer, with no started call"""

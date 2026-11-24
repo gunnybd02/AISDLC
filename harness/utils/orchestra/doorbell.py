@@ -184,10 +184,10 @@ def one(port: PlanStore, sid: str, name: str, pr: dict[str, Any], entry: dict[st
         step = f"it asked a question (its comment below): run('orchestra', 'answer', {{name: '{name}', text}})."
     elif state == UNKNOWN:
         step = f"the CI of {short} cannot be read ({'; '.join(failed)}): wait, then ring again."
-    elif state == RUNNING:
-        step = f"CI runs on {short}: wait."
-    elif state == WAITING:  # a workflow file is there: its run starts soon and its result wakes the parent
-        step = f"CI has not started on {short}: wait."
+    elif state == RUNNING:  # a handback gets the short check-in: the parent watches no draft, no push wakes it
+        step = f"CI runs on {short}: wait." + (f" {later()}" if receipt else "")
+    elif state == WAITING:  # a workflow file is there: its run has not started yet
+        step = f"CI has not started on {short}: wait." + (f" {later()}" if receipt else "")
     elif state == RED and receipt:
         step = (f"CI is RED on {short}: {'; '.join(failed)}. Send it back: run('orchestra', 'reject', {{name: "
                 f"'{name}', why: '<these failures>'}}).")
