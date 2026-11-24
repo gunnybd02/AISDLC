@@ -195,6 +195,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #153-#155 | Plan 93, three children of the harness repo, each in its own checkout, each merged by the autopilot after the parent's locked tests: `fast` (Sonnet, #153) `utils/plan/fast.py` runs each test module in a process of its own on `-j` workers, keeps a JSON map of the files each module opened and whether it started a process, and `--changed` picks the readers, the process modules and the new modules; `mapdir` (Haiku, #154) `verify.map_path`: the map lives in the clone's git folder; `digest` (Haiku, #155) the digest names a run and its branches by `tickets.number` |
 | #159-#160 | Plan 94, two children, each merged by the autopilot after the parent's locked tests: `fastfix` (Sonnet, #159) `fast.py` starts each module with `PYTHONPATH` and `PYTHONSAFEPATH` taken out of its environment and `PYTHONDONTWRITEBYTECODE=1`, so the tests' own processes behave as in the plain suite; `may_read_tree`: a process counts (its module always runs) only when it runs Python, works in the tree, or gets a tree path (git in a temp folder does not); `restop` (Haiku, #160) `orders.stop_sent`: the doorbell gives a merged child's stop order again until the hook saw it sent |
 | #165 | Plan 95 (part 2b), child `fillcore` (Sonnet), merged by the autopilot after the parent's locked tests: `fill.complete()` puts in a kept call the recorded Drive id of a store folder named by path (`{"storePath": [...]}`) and the base64 content of a file named by `sha256:<hex>:<path>` (hash checked); `fill.problem()` says why a tag cannot be filled, and `run_hook` adds it to the gate's reason. Nothing calls the new forms yet: `copyfill` and `folderfill` were dropped (below) |
+| #169-#170 | Plan 96, children write their own tests (the user's choice), built by two children with no test written by the parent, each merged by the autopilot on its first check: `freetests` (Haiku, #169) `files.is_test` (a `tests`, `test` or `__tests__` folder, or `test_*`, `*_test.*`, `*.test.*`, `*.spec.*`) and `free_test`: a child's card plan (`child.card_plan` sets `freeTests` and `lockedTests`; a model cannot) lets it write and commit any test file of its unit, locked tests apart; `grants.not_locked` lets the add doors take any test file for a registered child; a code file outside the card stays refused. `accheck` (Sonnet, #170) spawn registers a child by its issue with no lock, and `started` waits for its draft's watch; `utils/orchestra/proof.py`: the check of a card with no `acTests` keeps each AC's tests (text and hash, `pl_notes` `proof.test`, the ticket's `proof`), names every older test file the child changed (run too with a `{test}` command), and names an AC with no green test. The parent's own step: `proof.older` uses `files.is_test` (one owner; the two children were built side by side), and the skills and spec 05b say the new way |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -259,21 +260,25 @@ and a harness limit the user named: a child cannot register a new test. Both wer
 closed with `fillcore` only. The user's decision: fix the harness first (a child edits and commits any test of its
 unit, the harness records it; the parent writes no test first and only checks that the AC are met, then merges or sends
 back), then part 2b again.
+**Plan 96, live** (2026-11-24, children `freetests` Haiku and `accheck` Sonnet): the first run with no test written by
+the parent. Both handed back in about four and seven minutes and merged on their first check (AC 5 of 5 and 6 of 6,
+each with a registered green test, the full suite on the branch merged with main). The run used the release before
+#170, so its children were not registered by an issue (`tickets` was not called: with no lock, spawn gave no issue,
+and an order naming an issue the brief did not hold would be ignored); from #170 on, `tickets` registers every child.
 
 ## What comes next, in this order
 
-1. **Children write their own tests** (the user's decision, 2026-11-24): a child edits and commits any test file of its
-   unit, the harness records it in the ledger; the parent writes no acceptance test first; the check passes when every
-   AC has a green test on the branch merged with main, then merges, else sends it back. Built by children.
-2. **Autopilot part 2b, again** (after 1): `copyfill` and `folderfill` on the new flow: the copies, the folders and the
-   ticket uploads as short calls filled by `fill.complete()` (#165).
-3. **Autopilot part 3** (its own plan, after the user's choice): orders by pull request comment only (check first that
+1. **Autopilot part 2b, again**: `copyfill` and `folderfill` on the new flow (no test written by the parent; each
+   child changes the older tests that pin the old output itself): the copies, the folders and the ticket uploads as
+   short calls filled by `fill.complete()` (#165). Its first check proves #169-#170 live with a registered child.
+2. **Autopilot part 3** (its own plan, after the user's choice): orders by pull request comment only (check first that
    a comment by the same GitHub account wakes the child's watch), so no `send_message`; and the harness calling Drive
    with its own credential (a service account in the vault: the user's security choice), so no Drive call by hand.
-4. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
+3. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
-5. **Tell the user**: the test key files `env/AISDLC.env` and `env/Aegis.env` (fake values) belong in `AISDLC/.env`
+4. **Tell the user**: the test key files `env/AISDLC.env` and `env/Aegis.env` (fake values) belong in `AISDLC/.env`
    and `Aegis/.env` now.
-6. Older open items: a run with several children at once; spec 05 for the PC (`docs/05-orchestra.md`) is set aside;
-   two rule rows still name `python3 -m entry.cli` (it is `python3 <core>/anchor.py cli`); the shell-write gate reads a
+5. Older open items: removing the unused locked-test code (`acTests`, `lock`, `locked.py`) once the new way is
+   proven; a run with several children at once; spec 05 for the PC (`docs/05-orchestra.md`) is set aside; two rule
+   rows still name `python3 -m entry.cli` (it is `python3 <core>/anchor.py cli`); the shell-write gate reads a
    relative path from the session's kept folder, not from a `cd` in the command; `ports.py` is near the 400-line cap.

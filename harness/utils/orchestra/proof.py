@@ -20,12 +20,12 @@ from harness.utils.ledger.store import note
 from harness.utils.ledger.writes import content_hash
 from harness.utils.orchestra.fetch import rerun
 from harness.utils.plan import tickets
+from harness.utils.plan.files import is_test
 from harness.utils.shapes import Card, PlanStore, Ticket
 
 TEST = "proof.test"  # pl_notes of the parent: target = the test's path, key = its hash, text = it
 PROOF = "proof"  # the ticket's key: {child name: {"AC<n>": {path: hash}}}
 AC_WORD = re.compile(r"^\s*AC\s*(\d+)\s*[:.)-]", re.I)
-TEST_FILE = re.compile(r"(^|/)(test_[^/]*|[^/]*_test\.[^/]*|[^/]*\.(test|spec)\.[^/]*)$|(^|/)tests?/", re.I)
 
 
 def tests_by_ac(receipt: dict[str, Any], card: Card) -> dict[int, list[str]]:
@@ -84,8 +84,9 @@ def held(ticket: Ticket, name: str) -> dict[str, dict[str, str]]:
 
 
 def older(folder: str, base_sha: str, tip: str, unit_path: str = ".") -> list[str]:
-    """The older test files the child changed: test files that the base's commit already had, edited on the branch
-    (not new files). GitError is not raised: when git cannot tell, none are named.
+    """The older test files the child changed: test files (files.is_test, the one owner of what a test file is) that
+    the base's commit already had, edited on the branch (not new files). GitError is not raised: when git cannot tell,
+    none are named.
 
     Args:
         folder: the checkout (it holds both commits).
@@ -103,7 +104,7 @@ def older(folder: str, base_sha: str, tip: str, unit_path: str = ".") -> list[st
         return []
     top = str(unit_path or ".").strip("/")
     paths = [r.split("\t", 1)[1] for r in rows if r[:1] in ("M", "D") and "\t" in r]
-    return sorted(p[len(top) + 1:] if top not in ("", ".") else p for p in paths if TEST_FILE.search(p)
+    return sorted(p[len(top) + 1:] if top not in ("", ".") else p for p in paths if is_test(p)
                   and (top in ("", ".") or p.startswith(top + "/")))
 
 

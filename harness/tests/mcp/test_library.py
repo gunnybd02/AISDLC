@@ -98,12 +98,17 @@ class SkillsTest(unittest.TestCase):
                 self.assertIn(part, text, name)
 
     def test_the_skills_name_the_tickets_and_the_project_tree(self):
-        """s6.docs.tickets and s4.docs: orchestrate names orchestra.tickets after lock; store shows the project tree
-        (project, plan, child, ticket.csv, .env) and the short names; no guide sends a file to db/, tickets/ or env/."""
+        """s6.docs.tickets, s4.docs and docs.no-test-first: orchestrate says the parent writes no test and names
+        orchestra.tickets as the next call, lock only after it as the older way of a card with acTests; store shows the
+        project tree (project, plan, child, ticket.csv, .env) and the short names; no guide sends a file to db/,
+        tickets/ or env/."""
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         orchestrate, store_text, secret = lib.get("orchestrate").text, lib.get("store").text, lib.get("secret").text
         self.assertIn('run("orchestra", "tickets", {})', orchestrate)
-        self.assertLess(orchestrate.index('run("orchestra", "lock", {})'), orchestrate.index('run("orchestra", "tickets"'))
+        section = orchestrate[orchestrate.index("## 2."):orchestrate.index("## 3.")]
+        self.assertIn("You write no test", section)
+        self.assertLess(section.index('run("orchestra", "tickets", {})'), section.index('run("orchestra", "lock", {})'))
+        self.assertLess(section.index("acTests"), section.index('run("orchestra", "lock", {})'))
         for part in ("<project>/", "P<plan>-<title>/", "<child>/", "ticket.csv", ".env", "child-", "parent-",
                      "session-", "<scope>-<why>-<UTC date>-<time>-<number>.db.gz", "take no new file"):
             self.assertIn(part, store_text)
@@ -236,12 +241,13 @@ class TalkDocsTest(unittest.TestCase):
 
 class IntoMainDocsTest(unittest.TestCase):
     def test_the_skills_say_a_child_merges_into_main_after_the_parents_tests(self):
-        """s8.docs.into-main: the orchestrate and work skills say the child merges into main after the parent's tests
-        and name no plan branch, no harness ci and no form 2."""
+        """s8.docs.into-main and docs.no-test-first: the orchestrate and work skills say the child merges into main once
+        the check is green (every AC has a green test) and name no plan branch, no harness ci and no form 2."""
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         orchestrate = " ".join(lib.get("orchestrate").text.split())
         work = " ".join(lib.get("work").text.split())
-        self.assertIn("on pass accept merges it into main yourself", orchestrate)
+        self.assertIn("Green (every AC has a green test) is accepted and merged into main by the harness itself",
+                      orchestrate)
         self.assertIn("`accept` (it merges the child into main itself)", work)
         for text in (orchestrate, work):
             for old in ("plan branch", "plan/p<plan>", "harness ci", "cli ci", "form 2", "Form 2", '"land"'):

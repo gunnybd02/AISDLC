@@ -15,6 +15,12 @@
 > and its MR goes into main. CI is the project's own (set once per repo; a plan may write CI files as normal work; the
 > harness never adds one by itself; with no CI that phase is skipped). The parent tests each MR with its own copy of
 > the locked tests and merges it itself on pass (`accept`); `close` ends the plan. No harness ci, no form 2, no land.
+> Changed by the user on 2026-11-24 (PRs 169, 170): **children write their own tests**. The parent writes no test
+> first: a card names its AC, a child may write and commit any test file of its unit (new or older; `files.is_test`,
+> `free_test`), and a code file outside its card stays refused. A child with an issue is registered by it with no
+> lock. The check counts one green test per AC (an active behaviour `AC<n>: ...`), keeps each AC's tests (text and
+> hash) in the parent's ledger and names every older test file the child changed (`utils/orchestra/proof.py`); green
+> is merged, else the child is sent back. `acTests` and `lock` stay as the older way, unused by default.
 
 ## 1. Why spec 05 changes here
 
@@ -285,3 +291,8 @@ search before close or remove reads every folder: `'<store folder>' in ancestors
   ledger, nothing pushed). The child's start commit adds a locked copy; its doors refuse those files, and take and
   push refuse a copy that drifted. The parent runs its own copy at check, so a changed copy cannot pass. Since PR 103
   each child merges into main on the parent's tests; no plan branch, and CI is the project's own.
+- Since PRs 169-170 (the user's choice) the parent writes no test by default, so a child's own tests prove its AC. What
+  that trusts: a test named for an AC really tests it, and an older test the child changed was not weakened to pass.
+  What the harness does about it: the check keeps the text and hash of each AC test (what proved the AC, for later
+  reading), names every older test file changed (the parent reads one that pins a guard or a gate and tells the user),
+  and still reruns the tests itself on the branch merged with the newest base.
