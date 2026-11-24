@@ -13,10 +13,11 @@ from harness.utils.orchestra import child, crew
 from harness.utils.plan import desk, home
 from harness.utils.plan import render, testlayout
 from harness.utils.plan.item_checks import repo_key
+from harness.utils.plan.ship import ShipError, plan_merge
 from harness.utils.shapes import PlanItems, Revision
 
 ACTIONS = [("plan.plan_present", "PlanPresent"), ("plan.plan_revise", "PlanRevise"), ("plan.plan_show", "PlanShow"),
-           ("plan.plan_status", "PlanStatus"), ("plan.plan_drop", "PlanDrop")]
+           ("plan.plan_status", "PlanStatus"), ("plan.plan_drop", "PlanDrop"), ("plan.merge", "PlanMerge")]
 NOT_KEPT = "The plan was not kept: "
 HARNESS_FILES = (".claude/", "harness/")  # the files of the harness home, in either layout (utils/plan/home.py)
 
@@ -271,6 +272,29 @@ class PlanStatus(McpAction):
         lines.append(f"Ticket {ticket['id']}: {state}, phase {ticket['phase']}, plan {ticket.get('draft') or '-'} "
                      f"(no {plan.get('id', '-')}, rev {plan.get('rev', '-')}), commits {len(ticket['commits'])}")
         return "\n".join(lines)
+
+
+class PlanMerge(McpAction):
+    """plan.merge: the plan's own pull request merged on green CI, which closes the plan."""
+    block, name, effect = "plan", "merge", WRITE
+    summary = ("Merge the plan's own pull request in Deliver: its head is the plan's last commit, its base the plan's, "
+               "CI green (none, red or running: refused, nothing merged); a plan without children then closes "
+               "delivered and gives its plan-close ledger copy, a parent's plan stays open for orchestra close")
+    args_schema = {"type": "object", "properties": {"pr": {"type": "integer"}}, "required": ["pr"]}
+    needs = ("plans", "session", "github", "store")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Merge the pull request (utils/plan/ship.plan_merge). ActionError in a child session (it never merges) or
+        when the merge is refused."""
+        sid = session_of(ctx)
+        refused = child.refusal(ctx.ports["plans"].ticket(sid), "never merges: the orchestrator merges its pull request")
+        if refused:
+            raise ActionError(refused)
+        try:
+            return plan_merge(ctx.ports["plans"], sid, args["pr"], ctx.ports["github"], str(ctx.ports["store"]() or ""),
+                              os.getcwd())
+        except ShipError as e:
+            raise ActionError(str(e)) from e
 
 
 class PlanDrop(McpAction):

@@ -11,9 +11,16 @@ import re
 import time
 import uuid
 from collections.abc import Iterable
-from typing import Optional
+from collections.abc import Callable
+from typing import Any, Optional
 
 from harness.utils.contracts import asked, refused
+from harness.utils.git.github import GitHubError, repo_of
+from harness.utils.orchestra import land
+from harness.utils.orchestra.doorbell import GREEN, NONE, RED, ci_state
+from harness.utils.orchestra.draft import ready_pr
+from harness.utils.plan import home
+from harness.utils.plan.item_checks import repo_key
 from harness.utils.git.asks import take
 from harness.utils.git.branches import current
 from harness.utils.git.commit import commit
@@ -141,6 +148,99 @@ def git_push(port: PlanStore, sid: str, judge: GitJudge) -> str:
         raise ShipError(f"git push failed (exit {code}): {out.strip()[-500:]}")
     audit(port, sid, ticket, "push", repo, branch, head(repo))
     return f"Pushed {branch} ({head(repo)[:12]}) to origin.\n{out.strip()[-1000:]}"
+
+
+def base_branch(plan: ApprovedPlan, origin: str) -> str:
+    """The branch the plan's pull request must go into: the base of the plan's repo that is the clone's origin (else
+    the only repo, else main).
+
+    Args:
+        plan: the plan in force (its repos name each base).
+        origin: the URL of the clone's origin remote.
+
+    Returns:
+        The branch name.
+    """
+    repos = plan.get("repos") or {}
+    spec = next((s for s in repos.values() if origin and repo_key(s.get("url", "")) == repo_key(origin)), None)
+    if spec is None and len(repos) == 1:
+        spec = next(iter(repos.values()))
+    return str((spec or {}).get("base") or "main")
+
+
+def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any], folder: str = "",
+               into: str = "") -> str:
+    """Merge the plan's own pull request on green CI, at the plan's last commit, into the plan's base; a plan without
+    children then closes delivered (the merge is its delivery), and a delegated parent's plan stays open for
+    orchestra close. The user's approval of the plan covers this merge: it runs in harness code, as accept's does.
+
+    Args:
+        port: the harness ledger (plans, tickets, audit rows).
+        sid: the Claude Code session id.
+        pr: the pull request's number.
+        github: call(method, path, fields?) -> the JSON answer (utils/git/github.call).
+        folder: the store's Drive folder; "" when none is set.
+        into: the session's working folder, where the plan-close copy is made.
+
+    Returns:
+        The merge commit, and for a closed plan the plan-close ledger copy (utils/orchestra/land.own_copy).
+
+    Raises:
+        ShipError: no plan in force, not in Deliver, a bad pull request number, the pull request closed, its head not
+            the plan's last commit, another base, CI red or not green yet (nothing is merged), or GitHub refuses.
+    """
+    ticket, plan = in_force(port, sid)
+    if ticket["phase"] != DELIVER:
+        raise ShipError(f"merge-wrong-phase: a plan merges in Deliver, after its last step (it is in {ticket['phase']})")
+    try:
+        number = int(str(pr).strip().lstrip("#"))
+    except ValueError:
+        number = 0
+    if number < 1:
+        raise ShipError("merge-bad-pr: pr is the number of the plan's pull request")
+    repo = top(plan["root"])
+    origin = home.origin_of(plan["root"]) if repo else ""
+    try:
+        slug = repo_of(origin)
+    except GitHubError as e:
+        raise ShipError(f"merge-no-github: the plan's repository has no GitHub origin ({e})") from e
+    last = (ticket.get("commits") or [""])[-1]
+    path = f"repos/{slug}/pulls/{number}"
+    try:
+        found = github("GET", path) or {}
+        head, base = str((found.get("head") or {}).get("sha") or ""), str((found.get("base") or {}).get("ref") or "")
+        if found.get("state") != "open" or found.get("merged"):
+            raise ShipError(f"merge-pr-closed: #{number} is {'merged' if found.get('merged') else found.get('state')}: "
+                            "nothing is merged")
+        if not last or head != last:
+            raise ShipError(f"merge-head-moved: the head of #{number} is {head[:12] or 'unknown'}, not the plan's last "
+                            f"commit {last[:12] or 'none'}: push the plan's branch, then merge again")
+        want = base_branch(plan, origin)
+        if base != want:
+            raise ShipError(f"merge-wrong-base: #{number} goes into {base or 'unknown'}, not {want}: nothing is merged")
+        state, failed = ci_state(github, slug, head)
+        parent = bool(plan.get("children"))
+        if state == RED:
+            raise ShipError(f"merge-ci-red: CI of #{number} is red ({', '.join(failed)}): fix it, push, then merge again")
+        if state != GREEN and not (state == NONE and parent):
+            raise ShipError(f"merge-ci-wait: CI of #{number} is {state}"
+                            + (f" ({'; '.join(failed)})" if failed else "")
+                            + ": wait for it to be green, then merge again; nothing is merged")
+        if found.get("draft"):
+            ready_pr({"repo": slug, "number": number, "node": found.get("node_id")}, github)
+        done = github("PUT", f"{path}/merge", {"merge_method": "merge", "sha": head,
+                                               "commit_title": f"Merge pull request #{number} of plan {plan['id']}"}) or {}
+    except GitHubError as e:
+        raise ShipError(f"merge-github: #{number} was not merged ({str(e)[-200:]}): nothing is merged") from e
+    merged = str(done.get("sha") or "")
+    ci = "no CI ran on it" if state == NONE else "CI green"
+    audit(port, sid, ticket, "merge", repo, current(repo) if repo else "", head, remote_ref=f"{slug}#{number}")
+    line = f"Merged #{number} into {base} at {head[:12]} ({ci}); merge commit {merged[:12]}."
+    if parent:
+        return f"{line} The plan stays open: run('orchestra', 'close', {{}}) ends it when every child is merged."
+    port.close_plan(sid, ticket, tickets.DELIVERED, [f"Merged #{number} into {base}, merge commit {merged}; {ci}."])
+    return "\n".join([line, f"Plan {plan['id']} ({ticket['draft']}) is delivered."]
+                     + ([land.own_copy(port, sid, folder, into)] if folder else []))
 
 
 def mr_code(repo: str, branch: str, target: str, title: str, description: str) -> str:

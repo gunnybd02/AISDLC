@@ -14,19 +14,6 @@ from harness.utils.ledger.recorder import Recorder
 from harness.utils.shapes import ApprovedPlan, Revision, Ticket
 
 
-def home_plan(plan: ApprovedPlan) -> bool:
-    """A plan of the home only (services none or agent-code): it closes itself after its last step; a plan of a unit
-    stays in deliver for its push and merge request.
-
-    Args:
-        plan: the plan in force (ApprovedPlan).
-
-    Returns:
-        True when the plan touches no unit.
-    """
-    return set(plan.get("services") or ["agent-code"]) <= {"none", "agent-code"}
-
-
 def closure(con: sqlite3.Connection, sid: str, ticket: Ticket, choice: str, facts: list[str]) -> None:
     """Keep the closing of a plan's ticket (pl_plan_closures): the choice, the facts the ledger held then, and what
     the ticket declares that the ledger does not show. One row per close, never changed.
@@ -96,11 +83,8 @@ class TicketPort(LedgerCore):
             done = {**fresh, "commits": fresh["commits"] + shas, "noted": [],
                     "stepCommits": {**fresh.get("stepCommits", {}), step: fresh.get("stepCommits", {}).get(step, []) + shas}}
             done = {**done, "phase": "deliver"} if fixing else tickets.move(done)
-            if not fixing and done["phase"] == "deliver" and not plan.get("children") and home_plan(plan) \
-                    and not fresh.get("child"):  # a child's card plan waits in deliver for its handback
-                done = {**done, "state": tickets.CLOSED, "closeReason": tickets.DELIVERED}
-                self.event(con, rec, plan["plan_id"], "delivered", plan["rev"], plan["id"], sid)
-                closure(con, sid, done, tickets.DELIVERED, ["Closed by its last step, with no form."])
+            # after the last step every plan waits in deliver: its pull request is merged on green CI by plan.merge, and
+            # only that merge closes it (a child's card plan waits for its handback, a parent's for orchestra close)
             return tickets.save(con, done)
         return self.write(change)
 

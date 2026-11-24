@@ -62,7 +62,7 @@ class ShipTest(unittest.TestCase):
         self.assertIn("call step_done", self.commit(["a.py"]))
         self.assertEqual(self.port.ticket("s1")["noted"], [git(self.repo, "rev-parse", "HEAD").strip()])
         self.assertIn("Adopted", step_done(self.port, "s1", "Set X"))
-        self.assertEqual(self.port.ticket("s1")["closeReason"], "delivered")
+        self.assertEqual((self.port.ticket("s1")["state"], self.port.ticket("s1")["phase"]), ("open", "deliver"))
 
     def test_no_commit_without_a_plan_or_on_a_protected_branch(self):
         self.refused("git-commit-no-plan", lambda: git_commit(self.port, "s9", ["a.py"], "m", self.commit_judge))
@@ -103,6 +103,102 @@ class ShipTest(unittest.TestCase):
         self.assertEqual(made.call_args.args[2:5], ("work", "main", "Set X"))
         self.assertEqual([r["kind"] for r in self.port.rows("SELECT kind FROM pl_git_audit ORDER BY at, rowid")],
                          ["push", "mr"])
+
+
+class MergeTest(unittest.TestCase):
+    """p102.planmerge: plan.merge merges the plan's own pull request on green CI and only then closes the plan."""
+
+    def setUp(self):
+        ShipTest.setUp(self)  # the same plan, repository and ledger
+        self.into = tree(self, {})
+        (self.repo / "a.py").write_text("X = 2\n", encoding="utf-8")
+        verify(self.port, [], self.plan_id)
+        step_done(self.port, "s1", "Set X")
+        self.sha = git(self.repo, "rev-parse", "HEAD").strip()
+        self.pr = {"state": "open", "merged": False, "draft": False, "head": {"sha": self.sha}, "base": {"ref": "main"}}
+        self.runs, self.calls = [{"name": "tests", "status": "completed", "conclusion": "success"}], []
+        patch = mock.patch.object(ship.home, "origin_of", return_value="https://github.com/o/r")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def github(self, method, path, fields=None):
+        self.calls.append((method, path))
+        if path.endswith("/merge"):
+            return {"sha": "m" * 40}
+        if "/check-runs" in path:
+            return {"check_runs": self.runs}
+        if path.endswith("/status"):
+            return {"statuses": []}
+        return self.pr
+
+    def merge(self, folder="", sid="s1"):
+        return ship.plan_merge(self.port, sid, 7, self.github, folder, str(self.into))
+
+    def merged(self):
+        return any(c[0] == "PUT" for c in self.calls)
+
+    def refused(self, why):
+        with self.assertRaises(ShipError) as caught:
+            self.merge()
+        self.assertIn(why, str(caught.exception))
+        self.assertFalse(self.merged())  # nothing is merged
+        self.assertEqual(self.port.ticket("s1")["state"], "open")  # and the plan stays open
+
+    def test_ac2_green_ci_merges_at_the_last_commit_and_closes_the_plan(self):
+        """AC2: head = the plan's last commit, base = the plan's base, CI green: merged at that sha, closed delivered."""
+        text = self.merge()
+        self.assertIn(("PUT", "repos/o/r/pulls/7/merge"), self.calls)
+        ticket = self.port.ticket("s1")
+        self.assertEqual((ticket["state"], ticket["closeReason"]), ("closed", "delivered"))
+        self.assertIn(self.sha[:12], text)
+        self.assertEqual([r["event"] for r in self.port.rows("SELECT event FROM pl_plan_events WHERE plan_id = ? ORDER BY n",
+                                                              (self.plan_id,))][-1], "delivered")
+        self.assertEqual([r["kind"] for r in self.port.rows("SELECT kind FROM pl_git_audit")], ["merge"])
+
+    def test_ac3_the_answer_names_the_merge_commit_and_gives_the_plan_close_copy(self):
+        """AC3: the merge commit, and the plan-close ledger copy as orchestra close gives it."""
+        text = self.merge(folder="STORE")
+        self.assertIn("merge commit " + "m" * 12, text)
+        self.assertIn("is delivered", text)
+        self.assertIn("plan-close", text)
+        self.assertEqual(len(list(self.into.glob("**/*plan-close*.db.gz"))), 1)
+
+    def test_ac4_red_or_not_green_ci_is_refused_naming_the_failed_checks(self):
+        """AC4: red names the failed checks; running and none wait; nothing is merged and the plan stays open."""
+        self.runs = [{"name": "tests", "status": "completed", "conclusion": "failure", "html_url": "https://x/1"}]
+        self.refused("merge-ci-red: CI of #7 is red (tests (https://x/1))")
+        self.runs = [{"name": "tests", "status": "in_progress"}]
+        self.refused("merge-ci-wait: CI of #7 is running")
+        self.runs = []
+        self.refused("merge-ci-wait: CI of #7 is none")
+
+    def test_ac5_a_pull_request_that_is_not_the_plans_is_refused(self):
+        """AC5: no plan, not in Deliver, closed, head not the last commit, base not the plan's: nothing is merged."""
+        with self.assertRaises(ShipError) as caught:
+            self.merge(sid="s9")
+        self.assertIn("no plan in force", str(caught.exception))
+        self.pr = {**self.pr, "state": "closed"}
+        self.refused("merge-pr-closed")
+        self.pr = {**self.pr, "state": "open", "head": {"sha": "f" * 40}}
+        self.refused("merge-head-moved")
+        self.pr = {**self.pr, "head": {"sha": self.sha}, "base": {"ref": "other"}}
+        self.refused("merge-wrong-base: #7 goes into other, not main")
+        self.port.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, "s1"), "phase": "execute"}))
+        self.pr = {**self.pr, "base": {"ref": "main"}}
+        self.refused("merge-wrong-phase")
+
+    def test_ac6_a_parents_own_pull_request_merges_but_its_plan_stays_open(self):
+        """AC6: an orchestra parent's PR merges the same way and its plan stays open; CI none merges, saying so."""
+        def parent(con, rec):
+            fresh = tickets.latest(con, "s1")
+            tickets.save(con, {**fresh, "plan": {**fresh["plan"], "children": [{"name": "c"}]}})
+        self.port.write(parent)
+        self.runs = []
+        text = self.merge()
+        self.assertTrue(self.merged())
+        self.assertIn("no CI ran", text)
+        self.assertIn("orchestra", text)
+        self.assertEqual(self.port.ticket("s1")["state"], "open")
 
 
 if __name__ == "__main__":

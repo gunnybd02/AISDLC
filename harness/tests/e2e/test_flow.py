@@ -83,16 +83,13 @@ class OneFlowTest(unittest.TestCase):
         self.assertEqual(flow.decision("Bash", {"command": "git commit -m 'Set X'"}), "deny")
         self.assertIn("no green verify", flow.mcp("plan", "step_done", {"message": "Set X"}))
         self.assertIn("verify passed", flow.mcp("verify", "run", {"plan": plan_id}))
-        self.assertIn("delivered", flow.mcp("plan", "step_done", {"message": "Set X"}))
-
-        # delivered: a new edit needs a new plan
-        self.assertEqual(flow.decision("Write", write_a), "deny")
+        self.assertIn("stays open in Deliver", flow.mcp("plan", "step_done", {"message": "Set X"}))
 
         # the ledger holds the whole story, chained rows unbroken
         ledger = Ledger.open(claude_dir / "state" / "harness.db")
         events = [r["event"] for r in ledger.all("SELECT event FROM pl_plan_events WHERE plan_id = ? ORDER BY n",
                                                  (plan_id,))]
-        self.assertEqual(events, ["waiting", "approved", "executing", "delivered"])
+        self.assertEqual(events, ["waiting", "approved", "executing"])  # delivered only by the merge of its pull request
         self.assertEqual(ledger.one("SELECT ok FROM pl_verify")["ok"], 1)
         head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
         self.assertEqual(ledger.one("SELECT commit_sha FROM rec_commits")["commit_sha"], head.strip())

@@ -1,6 +1,6 @@
 """Steps (docs 04, section 6): step_done {message} commits the current step of the session's plan, then opens the next;
-the last step moves the ticket to deliver, and a home plan then closes delivered with no form (close_home). The
-harness is the one writer of these commits. Refused, in order:
+the last step moves the ticket to deliver, where the plan stays open until its pull request is merged on green CI
+(plan.merge, utils/plan/ship.py), which closes it delivered. The harness is the one writer of these commits. Refused, in order:
 - step-no-message: no message;            - no plan in force, or the ticket is not in execute;
 - the repository moved: HEAD is not the commit of the approval or the plan's own last commit (a new repository,
   utils/git/facts.new_repo, has none: its first step makes the root commit, on main too, and git.run pushes it
@@ -215,7 +215,11 @@ def done_text(after: Ticket, n: int, steps: list[Step], head_line: str) -> str:
         return f"{head_line} The last step is done; the plan is delivered and its ticket is closed (no form is asked)."
     if after["phase"] == "execute":
         return f"{head_line} Step {n + 1} is done; step {after['step'] + 1} of {len(steps)} is open."
-    return f"{head_line} The last step is done; the ticket is in Deliver: push it (git.push) and open its merge request."
+    if after.get("child"):  # a child's card plan waits in Deliver for its handback
+        return f"{head_line} The last step is done; the ticket is in Deliver: push it (git.push) and open its merge request."
+    return (f"{head_line} The last step is done; the plan stays open in Deliver until its pull request is merged: push "
+            "the branch, open the pull request into the plan's base, wait for green CI, then run('plan', 'merge', "
+            "{pr: <its number>}); that merge closes the plan.")
 
 
 def committed_files(repo: str, plan: ApprovedPlan, sha: str) -> list[str]:
