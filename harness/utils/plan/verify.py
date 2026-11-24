@@ -22,7 +22,8 @@ VERIFY_TIMEOUT = 600
 MAX_TIMEOUT = 3600
 MAIN = "main"  # the base the branch's changed files are read against
 FAST = str(Path(__file__).with_name("fast.py"))  # the runner a plain unittest discover goes through
-FAST_MAP = "fast_map.json"  # {changed path: [test modules]} in the run folder; none: a change the map cannot place runs all
+FAST_MAP = "fast_map.json"  # {changed path: [test modules]} in a folder that is in no clone; none: a change the map cannot place runs all
+CLONE_MAP = "harness-fast-map.json"  # the same map, kept in the git folder of a clone (never in its work tree)
 
 
 def changed_files(root: str | Path, base: str) -> Optional[list[str]]:
@@ -43,6 +44,23 @@ def changed_files(root: str | Path, base: str) -> Optional[list[str]]:
     except GitError:
         return None
     return sorted({p for p in diff + new if p})
+
+
+def map_path(root: str | Path) -> str:
+    """The absolute path of the fast runner's map for root: in the git folder of the clone holding root (so it never
+    shows as a file in the work tree), else fast_map.json in root itself.
+
+    Args:
+        root: the folder the tests run in (a repository, or a folder in one).
+
+    Returns:
+        The absolute path of the map file.
+    """
+    try:
+        gitdir = git(root, "rev-parse", "--absolute-git-dir").strip()
+    except GitError:
+        return os.path.join(os.path.abspath(root), FAST_MAP)
+    return os.path.join(gitdir, CLONE_MAP)
 
 
 def fast_command(command: Sequence[str], files: Optional[Sequence[str]], full: bool, map_path: str) -> list[str]:
@@ -221,7 +239,7 @@ def fast_of(plan: ApprovedPlan, command: Sequence[str], full: bool = False) -> l
     """
     if not Path(FAST).is_file():  # no runner in this checkout yet: the command runs as given
         return list(command)
-    return fast_command(command, changed_files(plan["root"], MAIN), full, FAST_MAP)
+    return fast_command(command, changed_files(plan["root"], MAIN), full, map_path(plan["root"]))
 
 
 def verify(port: PlanStore, command: Sequence[str], plan_id: str, full: bool = False) -> str:
