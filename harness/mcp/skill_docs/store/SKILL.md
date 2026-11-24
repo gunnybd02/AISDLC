@@ -25,10 +25,16 @@ One upload covers everything before it: at most one per checkpoint, never one pe
    is exactly the harness's, gzips it (`<name>.db.gz`: one Drive call carries about 3 MB of file), and answers with
    one Drive call.
 2. Make that call with the Google Drive tool `create_file` (its name may show the connector's id in place of
-   `Google_Drive`), with exactly the values of the answer. Each copy goes to its folder of the project tree (the
-   table below). When no Drive answer showed a level of that folder yet, the answer first says to find it
-   (`search_files`) or make it (`create_file` with `contentMimeType application/vnd.google-apps.folder`), one level at
-   a time; the harness reads Drive's answer and keeps each id, so the next export names it.
+   `Google_Drive`), exactly as the answer gives it. In a session the answer gives a **short call**: its only value is
+   a fill tag, `title: harness-fill:<12 hex>`. The harness keeps the whole call (the copy's title, its folder by path,
+   gzip, no conversion, the file by `sha256:` reference) and the hook puts it in place of the tag when the call runs:
+   the folder's recorded Drive id and the file's content (`utils/forge/fill.py`); you never copy a folder id or a
+   file reference. Each copy goes to its folder of the project tree (the table below). When no Drive answer showed a
+   level of that folder yet, the answer first gives two short calls for the first level not known: `search_files`
+   with a tag as its `query`, and, when Drive lists none, `create_file` with a tag as its `title`. The harness reads
+   Drive's answer, keeps the folder's id and says the next level's two short calls in its note; the upload's call is
+   refused until every level is known (the reason names the folder to find first). A copy with no session, or into a
+   folder given by hand, gives the whole call, with these values:
    | Field | Value |
    |---|---|
    | `title` | the short name the answer gives |
@@ -93,9 +99,10 @@ the slice starts). Tables with no time column stay whole. To read a whole sessio
 Every copy and every ticket goes in this tree. Older folders (`db/`, `tickets/`, `env/`, files in the store folder
 itself) take no new file and stay as they are: the store only grows.
 
-The answers name each folder to find or make, one level at a time (`search_files`, then `create_file` with
-`contentMimeType application/vnd.google-apps.folder` when Drive lists none); the hook reads Drive's answers and keeps
-each folder's id, so the next call names it.
+The answers name each folder to find or make, one level at a time, as two short calls (`search_files`, then
+`create_file` when Drive lists none, each with one fill tag); the hook fills each with the real parent id, reads
+Drive's answer, keeps the folder's id and says the next level's calls. Ticket uploads (`orchestra tickets`) are short
+calls too, their folder named by path. A child's own ticket search at take still gives the whole calls.
 
 ## Copies of an orchestra run
 A child's copies are `child-...` files in its own folder; the folder tells whose they are. A Drive search, name
