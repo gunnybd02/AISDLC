@@ -1,7 +1,7 @@
 """Layout: the store as one tree per project (the user's design of 2026-11-22). Every ledger copy and ticket goes in
 it; the store's old db and tickets folders take no new file:
 
-  store/<project>/                             a copy made while no plan is open (session-...)
+  store/<project>/sessions/                    a session's copy made while no plan is open (session-...)
   store/<project>/P<plan>-<title>/             a normal plan's copies (plan-...), an orchestra parent's (parent-...)
   store/<project>/P<plan>-<title>/<child>/     a child's ticket.csv and its copies (child-...)
 
@@ -75,7 +75,7 @@ def plan_path(repo_url: str, plan: int | str, title: str, child: str = "") -> li
 def scope_path(ticket: Optional[Ticket], reason: str, repo: str = "") -> tuple[str, list[str]]:
     """The scope of a ledger copy and the folder it goes to: a child's copy to its subtask folder (the path its brief
     names), an orchestra parent's or a normal plan's to its plan's folder while the plan is open (and at its close),
-    any other copy to its project's folder.
+    any other (a session's copy while no plan is open) to its project's sessions folder.
 
     Args:
         ticket: the session's newest ticket.
@@ -94,14 +94,36 @@ def scope_path(ticket: Optional[Ticket], reason: str, repo: str = "") -> tuple[s
         return "child", ([str(n) for n in path] if isinstance(path, list) and path else [project])
     if plan and (ticket.get("state") == "open" or reason == "plan-close") and run_path(plan):
         return ("parent" if plan.get("children") else "plan"), run_path(plan)
-    return "session", [project]
+    return "session", [project, "sessions"]
+
+
+def newest_copy(port: PlanStore, before: Optional[int] = None) -> int:
+    """The time of the newest copy this ledger made that the store holds: a store.export record of this ledger with a
+    store.uploaded row for its number (a child's copy in the store has no export record here, so it does not count).
+
+    Args:
+        port: the harness ledger.
+        before: only a copy made before this time, in ms; None for the newest of all.
+
+    Returns:
+        The copy's time in ms, or 0 when none is.
+    """
+    rows = port.rows("SELECT e.text, e.at FROM pl_notes e WHERE e.kind = ? AND EXISTS "
+                     "(SELECT 1 FROM pl_notes u WHERE u.kind = ? AND u.key = e.key) ORDER BY e.at DESC, e.rowid DESC",
+                     (EXPORT, UPLOADED))
+    for row in rows:
+        at = int(json.loads(row["text"] or "{}").get("at") or row["at"] or 0)
+        if before is None or at < before:
+            return at
+    return 0
 
 
 def since_of(port: PlanStore, ticket: Optional[Ticket], scope: str) -> int:
-    """Where a copy's slice starts (export.sliced): a plan, parent or child copy from its plan's first event (the
-    ticket's draft: presented, revised, approved...); a session copy from when the newest session copy the store holds
-    was made (a copy from before slices counts as one), so session copies follow one another with no gap and each
-    holds only what is new; 0 (the whole ledger) when the store holds none.
+    """Where a copy's slice starts (export.sliced). A session copy starts when the newest copy this ledger made and the
+    store holds was made, of any kind, so copies follow one another with no gap; 0 (the whole ledger) when there is
+    none. A child copy starts at its plan's first event (the ticket's draft: presented, revised, approved...). A plan
+    or parent copy starts at the newest copy made before that first event, so the rows from before the plan are kept
+    once, in a copy; 0 when there is none.
 
     Args:
         port: the harness ledger.
@@ -112,16 +134,14 @@ def since_of(port: PlanStore, ticket: Optional[Ticket], scope: str) -> int:
         The time in ms, or 0.
     """
     if scope == "session":
-        for row in port.rows("SELECT key FROM pl_notes WHERE kind = ? ORDER BY at DESC, rowid DESC", (UPLOADED,)):
-            made = port.rows("SELECT text FROM pl_notes WHERE kind = ? AND key = ? LIMIT 1", (EXPORT, row["key"]))
-            record = json.loads(made[0]["text"]) if made else {}
-            if str(record.get("name") or "session-").startswith("session-"):
-                return int(record.get("at") or 0)
-        return 0
+        return newest_copy(port)
     draft = (ticket or {}).get("draft") or ((ticket or {}).get("child") or {}).get("draft") or ""
     rows = port.rows("SELECT MIN(at) AS at FROM (SELECT at FROM pl_plan_events WHERE plan_id = ? UNION ALL "
                      "SELECT at FROM pl_plan_revs WHERE plan_id = ?)", (draft, draft)) if draft else []
-    return int(rows[0]["at"] or 0) if rows else 0
+    first = int(rows[0]["at"] or 0) if rows else 0
+    if scope == "child" or not first:
+        return first
+    return newest_copy(port, first)
 
 
 def short_name(scope: str, reason: str, at_ms: int, seq: int) -> str:

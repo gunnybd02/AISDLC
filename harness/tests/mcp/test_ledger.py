@@ -92,7 +92,7 @@ class ExportActionTest(unittest.TestCase):
         first = self.export("folder-from-env-1")
         self.assertFalse(first.is_error, first.text)
         self.assertIn("parentId = 'folder-from-env-1'", self.queries())  # its project folder is found (or made) first
-        self.assertEqual(self.kept(first)["parentId"], {"storePath": ["project"]})  # the kept call: the project's folder
+        self.assertEqual(self.kept(first)["parentId"], {"storePath": ["project", "sessions"]})  # its project's sessions folder
         self.assertRegex(self.kept(first)["title"], r"^session-manual-\d{4}-\d\d-\d\d-\d{4}-1\.db\.gz$")
         result = self.export("folder-from-env-1", folder="folder-given-22", reason="push")
         self.assertFalse(result.is_error, result.text)
@@ -130,8 +130,8 @@ class ExportActionTest(unittest.TestCase):
             self.assertNotIn("db folder", result.text)
             kept = self.kept(result)
             return kept["parentId"]["storePath"][-1], kept["title"], result.text  # the folder's name, the title
-        where, name, _ = placed(reason="stop")  # no plan, no role: the project's own folder
-        self.assertEqual(where, "project")
+        where, name, _ = placed(reason="stop")  # no plan, no role: the project's sessions folder
+        self.assertEqual(where, "sessions")
         self.assertRegex(name, r"^session-stop-\d{4}-\d\d-\d\d-\d{4}-\d+\.db\.gz$")
         ticket(draft="pd-abc", child={"name": "api", "draft": "pd-abc", "record": {"store": {"path": sub}}})
         for reason, word in (("stop", "stop"), ("turn-end", "turn"), ("handback", "handback"), ("push", "push")):
@@ -150,8 +150,8 @@ class ExportActionTest(unittest.TestCase):
                 self.assertEqual(where, f"P{plan['id']}-{'login' if scope == 'parent' else 'fix-it'}")
                 self.assertTrue(name.startswith(f"{scope}-{word}-"), name)
         ticket(draft="pd-abc", plan={"id": 52, "title": "Fix it", "repos": repos}, state=tickets.CLOSED)
-        where, name, _ = placed(reason="turn-end")  # the plan is closed: the project's folder
-        self.assertEqual(where, "AISDLC")
+        where, name, _ = placed(reason="turn-end")  # the plan is closed: the project's sessions folder
+        self.assertEqual(where, "sessions")
         self.assertTrue(name.startswith("session-turn-"), name)
 
     def queries(self):
@@ -171,8 +171,9 @@ class ExportActionTest(unittest.TestCase):
             con.close()
             plain.unlink()
 
-    def test_a_plan_copy_holds_only_its_plan(self):
-        """s1.plan-slice: a plan copy holds the rows from its plan's first event on, and the store's own rows."""
+    def test_a_plan_copy_holds_from_the_newest_copy_before_its_plan(self):
+        """s1.plan-slice: a plan copy holds the rows from the newest copy made before its plan's first event; with no
+        such copy (none was made), the whole ledger, and the store's own rows."""
         from harness.utils.plan import tickets
         sid = "s-export-test"
         self.port.write(lambda con, rec: con.execute(
@@ -184,11 +185,11 @@ class ExportActionTest(unittest.TestCase):
         result = self.export("1RootFolderId0001", reason="push")
         self.assertFalse(result.is_error, result.text)
         self.assertTrue(self.kept(result)["title"].startswith("plan-push-"))
-        self.assertEqual(self.rows_of(result, "SELECT uid FROM pl_logs"), [("later",)])  # 'u' at 1 is before the plan
+        self.assertEqual(sorted(self.rows_of(result, "SELECT uid FROM pl_logs")), [("later",), ("u",)])  # no copy before
         kinds = {k for (k,) in self.rows_of(result, "SELECT kind FROM pl_notes")}
         self.assertTrue({"store.ledger", "store.export"} <= kinds)
         (record,) = self.rows_of(result, "SELECT text FROM pl_notes WHERE kind = 'store.export' ORDER BY at DESC LIMIT 1")
-        self.assertEqual(json.loads(record[0])["since"], 5000)
+        self.assertNotIn("since", json.loads(record[0]))  # 0 (the whole ledger) when no copy came before the plan
 
     def test_a_session_copy_holds_only_what_is_new(self):
         """s1.session-delta: the first session copy is whole; once the store holds one, the next holds only rows from
