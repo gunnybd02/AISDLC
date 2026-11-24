@@ -74,17 +74,22 @@ gives: the folders `<project>/P<plan>-<title>/<child>/` (found or made), then `t
 harness reads Drive's answers and records them (the ticket by the hash of its content). Spawn waits for the child's
 issue and, with a store folder, for the uploaded ticket file; the brief then names both.
 
+Tickets also opens **your control pull request**, once: the branch `plan/p<plan>` from the base with one empty start
+commit, and a draft pull request into the base (kept in your ticket as `control`). Tickets' answer begins with the
+watch call of your control pull request, `mcp__claude-code-remote__subscribe_pr_activity {owner, repo, pullNumber}`:
+make it first. It is the one pull request you watch: a pull request's events go to one session, and each child
+watches its own draft. Your own files go on that branch at the end, so it becomes your pull request, merged by
+`run("plan", "merge", {"pr"})`.
+
 For each card: `run("orchestra", "spawn", {"name"})` gives a short `create_session` call: the title and a fill tag
 (`harness-fill:<12 hex>`). The harness keeps the whole call (the brief, the model type its card names (sonnet when
 none), the tags and the source) and the hook puts it in place of the tag when the call runs, so you never copy the
 brief; send the short call exactly. The plan's Approve consented to the model: spawn keeps a one-use pass for exactly
 that call, so it runs with no form. A tag is filled once (`fill.unknown` refuses it again: spawn again for a fresh one).
 Spawn first cuts the child's branch from the unit's base with one start commit (`#N <name>: start`; it adds the locked
-acceptance tests when a card has them, else it changes no file), and opens its draft pull request into the base, once; its answer begins with the watch call,
-`mcp__claude-code-remote__subscribe_pr_activity {owner, repo, pullNumber}`. Make that call first: the harness records
-the watch from its answer (as the fallback below, started waits for it; the hook's note says to watch when it is not),
-so a CI result or a push of the child wakes you. Then make the `create_session` call and
-wait for its answer: the hook records the child as running with the session id that answer gives, and the card's
+acceptance tests when a card has them, else it changes no file), and opens its draft pull request into the base, once.
+You do not watch it: the child's take answers the watch call of its own draft, so the reviews on it wake the child.
+The brief names your control pull request. Make the `create_session` call and wait for its answer: the hook records the child as running with the session id that answer gives, and the card's
 model (`crew.autostart`, only for a call filled from a spawn's kept call). You type no session id and make no
 `started` call; `run("orchestra", "started", {"name", "sid"})` is the fallback for a session opened by hand (the same
 id says it is recorded already; another id is refused). After the first child, set the one check-in the hook's note
@@ -94,21 +99,26 @@ Accept later makes that draft ready and merges it.
 
 ## 3. Wait for the doorbell
 Do not poll. A child cannot message you (auto mode refuses it). It pushes, and its harness posts its question or its
-handback as a comment on its draft pull request; the push wakes you (through the project's CI when it has one). Then
-run `run("orchestra", "doorbell", {})`: the harness reads each child's pull request on GitHub itself (every check run
+handback as a comment on its draft pull request, then one short review on your control pull request
+(`<kind> of <name> at <sha12>`): that review wakes you at once (a review wakes a watching session; a plain comment does
+not). While a handback waits for CI, the doorbell gives a 3-minute check-in (its CI result wakes the child, not you).
+Then run `run("orchestra", "doorbell", {})`: the harness reads each child's pull request on GitHub itself (every check run
 and status of the project's CI, new comments, the head), records them, and names the next step:
 
 | The doorbell says | Do |
 |---|---|
-| wait (CI runs, CI red while it works, no handback yet) | nothing; the next result wakes you |
-| CI has not started on `<sha>`: wait (a workflow file, no run yet: `waiting`, never read as no CI) | nothing; its result wakes you |
+| wait (CI runs, CI red while it works, no handback yet) | nothing; a review on your control pull request, or the check-in, wakes you |
+| CI has not started on `<sha>`: wait (a workflow file, no run yet: `waiting`, never read as no CI) | set the 3-minute check-in it gives |
 | CI is RED after its handback, the failed checks named | `reject` with those checks |
 | it asked a question | `answer` (its comment holds the question) |
 | it handed back and CI is green, or there is no CI | `check`, then `accept` |
 
 **The autopilot** (`utils/orchestra/autopilot.py`) takes the `reject`, `check` and `accept` steps itself in the same
 call: a green check is accepted (merged), a check that is not green is sent back with the check's own lines, red CI is
-sent back with the failed checks. Its lines start `Autopilot:`; you only send the stop or fix order they give. A
+sent back with the failed checks. Its lines start `Autopilot:`. The harness posts each order (fix, answer, stop)
+itself, as a review on the child's draft (`orders.give`): the child watches its draft, so the review wakes it, and its
+harness checks the order's mac, round and your session named in it. You send nothing. Only when that post fails (or
+with an older child that does not watch its draft) the answer gives the `send_message` call to make instead. A
 question stays yours to `answer`. A check that cannot go yet, or a send-back the rounds refuse, is said: ring again
 soon, or ask the user.
 
@@ -130,14 +140,15 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    with none is named. For a card with `acTests` (the old way): **your own copy** of the locked tests is written over
    the branch (a child's changed copy is named and red) and runs with the unit's command.
 2. Not green: `run("orchestra", "reject", {"name", "why"})` with the check's words. It posts the words as a comment on
-   the child's draft and gives the signed order (fix, its round): send it with `send_message` as given, to the child's
-   running session; only if that session ended, spawn opens a fresh one. `answer` works the same. Three rounds at
+   the child's draft and posts the signed order (fix, its round) as a review there; only when that post fails does the
+   answer give the `send_message` call to make. Only if the child's session ended, spawn opens a fresh one. `answer` works the same. Three rounds at
    most; the fourth is the user's call (`forget`, or what the user says).
 3. Green: `run("orchestra", "accept", {"name"})` merges the child into main itself: the draft made ready, then merged
    at exactly the commit the check tested (a head that moved since, or a pull request into another base, is refused:
    check again). The user's approval of the plan covers this merge; it runs in harness code, and the merge gate still
-   asks the user for any other merge. Its answer gives the signed stop order (send it with `send_message`: the child
-   uploads its ledger copy and ends) and the `archive_session` call. GitHub's automatic delete of head branches (the
+   asks the user for any other merge. It posts the signed stop order as a review on the child's draft (the child
+   uploads its ledger copy and ends; a failed post gives the `send_message` call instead), and its answer gives the
+   `archive_session` call. GitHub's automatic delete of head branches (the
    user turns it on once in the repository's settings) removes the child's branch.
 4. A child that will not come back: `run("orchestra", "forget", {"name", "why"})`. A session the user wants back:
    `run("orchestra", "release", {"name", "why"})`. `run("orchestra", "read", {"name"})` shows a receipt.
@@ -146,9 +157,10 @@ The doorbell runs these by itself; call them by hand only when it says so or the
 The hook closes the plan by itself when it sees the last child's copy in a Drive answer and every child is merged or
 forgotten: its note starts `Autopilot: Plan ... is delivered` and gives your plan-close copy's upload call and each
 archive call. Else, when every child is merged or forgotten: `run("orchestra", "close", {})`.
-- Your own files: commit them with `step_done` on a branch of the plan, push it, open its pull request into the
-  base, and once CI is green on it merge it with `run("plan", "merge", {"pr"})` (no form: the plan's Approve covers
-  it). The plan stays open after that merge; then close again.
+- Your own files: commit them with `step_done` on your control branch `plan/p<plan>` (fetch it, switch to it, merge
+  the newest base in), push it, and once CI is green on your control pull request merge it with
+  `run("plan", "merge", {"pr"})` (no form: the plan's Approve covers it). The plan stays open after that merge; then
+  close again. (A plan opened before the control pull request uses a branch of its own and opens its pull request.)
 - **The children's databases.** With a store folder set (`HARNESS_DRIVE_FOLDER`), the plan is done only when every
   child that ended has its database in the store. Each child uploads its own at handback, as `child-...db.gz` in its
   own folder `<project>/P<plan>-<title>/<child>/` (beside its `ticket.csv`). When close says "Not synced yet": search
@@ -176,7 +188,6 @@ Accept gave each merged child's archive call. For a forgotten or released child:
 | `a child has started` (lock) | the tests stay as they were locked |
 | `has no issue yet` (spawn) | `run("orchestra", "tickets", {})` |
 | `is not in the store yet` (spawn) | make the Drive upload the tickets answer gave |
-| `watch the draft pull request #N of <name> first` (started) | make the watch call it gives, then started again |
 | `is watched by another session or agent` (watch) | stop that watch, then watch it here again |
 | `write these acceptance tests first` (tickets; a card with acTests) | write the files it names, then tickets again |
 | `runs on <type>, the model type its card names` (spawn, started) | give no model; to change it, revise the card's `model` |

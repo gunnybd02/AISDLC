@@ -202,6 +202,8 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #188 | Plan 100, child `cirace` (Haiku), merged by the autopilot on its first check with no question: `.github/workflows/ci.yml` has `concurrency` grouped by the pull request number with `cancel-in-progress`, so a newer push cancels the older run of the same pull request. The cause of the failed gitleaks runs (plans 97 and 99) was a race, not a shallow checkout (the job fetches all history): a child pushes its work commit, then its handback seconds later; the older run checked out the older merge commit, but gitleaks-action asks GitHub for the pull request's commits and got a range ending at the newer commit, which that run never fetched ("Invalid revision range", no scan). Each run scans all the pull request's commits, so nothing is lost. `tests/nets/test_ci_workflow.py` pins it. Claude Code's classifier let the child edit the CI |
 | #191 | Plan 101, child `wakeprobe` (Haiku), the live test of part 3a: it watched its own draft (subscribe_pr_activity works in a child) and fixed the two rule rows that named `python3 -m entry.cli` (`stop.unverified`, `agent.registry` now name `python3 <core>/anchor.py cli`; `tests/gear/test_arbiter.py` pins them) |
 | #196-#198 | Plan 102, ship inside the plan (the user's design: one Approve per plan; approved, steps, tests, commit, push, PR, CI green, merge, close; no second Allow), three children side by side. `cistart` (Haiku, #196): `doorbell.ci_state` has a state `waiting` (no run, no status, but a workflow file at the commit: `workflows_at`), waited for everywhere and never read as no CI; `review.gate` makes a waiting draft ready once and waits. `planmerge` (Sonnet, #197): `run('plan', 'merge', {pr})` (`ship.plan_merge`) merges the plan's own pull request only when it is open, its head is the plan's last commit, its base the plan's base and CI green on that commit, at exactly that commit, with no form (the plan's Approve covers it, as accept's); a plan with no children then closes delivered and the answer gives its plan-close copy; an orchestra parent's plan stays open for `orchestra close`. A home plan no longer closes at its last `step_done`: it waits in Deliver for that merge. CI none merges only a parent's PR (a normal plan waits). The merge tool still asks the Allow. `copies` (Haiku, #198): a session copy goes to `<project>/sessions/` and holds the rows from the newest copy of any kind this ledger stored; a plan or parent copy starts at the newest copy stored before its plan began; a child's copy is unchanged; so each row is in one copy |
+| #201 | Plan 103, child `handover` (Haiku), merged on its first check (AC 5 of 5): the plan 102 notes say what really ran (the shell doors ran release 90139c06ec0d, before #196), that `cli live update` moves `main` with no form, and the first live `plan.merge` (#199); `tests/nets/test_handover.py` pins them |
+| #205-#207 | Plan 104, autopilot part 3a (the user chose the control pull request), three children side by side, each merged on its first check. `orderpost` (Sonnet, #205): `orders.give(..., github)` posts the signed order itself as one `COMMENT` review on the child's draft, its body naming the parent's session (`brief.cloud_id()`), and counts the round as sent at once (`orders.record`); with no github, no draft or a refused post it answers the `send_message` call as before; `orders.heard` unescapes a review event's lines; `land.accept` and `orchestra_parent.with_order` pass github. `controlpr` (Sonnet, #206): `draft.open_control` (called by tickets) opens the parent's control branch `plan/p<plan>` from the base with one empty start commit and one draft pull request, kept in the ticket as `control`, once; tickets' answer begins with its watch call; spawn asks no watch of a child's draft, and `started` and `autostart` neither wait for nor ask for one; the card block names `control: {repo, number}` and the brief says orders come as reviews; the doorbell gives the 3-minute check-in while a handback's CI runs or waits. `childwatch` (Haiku, #207): take's answer begins with the watch call of the child's own draft (`talk.watch_words`); `talk.tell` posts one `COMMENT` review `<kind> of <name> at <sha12>` on the record's control pull request after the draft comment; a refused review fails nothing; with no control pull request in the record it posts only the comment |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -325,31 +327,46 @@ by `close_plan` as the merge does; the one-flow e2e test (`tests/e2e/test_flow.p
 plan refuses a new edit (the plan is not delivered at its last step any more), and gains no check after a merge yet.
 Found:
 1. The shell doors ran release 90139c06ec0d, built before #196 (merge 724189a), so they still had the old doorbell.
-   Its "no CI" was the old bug, not a race: right after a push GitHub may answer 404 for the new commit's workflow
-   folder, and the old doorbell read that answer as "no CI" (planmerge's handback, then cistart's, merged before CI
-   had started). The check a moment later saw CI running and waited. With #196 in force, a commit GitHub does not
-   know yet is waited for, so a parent's own PR can use `plan.merge` on CI none.
+   Its "no CI" was the old bug, not a race: the old `ci_state` read "no run and no status yet" as no CI (cistart's
+   handback merged before its CI had started; planmerge's line said "no CI", and the check a moment later saw CI
+   running and waited). With #196 in force, a workflow file and no run is `waiting`, which is waited for.
 2. Local `main` is brought up to date by `cli live update` (on main): `update_door` fast-forwards `main`
    (`utils/git/pull.py`, `git merge --ff-only`) and puts the release in force when its doctor is clean. No form is
    needed: the merge of the pull request was the user's word. The parent worked on its docs branch cut from
    `origin/main`, so the shell doors ran release 90139c06ec0d until `main` was published.
 3. The parent's docs pull request #199 was the first live `plan.merge` (no form; called once CI was green). It merged
    at 6d7f1ffe7a53 (merge commit a6fa2b6), CI green. Then `orchestra close` ran, and the plan was delivered.
+**Plan 103, live** (2026-11-24, one child `handover` Haiku, on release da8f4d62966d with #196 in force): the doorbell
+read the handback as "CI has not started on 09c6140cb86b: wait" (#196 proven live), then checked and merged it on
+green CI (AC 5 of 5).
+**Plan 104, live** (2026-11-24, part 3a, children `orderpost` Sonnet, `controlpr` Sonnet, `childwatch` Haiku): all three
+merged on their first check (AC 5, 5 and 4); each handback waited for its CI. The parent kept its clone on its docs
+branch while the plan ran, so the release in force (7a71e4513be0) stayed the old way for these children (orders by
+`send_message`, the parent watching their drafts). Every older test they changed was read: additions, the drill's
+stop order now "posted as a review", and the tests that held `started` to a watch of the child's draft, removed on
+purpose (the control pull request and the 3-minute check-in replace that watch).
 
 ## What comes next, in this order
 
 1. **Publish main right after the children merge**: run `cli live update` (on main) once the children are merged, so
-   the shell doors run the new code. Check that a waiting plan waits (CI running, not "no CI"), that `sessions/` is
-   written, and that a normal plan works live from end to end. And re-add the one-flow e2e check (`tests/e2e/test_flow.py`)
-   that a merged plan refuses a new edit, which plan 102 lost.
-2. **Autopilot part 3a, build**: orders as a review on the child's draft (`COMMENT`, its text the signed order);
-   the child watches its own draft from take (the parent then watches nothing: a pull request's events go to one
-   session, so the parent rings the doorbell by check-in, or a child's handback order wakes it some other way: design
-   that first); the child's harness reads `pull_request_review.submitted` as an order.
+   the shell doors run the new code; while a plan runs, keep the clone off `main` (a session start on `main`
+   publishes by itself). Proven in plan 103: a handback waits (CI has not started on 09c6140cb86b: wait), not "no
+   CI". Still to see live: `sessions/` written by a session copy, and a normal plan merged by `plan.merge` from end to
+   end. And re-add the one-flow e2e check (`tests/e2e/test_flow.py`) that a merged plan refuses a new edit, which plan
+   102 lost.
+2. **Autopilot part 3a, live test** (built in plan 104, #205 to #207; its own children still ran the old way, so the
+   release with it was published only after its close): in the next orchestra plan, see that tickets opens the
+   control pull request and answers its watch call; that a child's take answers the watch of its own draft; that the
+   autopilot's stop and fix orders are posted as reviews and the child takes them with no `send_message`; that a
+   handback's review on the control pull request wakes the parent; and that the parent's docs go on `plan/p<plan>` and
+   merge by `plan.merge`.
 3. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 4. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
-   `AISDLC/.env` and `Aegis/.env` exist (the user adds them).
+   `AISDLC/.env` and `Aegis/.env` exist. `AISDLC/.env` exists now (2026-11-24): one key, `GH_TOKEN`; at its last load its
+   `# use` line still named the old key `GITHUB_TOKEN`, so no program may use it yet (the user was told the line).
+   This cloud session reaches GitHub through its own connection already, so the key is not needed for the harness's
+   work. `Aegis/.env` is not there yet.
 5. Older open items: removing the unused locked-test code (`acTests`, `lock`, `locked.py`) once the new way is
    proven; a run with several children at once; spec 05 for the PC (`docs/05-orchestra.md`) is set aside; the
    shell-write gate reads a relative path from the session's kept folder, not from a `cd` in the command; `ports.py`

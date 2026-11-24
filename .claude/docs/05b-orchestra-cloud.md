@@ -21,6 +21,14 @@
 > lock. The check counts one green test per AC (an active behaviour `AC<n>: ...`), keeps each AC's tests (text and
 > hash) in the parent's ledger and names every older test file the child changed (`utils/orchestra/proof.py`); green
 > is merged, else the child is sent back. `acTests` and `lock` stay as the older way, unused by default.
+> Changed by the user on 2026-11-24 (plan 104, PRs 205 to 207, autopilot part 3a): **orders are reviews**. The
+> parent's harness posts each signed order itself as a `COMMENT` review on the child's draft (`orders.give`; the body
+> names the parent's session; `send_message` is only the fallback); a child watches its own draft from take, so the
+> review wakes it, and its harness checks the order's mac and round as before. A pull request's events go to one
+> session, so the parent watches no child's draft: tickets opens its **control pull request** (`plan/p<plan>`, one empty
+> start commit, a draft) and the parent watches that one; a child's handback or question also posts a short review
+> there, which wakes the parent at once, and a handback waiting on CI gives a 3-minute check-in. The parent's own files
+> go on the control branch, merged by `plan.merge`.
 
 ## 1. Why spec 05 changes here
 
