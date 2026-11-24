@@ -190,6 +190,7 @@ verify is `["{python}", ".claude/harness/tests/parallel.py"]` since #136.
 | #144 | `take` tells a child of the harness repo where its plan works (the home clone): the runner child wrote in its session's checkout and was refused, then asked (live run of plan 85) |
 | #145 | The move out of `.claude/`, part A (nothing moves yet): the harness runs from `.claude/harness/` or from `harness/` at the repository root. `release.work_code` (the one owner of where the work tree's code is) and `home_of`; releases, the build, the update and the ledger's in-force check use it; the entries find their home in both layouts; the nets read only `harness/` of a repository root (as of a release) and find the anchor beside it; the anchor's write guard and a plan's harness files cover both layouts. `tests/e2e/test_root_layout.py` runs a copy in the new layout. Next: the user's `anchor.py` edit, then part B (the move) |
 | #146 | `agent.anchor` asks instead of refusing (the user's choice): a session writes `anchor.py`, `.claude/settings.json`, `.mcp.json` or `.claude/entry/boot.py` only after the user allows it in Claude Code's prompt, so the move's `anchor.py` edit can be made in a plan |
+| #147 | The anchor finds `harness/` at the repository root: with no release in force, `code_dir` runs `work_tree(home)` (the home with `.claude/harness/`, else the root with `harness/` beside it), the user's text. `test_root_layout` checks the fallback in both layouts. Next: part B (the move) |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```

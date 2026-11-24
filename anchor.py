@@ -40,21 +40,33 @@ PROJECT = "--project"  # how a repository's own wiring calls the anchor
 CORE_HOOK = re.compile(r'"([^"$%]+[\\/](?:anchor\.py|entry[\\/]boot\.py))" hook\b')
 
 
-def code_dir(home: Path) -> Path:
-    """The release in force, or the home itself when none is published.
+def work_tree(home: Path) -> Path:
+    """The work tree's code folder: the home with .claude/harness/, or the repository root with harness/ beside it.
 
     Args:
         home: the .claude folder beside this file.
 
     Returns:
-        state/live/<sha> of the release in force when it holds a harness, else home.
+        home when home/harness is a folder or no harness/ sits beside it, else home's parent.
+    """
+    return home if (home / "harness").is_dir() or not (home.parent / "harness").is_dir() else home.parent
+
+
+def code_dir(home: Path) -> Path:
+    """The release in force, or the work tree's own code when none is published.
+
+    Args:
+        home: the .claude folder beside this file.
+
+    Returns:
+        state/live/<sha> of the release in force when it holds a harness, else work_tree(home).
     """
     try:
         sha = (home / "state" / "live" / "current").read_text(encoding="utf-8").strip()
     except OSError:
-        return home
+        return work_tree(home)
     release = home / "state" / "live" / sha
-    return release if sha and (release / "harness").is_dir() else home
+    return release if sha and (release / "harness").is_dir() else work_tree(home)
 
 
 def entry_file(code: Path, name: str) -> Path:

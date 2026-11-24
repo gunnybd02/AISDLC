@@ -2,6 +2,7 @@
 .claude home beside it: its entries find that home by themselves, its doctor is green, and the nets read no file of
 the root but harness/ and the anchor (a stray file at the root is never reported)."""
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -33,6 +34,14 @@ class RootLayoutTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("0 errors", out)
         self.assertNotIn("stray.py", out)
+
+    def test_the_anchor_runs_the_root_code_when_no_release_is_in_force(self):
+        """s1.anchor.root: with no release, the anchor's code is the root holding harness/; the old layout's is .claude."""
+        anchor = runpy.run_path(str(self.root / "anchor.py"))
+        self.assertEqual(anchor["code_dir"](self.root / ".claude"), self.root)
+        self.assertTrue(anchor["entry_file"](self.root, "hook").is_file())
+        old = tree(self, {".claude/harness/a.py": ""})
+        self.assertEqual(anchor["code_dir"](old / ".claude"), old / ".claude")
 
     def test_each_entry_finds_its_home_beside_harness(self):
         """Run with no harness variable, each entry takes the .claude folder beside harness/ as its home."""
