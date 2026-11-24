@@ -134,6 +134,39 @@ class CloudIdTest(unittest.TestCase):
         self.assertEqual(brief.brief(7, "pd-x", CARD, "session_parent01", rounds=3, cloud="session_parent01"), BRIEF)
 
 
+class BriefTestsRuleTest(unittest.TestCase):
+    """The brief's test-file rule: free test files without locked tests, locked ones kept, code outside the change refused."""
+    NAMED = {**CARD, "name": "brieftests", "unit": "harness", "ac": ["the brief names the rule"],
+             "change": ["harness/utils/orchestra/brief.py"], "tests": ["harness/tests/utils/test_child.py"]}
+
+    def test_ac1_a_card_without_actests_lets_the_child_change_any_test_file_with_no_question(self):
+        """p98.brieftests.ac1: a card with no acTests says the child may write and change any test file of its unit, no question."""
+        text = brief.brief(98, "pd-x", self.NAMED, "session_parent01", rounds=3)
+        self.assertIn("You may write and change any test file of your unit with no question.", text)
+        self.assertNotIn("locked", text)
+
+    def test_ac2_the_brief_names_what_a_test_file_is(self):
+        """p98.brieftests.ac2: the brief names what a test file is: a tests, test or __tests__ folder, or test_*, *_test.*, *.test.*, *.spec.*."""
+        for locked in ({}, {"acTests": ["harness/tests/utils/test_ac.py"]}):
+            text = brief.brief(98, "pd-x", {**self.NAMED, **locked}, "session_parent01", rounds=3)
+            self.assertIn("A test file is one in a tests, test or __tests__ folder, or named test_*, *_test.*, "
+                          "*.test.* or *.spec.*.", text)
+
+    def test_ac3_the_brief_says_a_code_file_outside_the_change_is_refused(self):
+        """p98.brieftests.ac3: the brief says a code file outside the card's change is refused."""
+        for locked in ({}, {"acTests": ["harness/tests/utils/test_ac.py"]}):
+            text = brief.brief(98, "pd-x", {**self.NAMED, **locked}, "session_parent01", rounds=3)
+            self.assertIn("A code file outside your card's change is refused: the harness refuses that edit.", text)
+
+    def test_ac4_a_card_with_actests_still_says_the_locked_tests_are_never_changed(self):
+        """p98.brieftests.ac4: the brief of a card with acTests still says those locked tests are never changed."""
+        text = brief.brief(98, "pd-x", {**self.NAMED, "acTests": ["harness/tests/utils/test_ac.py"]},
+                           "session_parent01", rounds=3, locks={"harness/tests/utils/test_ac.py": "h" * 64})
+        self.assertIn("Those locked acceptance tests are never changed.", text)
+        self.assertIn("harness/tests/utils/test_ac.py", text)
+        self.assertNotIn("with no question", text)
+
+
 class ExpectedAfterTest(unittest.TestCase):
     """No catch-up: the parent never writes on a child's branch after the start, so step_done follows only the
     child's own empty signal commits (child.expected_after)."""

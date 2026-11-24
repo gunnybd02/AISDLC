@@ -190,6 +190,11 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
                                           else "")
     push = ("You may also open a merge request, asking as usual." if "push" in card.get("actions", [])
             else "Never push another branch, never merge; no merge request is approved for you.")
+    common = ("A test file is one in a tests, test or __tests__ folder, or named test_*, *_test.*, *.test.* or "
+              "*.spec.*. A code file outside your card's change is refused: the harness refuses that edit.")
+    permits = (f"Those locked acceptance tests are never changed. You may write and change the other test files of "
+               f"your unit. {common}" if locked else
+               f"You may write and change any test file of your unit with no question. {common}")
     acs = [f"AC{n}: {a}  (behaviour {behaviour_id(plan, name, n)})" for n, a in enumerate(card["ac"], 1)]
     parts = [
         f"You are {HEAD.format(name=name, plan=plan)}, approved by the user in the orchestrator session {parent}.",
@@ -226,6 +231,7 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
         "pushes an empty commit. Then stop and wait for the orchestrator's order: fix opens one more round; stop means export and upload your ledger, then end.",
         "\n".join(x for x in (listed("Read", card.get("read", [])), listed("Change", card.get("change", [])),
                               listed("Tests", card.get("tests", []))) if x),
+        permits,
         f"{judged} It may send you back at most {rounds} times; then the user decides.\n" + "\n".join(acs),
         card_block(plan, card, parent_sid, draft, spec, start, issue, ticket_file, pr,
                    {"key": key, "cloud": cloud, "rounds": rounds} if key else None, locks, store_path),
