@@ -170,9 +170,10 @@ def base_branch(plan: ApprovedPlan, origin: str) -> str:
 
 def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any], folder: str = "",
                into: str = "") -> str:
-    """Merge the plan's own pull request on green CI, at the plan's last commit, into the plan's base; a plan without
-    children then closes delivered (the merge is its delivery), and a delegated parent's plan stays open for
-    orchestra close. The user's approval of the plan covers this merge: it runs in harness code, as accept's does.
+    """Merge the plan's own pull request on green CI, or with no CI at all (each step's green verify in the session is
+    then the check: plan 106), at the plan's last commit, into the plan's base; a plan without children then closes
+    delivered (the merge is its delivery), and a delegated parent's plan stays open for orchestra close. The user's
+    approval of the plan covers this merge: it runs in harness code, as accept's does.
 
     Args:
         port: the harness ledger (plans, tickets, audit rows).
@@ -187,7 +188,8 @@ def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any]
 
     Raises:
         ShipError: no plan in force, not in Deliver, a bad pull request number, the pull request closed, its head not
-            the plan's last commit, another base, CI red or not green yet (nothing is merged), or GitHub refuses.
+            the plan's last commit, another base, CI red, running or not started yet (nothing is merged), or GitHub
+            refuses.
     """
     ticket, plan = in_force(port, sid)
     if ticket["phase"] != DELIVER:
@@ -222,7 +224,7 @@ def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any]
         parent = bool(plan.get("children"))
         if state == RED:
             raise ShipError(f"merge-ci-red: CI of #{number} is red ({', '.join(failed)}): fix it, push, then merge again")
-        if state != GREEN and not (state == NONE and parent):
+        if state not in (GREEN, NONE):  # no CI at all: each step's green verify in the session is the check
             raise ShipError(f"merge-ci-wait: CI of #{number} is {state}"
                             + (f" ({'; '.join(failed)})" if failed else "")
                             + ": wait for it to be green, then merge again; nothing is merged")
@@ -233,7 +235,7 @@ def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any]
     except GitHubError as e:
         raise ShipError(f"merge-github: #{number} was not merged ({str(e)[-200:]}): nothing is merged") from e
     merged = str(done.get("sha") or "")
-    ci = "no CI ran on it" if state == NONE else "CI green"
+    ci = "no CI ran on it: each step's green verify was the check" if state == NONE else "CI green"
     audit(port, sid, ticket, "merge", repo, current(repo) if repo else "", head, remote_ref=f"{slug}#{number}")
     line = f"Merged #{number} into {base} at {head[:12]} ({ci}); merge commit {merged[:12]}."
     if parent:

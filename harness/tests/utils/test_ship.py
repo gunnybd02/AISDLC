@@ -170,13 +170,26 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(len(list(self.into.glob("**/*plan-close*.db.gz"))), 1)
 
     def test_ac4_red_or_not_green_ci_is_refused_naming_the_failed_checks(self):
-        """AC4: red names the failed checks; running and none wait; nothing is merged and the plan stays open."""
+        """AC4 (s1.merge.ci-gate): red names the failed checks; running, and a workflow with no run yet, wait;
+        nothing is merged and the plan stays open."""
         self.runs = [{"name": "tests", "status": "completed", "conclusion": "failure", "html_url": "https://x/1"}]
         self.refused("merge-ci-red: CI of #7 is red (tests (https://x/1))")
         self.runs = [{"name": "tests", "status": "in_progress"}]
         self.refused("merge-ci-wait: CI of #7 is running")
-        self.runs = []
-        self.refused("merge-ci-wait: CI of #7 is none")
+        self.runs, self.workflow = [], True  # a workflow file at the head, but no run of it yet
+        self.refused("merge-ci-wait: CI of #7 is waiting")
+
+    def test_s1_no_ci_merges_a_plan_without_children_and_closes_it_delivered(self):
+        """s1.merge.no-ci (plan 106): no workflow file and no run at the head: CI is in the session now, so the plan's
+        own pull request merges at its last commit, the answer says no CI ran and the steps' verify was the check, and
+        the plan closes delivered."""
+        self.runs, self.workflow = [], False
+        text = self.merge()
+        self.assertIn(("PUT", "repos/o/r/pulls/7/merge"), self.calls)
+        self.assertIn("no CI ran on it: each step's green verify was the check", text)
+        self.assertIn(self.sha[:12], text)
+        ticket = self.port.ticket("s1")
+        self.assertEqual((ticket["state"], ticket["closeReason"]), ("closed", "delivered"))
 
     def test_ac5_a_pull_request_that_is_not_the_plans_is_refused(self):
         """AC5: no plan, not in Deliver, closed, head not the last commit, base not the plan's: nothing is merged."""
