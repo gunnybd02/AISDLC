@@ -8,7 +8,8 @@ from harness.mcp.actions.orchestra_parent import Answer, Reject
 from harness.utils.contracts import ActionContext, Event, Verdict
 from harness.utils.orchestra import orders
 from harness.utils.plan import tickets as plan_tickets
-from harness.tests.utils.test_review import UNITS, URL, Scenario, git
+from harness.tests.utils.test_review import UNITS, URL, FakeGitHub, Scenario, git
+from harness.utils.git.github import GitHubError
 
 KEY = "0123456789abcdef0123456789abcdef"
 SHA = "7719dfaab165839f614f8ee106899ea6b26379c6cc19688a5db5e0fd235f1146"
@@ -63,9 +64,25 @@ class OrdersTest(unittest.TestCase):
         self.assertNotEqual(orders.new_key(), orders.new_key())
 
 
+class ReviewGitHub(FakeGitHub):
+    """The fake GitHub that also takes a review on the draft; refuse_reviews makes GitHub say no."""
+    refuse_reviews = False
+
+    def __call__(self, method, path, fields=None):
+        if method == "POST" and path.endswith("/reviews"):
+            if self.refuse_reviews:
+                raise GitHubError("gh api: HTTP 502")
+            self.calls.append((method, path, dict(fields or {})))
+            return {"html_url": f"{URL}/pull/5#review-{len(self.calls)}"}
+        return super().__call__(method, path, fields)
+
+
 class SendTest(Scenario):
     """Part 6, the parent's side: reject and answer post a comment on the draft and give the signed order for the
     running child; the hook records the order sent, so the next one has the next round."""
+
+    def drafted(self):
+        return ReviewGitHub(super().drafted().repo)
 
     def ctx(self):
         if not hasattr(self, "github"):
@@ -76,10 +93,79 @@ class SendTest(Scenario):
     def call_of(self, text):
         return json.loads(text[text.index(orders.SEND) + len(orders.SEND):].split(". Its harness")[0])
 
+    def reviews(self):
+        return [c for c in self.github.calls if c[0] == "POST" and c[1].endswith("/reviews")]
+
+    def test_give_with_github_posts_the_order_as_one_comment_review(self):
+        """p104.orderpost.ac1: give with github posts the order as one COMMENT review, its body names the parent."""
+        key = orders.key_for(self.port, "s1", "hello")
+        self.hand_back()
+        text = Reject().run(self.ctx(), {"name": "hello", "why": "AC2 is not tested"})
+        ((method, path, fields),) = self.reviews()
+        self.assertEqual((method, path, fields["event"]), ("POST", "repos/o/r/pulls/5/reviews", "COMMENT"))
+        (order,) = orders.parse(fields["body"])
+        self.assertEqual(orders.check(order, self.plan, "hello", orders.NO_ISSUE, orders.NO_SHA, key, 0), "")
+        from harness.utils.orchestra import brief
+        self.assertIn(f"session {brief.cloud_id() or 's1'}", fields["body"].split("\n")[0])  # the parent's session
+        self.assertNotIn(orders.SEND, text)
+
+    def test_a_posted_order_counts_as_sent_at_once_with_no_send_message(self):
+        """p104.orderpost.ac2: the round counts at once; the answer says it was posted; no send_message call."""
+        orders.key_for(self.port, "s1", "hello")
+        self.hand_back()
+        text = Reject().run(self.ctx(), {"name": "hello", "why": "AC2 is not tested"})
+        self.assertIn("is posted as a review on its draft", text)
+        self.assertIn("(fix, round 1)", text)
+        self.assertNotIn(orders.SEND, text)
+        self.assertEqual(self.port.ticket("s1")[orders.SENT], {"hello": 1})
+        rows = self.port.rows("SELECT key FROM pl_notes WHERE kind = 'order.sent'")
+        self.assertEqual([r["key"] for r in rows], ["1"])
+        self.assertIn("(answer, round 2)", Answer().run(self.ctx(), {"name": "hello", "text": "Use 400."}))
+
+    def test_a_failed_post_or_no_github_answers_the_send_message_call(self):
+        """p104.orderpost.ac3: GitHub refuses the review, or no github: the send_message call, round not counted."""
+        orders.key_for(self.port, "s1", "hello")
+        self.hand_back()
+        self.ctx()
+        self.github.refuse_reviews = True
+        text = Reject().run(self.ctx(), {"name": "hello", "why": "AC2 is not tested"})
+        self.assertIn("Send hello its signed order (fix, round 1) now", text)
+        self.assertEqual(self.call_of(text)["session_id"], "session_child0001")
+        self.assertNotIn(orders.SENT, self.port.ticket("s1"))
+        bare = orders.give(self.port, "s1", "hello", "answer", "Use 400.")  # no github given
+        self.assertIn(f"{orders.SEND} ", bare)
+        self.assertIn("(answer, round 1)", bare)
+
+    def test_accept_reject_and_answer_pass_github_so_their_orders_are_posted(self):
+        """p104.orderpost.ac5: accept (stop), reject (fix) and answer post their orders; no hand call is asked."""
+        from harness.utils.orchestra import land
+        key = orders.key_for(self.port, "s1", "hello")
+        self.hand_back()
+        self.ctx()
+        self.github.comments = self.said
+        kinds = []
+        for said in (Reject().run(self.ctx(), {"name": "hello", "why": "AC2 is not tested"}),
+                     Answer().run(self.ctx(), {"name": "hello", "text": "Use 400."})):
+            self.assertNotIn(orders.SEND, said)
+        self.hand_back()
+        self.assertIn("Green", self.check())
+        text = land.accept(self.port, "s1", "hello", UNITS, self.github)
+        self.assertIn("accepted and merged", text)
+        self.assertIn("is posted as a review on its draft", text)
+        self.assertNotIn(orders.SEND, text)
+        for _, _, fields in self.reviews():
+            (order,) = orders.parse(fields["body"])
+            kinds.append((order["round"], order["kind"]))
+        self.assertEqual(kinds, [(1, "fix"), (2, "answer"), (3, "stop")])
+        self.assertEqual(self.port.ticket("s1")[orders.SENT], {"hello": 3})
+        self.assertTrue(key)
+
     def test_reject_and_answer_give_the_signed_order_and_post_the_comment(self):
         """s3.orders.sent: the order carries the words and the comment's URL; no note is committed on the branch."""
         key = orders.key_for(self.port, "s1", "hello")
         self.hand_back()
+        self.ctx()
+        self.github.refuse_reviews = True  # the send_message path
         text = Reject().run(self.ctx(), {"name": "hello", "why": "AC2 is not tested"})
         comment = f"{URL}/pull/5#issuecomment-701"
         self.assertIn(f"The send-back 1 is the comment {comment} on its draft.", text)
@@ -108,6 +194,8 @@ class SendTest(Scenario):
         """s3.orders.recorded"""
         orders.key_for(self.port, "s1", "hello")
         self.hand_back()
+        self.ctx()
+        self.github.refuse_reviews = True  # the send_message path
         call = self.call_of(Reject().run(self.ctx(), {"name": "hello", "why": "AC2 is not tested"}))
         notes = Act(self.port).run(Event("PostToolUse", orders.SEND, call, "s1", "/w", "Message sent."), {},
                                    Verdict("allow"))
@@ -162,6 +250,19 @@ class ArriveTest(unittest.TestCase):
         self.assertEqual((ticket["phase"], ticket[orders.TAKEN]["round"]), ("execute", 1))
         self.assertTrue(any("order answer (round 2) is valid" in n for n in self.read(self.order(2, "answer", "Use 400."))))
         self.assertEqual(self.received(), [(1, True), (2, True)])
+
+    def test_an_order_in_a_review_event_is_taken_like_a_message(self):
+        """p104.orderpost.ac4: arrived takes an order from a review event: mac, round, parent's session checked."""
+        body = f"From the orchestrator, session {self.PARENT}:\n{self.order(1)}"
+        event = {"type": "pull_request_review", "review": {"body": body.replace("\n", "\\n")}}
+        notes = Act(self.port).run(Event("PostToolUse", "ReadNotifications", {}, "c1", str(self.repo), event), {},
+                                   Verdict("allow"))
+        self.assertTrue(any("order fix (round 1) is valid" in n for n in notes), notes)
+        other = {"review": {"body": self.order(2).replace("round 2", "round 2")}}  # names no parent session
+        notes = Act(self.port).run(Event("PostToolUse", "ReadNotifications", {}, "c1", str(self.repo), other), {},
+                                   Verdict("allow"))
+        self.assertTrue(any("does not name the parent's session" in n for n in notes), notes)
+        self.assertEqual(self.received(), [(1, True), (2, False)])
 
     def test_a_valid_stop_ends_the_child(self):
         """s4.orders.stop"""

@@ -38,6 +38,8 @@ class GitHub(FakeGitHub):
     def __call__(self, method, path, fields=None):
         if method == "POST" and path.endswith("/issues"):
             return {"number": 41, "html_url": f"{URL}/issues/41"}
+        if method == "POST" and path.endswith("/reviews"):  # an order, posted as a review on the draft
+            return {"html_url": f"{URL}/pull/5#review"}
         return super().__call__(method, path, fields)
 
 
@@ -143,7 +145,7 @@ class DrillTest(unittest.TestCase):
         rung = Doorbell().run(self.ctx, {})  # the autopilot: check, green, merged
         self.assertIn("Autopilot: Check of hello: Green", rung)
         self.assertTrue(self.gh.merged)
-        self.assertIn("kind stop", rung)  # the stop order the model sends
+        self.assertIn("(stop, round 1) is posted as a review on its draft", rung)  # the harness posts the stop order
 
         stop = layout.short_name("child", "stop", int((time.time() + 120) * 1000), 3)
         notes = self.hook(SEARCH, {"query": f"parentId = '{parent}'"},
