@@ -5,6 +5,7 @@ the child hands back; the doorbell alone checks and merges it; the hook sees the
 making the parent's own copy. A bug like the ticket-hash one of the Aegis live run fails here first."""
 import base64
 import json
+import re
 import time
 import unittest
 from pathlib import Path
@@ -150,7 +151,8 @@ class DrillTest(unittest.TestCase):
         self.assertTrue(notes[0].startswith("Verified in the store: hello's database"), notes)
         self.assertTrue(notes[-1].startswith("Autopilot: Plan "), notes)  # closed by the hook, no call of the model
         self.assertIn("is delivered", notes[-1])
-        self.assertIn("  title: parent-close-", notes[-1])
+        code = re.search(r"^  title: harness-fill:([0-9a-f]{12})$", notes[-1], re.M).group(1)  # the upload's tag
+        self.assertTrue(fill.kept(self.port, code)["call"]["title"].startswith("parent-close-"))
         self.assertTrue(list((self.here / ".harness-export").glob("*plan-close*.db.gz")))
         self.assertNotEqual(self.port.ticket("s1")["state"], "open")
 

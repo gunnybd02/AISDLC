@@ -2,12 +2,15 @@
 the store's record; a ledger whose schema drifted is never exported."""
 import gzip
 import hashlib
+import re
 import sqlite3
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from harness.utils.ledger import export
+from harness.assemble.engine.ports import LedgerPort
+from harness.utils.forge import fill
+from harness.utils.ledger import copies, export, layout, store
 from harness.utils.ledger.db import Ledger, LedgerError, fingerprint, pinned
 from harness.utils.ledger.export import snapshot, upload_call
 from harness.tests import tree
@@ -85,6 +88,74 @@ class ExportTest(unittest.TestCase):
         self.assertIn("  parentId: <the id Drive gave for AISDLC>", first.splitlines())
         self.assertIn("  parentId: folder-id-123", upload_call(copy, "folder-id-123").splitlines())
         self.assertNotIn("db folder", " ".join([text, first]))
+
+
+class CopyCallTest(unittest.TestCase):
+    """The answer of a copy: a short create_file call whose only value is a fill tag, and the whole call kept."""
+
+    def setUp(self):
+        self.root = tree(self, {})
+        self.port = LedgerPort(self.root)
+        self.port.touch_session("s1")
+        self.into = self.root / "work"
+        self.into.mkdir()
+        env = mock.patch.dict("os.environ", {store.ENV: "folder-id-123"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def kept(self, text):
+        """The whole call kept for the upload's own tag (the answer's title line, not a folder's search tag)."""
+        return fill.kept(self.port, self.short(text)[len("harness-fill:"):])["call"]
+
+    def short(self, text):
+        """The answer's one upload tag, and that the answer holds no sha256 reference nor folder id."""
+        found = re.findall(r"^  title: (harness-fill:[0-9a-f]{12})$", text, re.M)
+        self.assertEqual(len(found), 1)
+        self.assertNotIn("base64Content", text)
+        self.assertNotIn("sha256:", text)
+        self.assertNotIn("folder-id-123", text)
+        self.assertNotIn("parentId:", text)
+        return found[0]
+
+    def test_a_copy_answers_one_short_call_with_a_fill_tag(self):
+        """p97.copyfill.ac1: a copy's answer holds one create_file call whose only value is a fill tag, no sha256
+        reference, no folder id."""
+        text = copies.make(self.port, "s1", "turn-end", self.into)
+        tag = self.short(text)
+        self.assertEqual(fill.kept(self.port, tag[len("harness-fill:"):])["tool"], "create_file")
+
+    def test_the_kept_call_is_the_whole_upload(self):
+        """p97.copyfill.ac2: the kept call has the copy's title, gzip, no conversion, its sha256 reference, and the
+        parentId the storePath of its folder."""
+        text = copies.make(self.port, "s1", "turn-end", self.into)
+        kept = self.kept(text)
+        title = re.search(r"Exported the ledger: (\S+) ", text).group(1)
+        self.assertEqual(kept["title"], title)
+        self.assertTrue(title.endswith(".db.gz"))
+        self.assertEqual(kept["contentMimeType"], "application/gzip")
+        self.assertIs(kept["disableConversionToGoogleType"], True)
+        self.assertRegex(kept["base64Content"], r"^sha256:[0-9a-f]{64}:.+\.db\.gz$")
+        self.assertEqual(kept["parentId"], {"storePath": layout.scope_path(None, "turn-end", "")[1]})
+
+    def test_a_copy_into_a_folder_given_by_hand_keeps_its_id(self):
+        """p97.copyfill.ac3: a copy into a folder given by hand keeps that folder's id as parentId in the kept call."""
+        text = copies.make(self.port, "s1", "turn-end", self.into, "hand-folder-789")
+        self.short(text)
+        self.assertEqual(self.kept(text)["parentId"], "hand-folder-789")
+
+    def test_the_turn_end_copy_gives_the_same_short_call(self):
+        """p97.copyfill.ac4: the Stop hook's turn-end copy gives the same short call."""
+        text = copies.turn_end(self.port, "s1", str(self.into))
+        self.short(text)
+        self.assertEqual(self.kept(text)["contentMimeType"], "application/gzip")
+
+    def test_a_copy_with_no_session_gives_the_long_call(self):
+        """p97.copyfill.ac5: a copy made with no session id gives the long call as before."""
+        text = copies.make(self.port, "", "turn-end", self.into)
+        self.assertIn("  base64Content: sha256:", text)
+        self.assertIn("  contentMimeType: application/gzip", text)
+        self.assertNotIn("  title: harness-fill:", text)  # the upload is said whole (folder-level tags stay as before)
+        self.assertIn("  title: session-", text)
 
 
 if __name__ == "__main__":
