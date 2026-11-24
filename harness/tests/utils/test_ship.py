@@ -11,6 +11,7 @@ from harness.assemble.engine.ports import LedgerPort
 from harness.assemble.engine.runner import Act
 from harness.assemble.engine.wire_mcp import ports_of
 from harness.utils.contracts import YES, Event, Verdict
+from harness.utils.git.github import GitHubError
 from harness.utils.git.run import git
 from harness.utils.plan import desk, ship, tickets
 from harness.utils.plan.approval import approvals
@@ -116,6 +117,7 @@ class MergeTest(unittest.TestCase):
         step_done(self.port, "s1", "Set X")
         self.sha = git(self.repo, "rev-parse", "HEAD").strip()
         self.pr = {"state": "open", "merged": False, "draft": False, "head": {"sha": self.sha}, "base": {"ref": "main"}}
+        self.workflow = False
         self.runs, self.calls = [{"name": "tests", "status": "completed", "conclusion": "success"}], []
         patch = mock.patch.object(ship.home, "origin_of", return_value="https://github.com/o/r")
         patch.start()
@@ -125,6 +127,10 @@ class MergeTest(unittest.TestCase):
         self.calls.append((method, path))
         if path.endswith("/merge"):
             return {"sha": "m" * 40}
+        if "/contents/" in path:  # a workflow file at the commit: CI is expected, or GitHub's 404 (no CI at all)
+            if not self.workflow:
+                raise GitHubError("gh api: Not Found (HTTP 404)")
+            return [{"name": "ci.yml"}]
         if "/check-runs" in path:
             return {"check_runs": self.runs}
         if path.endswith("/status"):
