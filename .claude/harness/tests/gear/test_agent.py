@@ -43,13 +43,16 @@ class AgentTest(unittest.TestCase):
         event = Event("PreToolUse", "Write", {"file_path": "/r/.claude/harness/x.py"}, "s1", "/r")
         self.assertEqual(detect(event, Places().translate(event)), [])
 
-    def test_the_anchors_of_the_release_are_never_written(self):
+    def test_the_anchors_of_the_release_are_written_only_with_the_users_word(self):
         rules = JUDGE.codes
         for path in ("/r/.claude/entry/boot.py", "/r/.claude/settings.json", "/r/.mcp.json"):
             with self.subTest(path=path):
                 event = Event("PreToolUse", "Write", {"file_path": path}, "s1", "/r")
-                self.assertEqual([f.kind for f in detect(event, Places().translate(event))], ["agent.anchor"])
-        self.assertEqual(rules["agent.anchor"]["verdict"], "refuse")
+                found = detect(event, Places().translate(event))
+                self.assertEqual([f.kind for f in found], ["agent.anchor"])
+                self.assertEqual(JUDGE.decide(found).decision, "ask")  # s1.anchor.ask: the user is asked, not refused
+        self.assertEqual(rules["agent.anchor"]["verdict"], "ask")
+        self.assertIn("asks you", rules["agent.anchor"]["why"])
         self.assertIn("live publish", rules["agent.anchor"]["why"])
         event = Event("PreToolUse", "Write", {"file_path": "/r/.claude/entry/hook.py"}, "s1", "/r")
         self.assertEqual(detect(event, Places().translate(event)), [])  # the gates judge it; publish ships it
