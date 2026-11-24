@@ -9,7 +9,7 @@ the child or the orchestrator when a harness posted it, else the GitHub login) a
 
 - a question for the head commit: answer it, whatever CI does (live run 10: a question waited for CI on its empty
   commit, which tests nothing new);
-- CI running, or not readable: wait;
+- CI running, not started yet (a workflow file is there but no run is), or not readable: wait;
 - CI red: send it back naming the failed checks when it has handed back, else wait while it works;
 - the handback for the head commit, CI green or none: check, then accept;
 - a merged child (accepted) whose stop order the hook never saw sent: its stop order again (orders.give);
@@ -41,7 +41,8 @@ NOTIFICATIONS = "ReadNotifications"  # in the cloud a CI result is a notificatio
 MOST = 2000  # characters of a comment the ledger keeps
 RED_RUNS = ("failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale")
 RED_STATUSES = ("failure", "error")
-RED, RUNNING, NONE, GREEN, UNKNOWN = "red", "running", "none", "green", "unknown"
+RED, RUNNING, WAITING, NONE, GREEN, UNKNOWN = "red", "running", "waiting", "none", "green", "unknown"
+NOT_FOUND = ("404", "Not Found")  # GitHub's words for a path that is not there (gh api exits with them)
 
 
 def ci_state(github: Callable[..., Any], repo: str, sha: str) -> tuple[str, list[str]]:
@@ -55,14 +56,17 @@ def ci_state(github: Callable[..., Any], repo: str, sha: str) -> tuple[str, list
 
     Returns:
         (state, failed): RED when a run concluded failure, timed_out, cancelled, action_required, startup_failure or
-        stale, or a status is failure or error; else RUNNING when a run is not completed or a status is pending; NONE
-        when there is no run and no status; else GREEN. failed names the red ones, "name (url)". UNKNOWN with the
-        reason when GitHub cannot be read (the caller waits).
+        stale, or a status is failure or error; else RUNNING when a run is not completed or a status is pending; WAITING
+        when there is no run and no status yet, but the commit has a workflow file (CI has not started: it is waited
+        for, never read as no CI); NONE when there is no run, no status and no workflow file; else GREEN. failed names
+        the red ones, "name (url)". UNKNOWN with the reason when GitHub cannot be read (the caller waits).
     """
     base = f"repos/{repo}/commits/{sha}"
     try:
         runs = (github("GET", f"{base}/check-runs?filter=latest&per_page=100") or {}).get("check_runs") or []
         statuses = (github("GET", f"{base}/status") or {}).get("statuses") or []
+        if not runs and not statuses and workflows_at(github, repo, sha):
+            return WAITING, []
     except GitHubError as e:
         return UNKNOWN, [f"GitHub cannot be read: {str(e)[-200:]}"]
     failed = [f"{r.get('name')} ({r.get('html_url') or r.get('details_url') or '?'})" for r in runs
@@ -76,6 +80,30 @@ def ci_state(github: Callable[..., Any], repo: str, sha: str) -> tuple[str, list
     if not runs and not statuses:
         return NONE, []
     return GREEN, []
+
+
+def workflows_at(github: Callable[..., Any], repo: str, sha: str) -> bool:
+    """Whether the commit has a workflow file (.github/workflows). A 404 there is no workflow; any other failure to
+    read it raises GitHubError, so the caller waits rather than reads the commit as having no CI.
+
+    Args:
+        github: the JSON call.
+        repo: "<owner>/<name>".
+        sha: the commit.
+
+    Returns:
+        True when the folder exists at the commit, False when GitHub answers not found.
+
+    Raises:
+        GitHubError: GitHub cannot be read for another reason.
+    """
+    try:
+        github("GET", f"repos/{repo}/contents/.github/workflows?ref={sha}")
+    except GitHubError as e:
+        if any(word in str(e) for word in NOT_FOUND):
+            return False
+        raise
+    return True
 
 
 def ring(port: PlanStore, sid: str, github: Callable[..., Any]) -> str:
@@ -158,6 +186,8 @@ def one(port: PlanStore, sid: str, name: str, pr: dict[str, Any], entry: dict[st
         step = f"the CI of {short} cannot be read ({'; '.join(failed)}): wait, then ring again."
     elif state == RUNNING:
         step = f"CI runs on {short}: wait."
+    elif state == WAITING:  # a workflow file is there: its run starts soon and its result wakes the parent
+        step = f"CI has not started on {short}: wait."
     elif state == RED and receipt:
         step = (f"CI is RED on {short}: {'; '.join(failed)}. Send it back: run('orchestra', 'reject', {{name: "
                 f"'{name}', why: '<these failures>'}}).")
