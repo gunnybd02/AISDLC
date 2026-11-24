@@ -324,20 +324,24 @@ eight older test files, all read: a home plan's last `step_done` now leaves it o
 by `close_plan` as the merge does; the one-flow e2e test (`tests/e2e/test_flow.py`) lost its check that a delivered
 plan refuses a new edit (the plan is not delivered at its last step any more), and gains no check after a merge yet.
 Found:
-1. Right after a push, GitHub may answer 404 for the new commit's workflow folder for a moment: the doorbell's line
-   read planmerge's handback as "no CI"; the check, a moment later, saw CI running and waited. With a parent's own PR,
-   `plan.merge` would merge on that "none".
-2. Local `main` is fast-forwarded only with the user's form (`git.protected_write`, pull or merge `--ff-only`); the
-   parent worked on its docs branch cut from `origin/main`, so the shell doors ran the new code.
-3. The parent's docs pull request is the first live `plan.merge` (no form; called once CI was green): its result is
-   in the next handover.
+1. The shell doors ran release 90139c06ec0d, built before #196 (merge 724189a), so they still had the old doorbell.
+   Its "no CI" was the old bug, not a race: right after a push GitHub may answer 404 for the new commit's workflow
+   folder, and the old doorbell read that answer as "no CI" (planmerge's handback, then cistart's, merged before CI
+   had started). The check a moment later saw CI running and waited. With #196 in force, a commit GitHub does not
+   know yet is waited for, so a parent's own PR can use `plan.merge` on CI none.
+2. Local `main` is brought up to date by `cli live update` (on main): `update_door` fast-forwards `main`
+   (`utils/git/pull.py`, `git merge --ff-only`) and puts the release in force when its doctor is clean. No form is
+   needed: the merge of the pull request was the user's word. The parent worked on its docs branch cut from
+   `origin/main`, so the shell doors ran release 90139c06ec0d until `main` was published.
+3. The parent's docs pull request #199 was the first live `plan.merge` (no form; called once CI was green). It merged
+   at 6d7f1ffe7a53 (merge commit a6fa2b6), CI green. Then `orchestra close` ran, and the plan was delivered.
 
 ## What comes next, in this order
 
-1. **"No CI" only when the repository has none**: `ci_state` decides that a repository has CI from its base branch
-   (or reads GitHub's "No commit found" as unknown), so a commit GitHub does not know yet is waited for; then
-   `plan.merge` of a parent on CI none is safe. And the one-flow e2e test checks again that a merged plan refuses a
-   new edit.
+1. **Publish main right after the children merge**: run `cli live update` (on main) once the children are merged, so
+   the shell doors run the new code. Check that a waiting plan waits (CI running, not "no CI"), that `sessions/` is
+   written, and that a normal plan works live from end to end. And re-add the one-flow e2e check (`tests/e2e/test_flow.py`)
+   that a merged plan refuses a new edit, which plan 102 lost.
 2. **Autopilot part 3a, build**: orders as a review on the child's draft (`COMMENT`, its text the signed order);
    the child watches its own draft from take (the parent then watches nothing: a pull request's events go to one
    session, so the parent rings the doorbell by check-in, or a child's handback order wakes it some other way: design

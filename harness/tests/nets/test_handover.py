@@ -1,0 +1,87 @@
+"""p103.handover: the handover says what really happened in plan 102, and what comes next follows from it.
+
+The handover is read as text: the test checks the facts and the next items it must carry, and that the wrong notes
+are gone.
+"""
+import unittest
+
+from harness.tests import CODE_DIR
+
+HANDOVER = CODE_DIR / ".claude" / "docs" / "handover.md"
+
+
+def read_handover():
+    return HANDOVER.read_text(encoding="utf-8")
+
+
+def plan_102(text):
+    """The notes of plan 102: from its header to the next section."""
+    start = text.index("**Plan 102, live**")
+    return text[start:text.index("## What comes next")]
+
+
+def what_comes_next(text):
+    """The section of the next items: from its header to the end."""
+    return text[text.index("## What comes next"):]
+
+
+def item_1(text):
+    """The first next item: from its number to the second item."""
+    section = what_comes_next(text)
+    return section[section.index("1. **Publish main"):section.index("2. **Autopilot")]
+
+
+class HandoverTest(unittest.TestCase):
+    def test_ac1_plan_102_names_the_release_before_196_and_says_no_race(self):
+        """AC1: plan 102 says the shell doors ran release 90139c06ec0d (before #196): the doorbell's 'no CI' was the old bug, no race."""
+        notes = plan_102(read_handover())
+        self.assertIn("release 90139c06ec0d", notes)
+        self.assertIn("built before #196", notes)
+        self.assertIn("old bug, not a race", notes)
+        self.assertIn("old doorbell", notes)
+
+    def test_ac2_cli_live_update_on_main_fast_forwards_with_no_form_and_the_form_note_is_gone(self):
+        """AC2: it says cli live update (on main) fast-forwards main and puts it in force with no form, the 'needs a form' note is gone."""
+        text = read_handover()
+        notes = plan_102(text)
+        self.assertIn("`cli live update` (on main)", notes)
+        self.assertIn("fast-forwards `main`", notes)
+        self.assertIn("No form", notes)
+        self.assertNotIn("needs a form", text)
+        self.assertNotIn("fast-forwarded only with the user's form", text)
+
+    def test_ac3_it_records_the_first_live_plan_merge_of_199(self):
+        """AC3: it records the first live plan.merge: #199 merged at 6d7f1ffe7a53, CI green, no form, orchestra close then delivered."""
+        notes = plan_102(read_handover())
+        self.assertIn("first live `plan.merge`", notes)
+        self.assertIn("#199", notes)
+        self.assertIn("6d7f1ffe7a53", notes)
+        self.assertIn("CI green", notes)
+        self.assertIn("no form", notes)
+        self.assertIn("`orchestra close`", notes)
+        self.assertIn("delivered", notes)
+        self.assertNotIn("in the next handover", notes)
+
+    def test_ac4_next_item_1_publishes_main_and_checks_waiting_sessions_and_a_normal_plan(self):
+        """AC4: next item 1: publish main by cli live update right after children merge, check waiting, sessions/ and a normal plan live."""
+        item = item_1(read_handover())
+        self.assertIn("Publish main", item)
+        self.assertIn("`cli live update`", item)
+        self.assertIn("children are merged", item)
+        self.assertIn("waits", item)
+        self.assertIn("`sessions/`", item)
+        self.assertIn("normal plan", item)
+
+    def test_ac5_next_item_1_re_adds_the_e2e_refusal_check_and_the_base_branch_race_item_is_gone(self):
+        """AC5: next item 1 also lists re-adding the e2e check that a merged plan refuses a new edit, the base-branch race item is gone."""
+        text = read_handover()
+        item = item_1(text)
+        self.assertIn("tests/e2e/test_flow.py", item)
+        self.assertIn("refuses a new edit", item)
+        section = what_comes_next(text)
+        self.assertNotIn("base-branch", section)
+        self.assertNotIn("ci_state", section)
+
+
+if __name__ == "__main__":
+    unittest.main()
