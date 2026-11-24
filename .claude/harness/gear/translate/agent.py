@@ -6,8 +6,8 @@ of gear/rules decide them.
 - agent.memory: a write into a memory/ folder of .claude (a point to keep is a note, kept in SQL);
 - agent.registry: a write to the behaviour registry file (.claude/project/behaviors.json: add test, behaviors add);
 - agent.anchor: a write to what decides which code a session runs: anchor.py beside a .claude that holds a harness,
-  .claude/entry/boot.py (the forwarder of the old path), .claude/settings.json, or the .mcp.json beside .claude (the
-  user changes them outside a session);
+  .claude/entry/boot.py (the forwarder of the old path), .claude/settings.json, or the .mcp.json beside .claude
+  (written only with the user's word: Claude Code asks before each write);
 - agent.session_start: a shell line that runs the SessionStart entry, which puts the newest main in force without the
   user's word: only Claude Code runs it, when a session begins (in a session: live update and the form)."""
 from __future__ import annotations
