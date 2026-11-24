@@ -76,7 +76,7 @@ was refused (no plan), editing `entry/boot.py` was refused as an anchor, and the
 
 ## Every session of a machine: install
 
-`python3 .claude/harness/entry/install.py` (from a clone of this repository) installs the harness for every Claude Code
+`python3 harness/entry/install.py` (from a clone of this repository) installs the harness for every Claude Code
 session of the user: its hooks merged into `~/.claude/settings.json` (the user's own hooks stay) and its MCP server
 at user scope (`claude mcp add-json --scope user`, else `~/.claude.json`). The clone is the harness's home (ledger,
 config, releases); the repositories a session works on are its plan roots. Its own CLI is allowed in the user's
@@ -85,10 +85,12 @@ permissions (`Bash(python3 "<core>/anchor.py" cli:*)` and the same with the inst
 new release still needs the user's "Allow". It is safe to run again;
 `--uninstall` takes out only what it put in.
 
-A cloud environment gets the latest harness in every new session with a setup script, run before Claude starts:
+A cloud environment gets the latest harness in every new session with a setup script, run before Claude starts (the
+install line takes whichever place the code is in: `harness/` at the root, or `.claude/harness/` before the move):
 
 ```bash
-git clone -q --depth 1 https://github.com/gunnybd02/AISDLC "$HOME/.harness" && python3 "$HOME/.harness/.claude/harness/entry/install.py"
+git clone -q --depth 1 https://github.com/gunnybd02/AISDLC "$HOME/.harness"
+if [ -f "$HOME/.harness/harness/entry/install.py" ]; then python3 "$HOME/.harness/harness/entry/install.py"; else python3 "$HOME/.harness/.claude/harness/entry/install.py"; fi
 ```
 
 Checked: a fresh home, the clone, install, then a session in an unrelated repository: the `harness` MCP server

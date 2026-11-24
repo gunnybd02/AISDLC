@@ -160,14 +160,13 @@ another clone of this repository, `step_done` refuses `.claude/` files as a unit
 
 ## The folder layout the user asked for
 
-`anchor.py` at the root, and everything that runs in one folder, `.claude/harness/`: `entry/`, `gear/`, `hooks/`,
-`mcp/` (code in `skills/`, texts in `skill_docs/`), `assemble/`, `utils/`. Done: the anchor and `entry/` (#15), the
-skill texts (#16), `nets/` and `tests/` (now `harness/nets/`, `harness/tests/`; a rule row names its test as
-`harness/tests/<block>/test_x.py#test_y`). A release is the `harness/` folder.
-`docs/` stays outside (a doc fix must not be a new release). Run the tests from `.claude/`:
-`python3 -m unittest discover -s . -t .` (or, from the repository root, `python3 .claude/harness/tests/parallel.py`:
-the same tests on every core, about 90 s), and the doctor: `python3 harness/entry/doctor.py`. A harness plan's repo
-verify is `["{python}", ".claude/harness/tests/parallel.py"]` since #136.
+`anchor.py` at the root, and everything that runs in one folder, `harness/` at the root (since #148; before it,
+`.claude/harness/`): `entry/`, `gear/`, `hooks/`, `mcp/` (code in `skills/`, texts in `skill_docs/`), `assemble/`,
+`utils/`, `nets/`, `tests/` (a rule row names its test as `harness/tests/<block>/test_x.py#test_y`). A release is the
+`harness/` folder. `.claude/` is only the home: `settings.json`, `project/`, `docs/` (a doc fix must not be a new
+release) and `state/`. Run from the repository root: `python3 harness/tests/parallel.py` (every core, about 70 s; CI
+runs `python3 -m unittest discover -s harness/tests -t .`) and the doctor `python3 harness/entry/doctor.py`. A harness
+plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 
 ## Where we are now (2026-11-23)
 
@@ -191,6 +190,7 @@ verify is `["{python}", ".claude/harness/tests/parallel.py"]` since #136.
 | #145 | The move out of `.claude/`, part A (nothing moves yet): the harness runs from `.claude/harness/` or from `harness/` at the repository root. `release.work_code` (the one owner of where the work tree's code is) and `home_of`; releases, the build, the update and the ledger's in-force check use it; the entries find their home in both layouts; the nets read only `harness/` of a repository root (as of a release) and find the anchor beside it; the anchor's write guard and a plan's harness files cover both layouts. `tests/e2e/test_root_layout.py` runs a copy in the new layout. Next: the user's `anchor.py` edit, then part B (the move) |
 | #146 | `agent.anchor` asks instead of refusing (the user's choice): a session writes `anchor.py`, `.claude/settings.json`, `.mcp.json` or `.claude/entry/boot.py` only after the user allows it in Claude Code's prompt, so the move's `anchor.py` edit can be made in a plan |
 | #147 | The anchor finds `harness/` at the repository root: with no release in force, `code_dir` runs `work_tree(home)` (the home with `.claude/harness/`, else the root with `harness/` beside it), the user's text. `test_root_layout` checks the fallback in both layouts. Next: part B (the move) |
+| #148 | The move, part B: `.claude/harness/` is now `harness/` at the repository root; `.claude/` keeps only the home. The tests name the code folder (`CODE_DIR`) and the home (`HOME_DIR`) apart. The layout check reads `harness/__init__.py` (`release.holds_code`, and the anchor's `work_tree`), because a pull of the move leaves ignored `__pycache__` folders in `.claude/harness/`. CI, the docs and the cloud setup line (it runs `install.py` from whichever place exists) name the new place. A moved file reads as all-new lines to the secret check (`--no-renames`), so the three fake secrets of the secret and GitLab tests are built from two pieces |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -228,10 +228,10 @@ any project; `fast.py` is built after the move.
 
 ## What comes next, in this order
 
-1. **Move the harness out of `.claude/`** (the user's choice, 2026-11-23): one owner for the code folder apart from the
-   home (ledger, config), the release reading both layouts, `.claude/harness/` to `harness/`, the user's own change of
-   `anchor.py`, and harness files no longer agent files. Then **`fast.py`** (the runner `verify` already calls when it
-   exists; its locked tests are `tests/e2e/test_fast_ac.py` in the ledger of plan 85).
+1. **`fast.py`** (the runner `verify` already calls when it exists; its locked tests are `tests/e2e/test_fast_ac.py`
+   in the ledger of plan 85, written for `.claude/harness/` paths: update them to `harness/`). The move is done
+   (#145-#148), so harness files are no longer agent files; decide then whether a harness child still needs the home
+   clone (`utils/plan/home.py`).
 2. **Autopilot part 2b** (after the live check): the Drive calls through the same fill (the ticket, the copies, the
    folders): the hook puts in folder ids and the file's content, so the model never copies a `sha256:` reference.
 3. **Autopilot part 3** (its own plan, after the user's choice): orders by pull request comment only (check first that

@@ -1,4 +1,4 @@
-"""Install the harness for every Claude Code session of this user: python3 .claude/harness/entry/install.py
+"""Install the harness for every Claude Code session of this user: python3 harness/entry/install.py
 [--uninstall] [--user-dir DIR] [--claude-json FILE] [--python EXE] [--no-cli]. It only calls assemble (cli_install.py);
 exit 1 when it cannot, 2 when the harness does not load."""
 from __future__ import annotations

@@ -10,17 +10,18 @@ file adds what is special about the harness. Python 3.13, standard library only,
 ```
 anchor.py           the one file Claude Code runs; written only with the user's word
 .mcp.json           the MCP server of this repository (calls the anchor)
-.claude/
+harness/            the code (a release is a copy of it)
+  entry/            the doors: hook, mcp_server, cli, doctor, install, session_start
+  hooks/            hook JSON in and out, the answers of a form; decides nothing
+  gear/             translate/ -> detect/ -> decide/arbiter.py, rule rows in rules/*.json
+  mcp/              server/, tools/ (find, guide, run), actions/, skills/ (code), skill_docs/ (texts)
+  assemble/         engine/ (connects the blocks) and pipelines/ (which gears run)
+  utils/            shared code with no policy: contracts, ledger/, plan/, shell/, git/, gateway/, maint/
+  nets/             the rules of the tree, run by the doctor
+  tests/            tests/<block>/test_<module>.py, plus nets/ and e2e/
+.claude/            the home
   settings.json     the hooks of this repository (call the anchor)
-  harness/
-    entry/          the doors: hook, mcp_server, cli, doctor, install, session_start
-    hooks/          hook JSON in and out, the answers of a form; decides nothing
-    gear/           translate/ -> detect/ -> decide/arbiter.py, rule rows in rules/*.json
-    mcp/            server/, tools/ (find, guide, run), actions/, skills/ (code), skill_docs/ (texts)
-    assemble/       engine/ (connects the blocks) and pipelines/ (which gears run)
-    utils/          shared code with no policy: contracts, ledger/, plan/, shell/, git/, gateway/, maint/
-    nets/           the rules of the tree, run by the doctor
-    tests/          tests/<block>/test_<module>.py, plus nets/ and e2e/
+  project/          the behaviour registry
   docs/             architecture.md, handover.md, the specs; not part of a release
   state/            the ledger and the releases; closed to every tool
 ```
@@ -37,17 +38,16 @@ file of each change in the plan. `anchor.py`, `.claude/settings.json` and `.mcp.
 user's word: name the change in the plan, and Claude Code asks the user before each write. Work in the home clone
 (`~/.harness` in the cloud), and name this repository in the plan with its suite:
 ```json
-"repos": {"harness": {"url": "https://github.com/gunnybd02/AISDLC",
-                      "verify": ["{python}", "-m", "unittest", "discover", "-s", ".claude/harness/tests", "-t", ".claude"]}}
+"repos": {"harness": {"url": "https://github.com/gunnybd02/AISDLC", "verify": ["{python}", "harness/tests/parallel.py"]}}
 ```
 The home's working files outside `harness/` are read by the release in force: never delete or break one before a
 release that no longer reads it is in force.
 
 Plan text and commands that hold the word git as a word of their own (a plan's points, a `grep` pattern) are read as
 git run by another program and refused: write "a push", "the branch", or use the Grep tool. Run the suite through
-`anchor.py cli verify`, not `python3 -m unittest`. A harness plan names the parallel runner as its repo's verify,
-`["{python}", ".claude/harness/tests/parallel.py"]`: every test module on every core, about 90 s instead of about
-4 minutes in one process; CI keeps the plain serial run. In auto mode a command the reader cannot see whole is checked after
+`anchor.py cli verify`, not `python3 -m unittest`. A harness plan names the parallel runner as its repo's verify
+(above): every test module on every core, about 70 s instead of about 4 minutes in one process; CI keeps the plain
+serial run. In auto mode a command the reader cannot see whole is checked after
 it ran (`utils/shell/after.py`, the rows `shell.after`, `plan.outside_after`, `plan.none_after`, `stop.outside`); in
 the other modes it asks the user. The hook (`entry/hook.py`, standard library only) keeps its own copy of the secret
 shapes of `utils/ledger/mask.py` for the trace while the guards are off; `tests/utils/test_grant.py` keeps them equal.
@@ -100,7 +100,7 @@ docstring with a first line, `Args:`, `Returns:` and `Raises:`. Name the data wi
 3. Pin it in `PINNED` of `harness/tests/mcp/test_action_registry.py`. Logic of more than a few lines goes to `utils/`.
 
 **A skill** (a text for the model)
-1. `.claude/harness/mcp/skill_docs/<name>/SKILL.md`, starting with a frontmatter of `name` (the folder's) and
+1. `harness/mcp/skill_docs/<name>/SKILL.md`, starting with a frontmatter of `name` (the folder's) and
    `description` (one line, in the words someone would search with: `find` ranks by them).
 2. One kind of work per file, whole, top to bottom; 300 lines at most. Write calls as the model makes them; the
    doctor refuses a skill that names an action, a block or a skill that is not there.
@@ -109,8 +109,8 @@ docstring with a first line, `Args:`, `Returns:` and `Raises:`. Name the data wi
 share goes to `utils/`, with no policy in it.
 
 ## 4. Check
-From `.claude/`: `python3 -m unittest discover -s . -t .` passes (or, faster, from the repository root
-`python3 .claude/harness/tests/parallel.py`: the same tests on every core) and `python3 harness/entry/doctor.py` says
+From the repository root: `python3 -m unittest discover -s harness/tests -t .` passes (or, faster,
+`python3 harness/tests/parallel.py`: the same tests on every core) and `python3 harness/entry/doctor.py` says
 `0 errors`. The doctor runs the nets:
 
 | Net | Rule |
@@ -141,7 +141,7 @@ A session never runs the files it edits. It runs a release: a copy of `harness/`
 |---|---|
 | gear, hooks, rules, skills, actions | the next call once the release is in force |
 | `anchor.py`, `.claude/settings.json`, `.mcp.json` | a new session |
-| the install | `python3 <core>/.claude/harness/entry/install.py` again |
+| the install | `python3 <core>/harness/entry/install.py` again |
 
 The install: on a PC, Claude Code is started in the core repository and its own wiring switches the harness on. For
 every session of a machine (the cloud), `install.py` writes the hooks into the user's settings, registers the MCP
