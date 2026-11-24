@@ -166,6 +166,16 @@ plan is named right after (`plan.outside_after`) and holds the turn (`stop.outsi
 - Merge request: push first, then `run("git", "mr_open", {"title": "...", "description": "...", "target": "main"})`.
   The answer is a form with the full text; ask it exactly as given, and after the user's "Allow" call `mr_open`
   again with exactly the same text. No AI mark and no banned word in it. It goes through GitLab REST.
+- Merge a GitHub pull request of the plan: `run("plan", "merge", {"pr": <its number>})`, once CI is green on it. The
+  plan's one Approve covers this merge, as it covers each child's: no form is asked. The harness merges only the
+  plan's own pull request: open, its head the plan's last commit, its base the plan's base, CI green on that commit.
+  It merges at exactly that commit. CI red: refused with the failed checks (fix, push, merge again). CI running,
+  not started yet (`waiting`) or unreadable: wait, then call it again. A plan with no children closes delivered with
+  the merge, and the answer gives its plan-close copy; an orchestra parent's plan stays open for `orchestra close`.
+  Any other merge (the merge tool, `merge_pull_request`) still asks the user's Allow.
+
+The order of a plan: approved, steps (each verified green, then `step_done`), push, pull request, CI green, `plan.merge`,
+closed. All of it happens while the plan is open, so its ledger copies hold it all.
 
 Git is free except where a protected branch is touched (`main`, `master`, the branches the repository protects on
 GitHub, and the base of the plan in force). There
@@ -177,7 +187,9 @@ the answer is a form question; ask it exactly as given, then run exactly the sam
 the plan and a merge request.
 
 ## 5. Close
-1. A plan in the harness's own repository closes itself as delivered after its last `step_done`.
+1. A plan in the harness's own repository stays open in Deliver after its last `step_done`: push its branch
+   (`run("git", "run", {"repo", "args": ["push", "-u", "origin", "<branch>"]})`), open its pull request into the
+   plan's base, wait for green CI, then `run("plan", "merge", {"pr"})`; that merge closes it delivered.
 2. Any other plan: `run("plan", "plan_close", {"summary": "<what was done>"})`. The harness builds the account from
    the ledger and answers with the close form. Ask it exactly as given; only the user's answer closes the plan:
    "Delivered", "Drop plan" (abandoned), "Keep open" (it stays open).

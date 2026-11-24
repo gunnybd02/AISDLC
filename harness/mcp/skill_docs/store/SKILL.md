@@ -61,9 +61,12 @@ A copy's name in Drive is short: `<scope>-<why>-<UTC date>-<time>-<number>.db.gz
 A copy holds only part of the ledger, so it stays small however long a session runs:
 | Copy | Holds |
 |---|---|
-| `plan-...`, `parent-...`, `child-...` | the rows from its plan's first event on (that ticket's work) |
-| `session-...` | the rows from when the session's previous stored session copy was made (only what is new) |
+| `plan-...`, `parent-...` | the rows from the newest copy this ledger stored before its plan's first event (the talk that led to the plan, then the plan's work); the whole ledger when none came before |
+| `child-...` | the rows from its plan's first event on (that ticket's work) |
+| `session-...` | the rows from the newest copy of any kind this ledger stored (session, plan or parent): only what no other copy holds |
 | the first copy of a session | the whole ledger |
+A copy the store holds that this ledger did not make (a child's, seen by the parent) never counts. So each row is in
+one copy, except that a plan's later copies repeat its earlier ones (its newest copy is its whole content).
 The store's own rows (the ledger's id, the copies' records) are in every copy, and its record says `since` (the time
 the slice starts). Tables with no time column stay whole. To read a whole session, join its copies:
 `run("ledger", "join", {"files": [...]})` takes each row once.
@@ -89,7 +92,8 @@ the slice starts). Tables with no time column stay whole. To read a whole sessio
 <store>/
 └── <project>/                      the repository's name
     ├── .env                        the project's keys (guide("secret", "skills"))
-    ├── session-<why>-....db.gz     copies made while no plan is open
+    ├── sessions/
+    │   └── session-<why>-....db.gz copies made while no plan is open (older ones lie in <project>/ itself)
     └── P<plan>-<title>/            one plan
         ├── plan-... / parent-...   the plan's copies (a normal plan's, an orchestra parent's)
         └── <child>/                one child of an orchestra plan
