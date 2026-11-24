@@ -254,6 +254,21 @@ def sent_seen(port: PlanStore, event: Any) -> list[str]:
     return [f"The harness recorded order {o['kind']} round {o['round']} to {o['name']}." for o in found]
 
 
+def stop_sent(port: PlanStore, sid: str, name: str) -> bool:
+    """Whether the hook saw a stop order to this child sent (order.sent of kind stop, recorded by sent_seen).
+
+    Args:
+        port: the ledger port.
+        sid: the parent's session.
+        name: the child's name.
+
+    Returns:
+        True when a stop order to it was seen sent; False when none was (the doorbell gives it again).
+    """
+    rows = port.rows("SELECT text FROM pl_notes WHERE kind = 'order.sent' AND target = ? AND sid = ?", (name, sid))
+    return any(json.loads(row["text"] or "{}").get("kind") == "stop" for row in rows)
+
+
 def heard(event: Any) -> str:
     """The words an order can arrive in, in a child: a prompt, or the answer of NOTIFICATIONS (doorbell.py); "".
 
