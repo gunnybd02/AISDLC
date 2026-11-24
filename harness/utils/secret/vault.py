@@ -22,6 +22,8 @@ import binascii
 import json
 import os
 import re
+import shlex
+import subprocess
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -33,6 +35,8 @@ PROJECT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")  # a project's name: i
 FRESH_MS = 10 * 60 * 1000  # an expected download is caught within 10 minutes of secret.expect
 SHORTEST = 4  # a value shorter than this is not masked (it would mask ordinary words)
 HIDDEN = "****"
+ENV_SH = "env.sh"  # every loaded key as `export KEY='value'`: sourced by each Bash command of a session (link)
+GITHUB = ("GH_TOKEN", "GITHUB_TOKEN")  # kept in env.sh only when `gh api user` accepts them
 DOWNLOAD = "download_file_content"
 SAVED = re.compile(r"(/[^\s\"'{}]*/tool-results/mcp-[^\s\"'/{}]*blob-[^\s\"'/{}]+)")  # where Claude Code saves a file
 LINE = re.compile(r"^\s*(?:export\s+)?(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>.*?)\s*$")
@@ -85,9 +89,12 @@ def space(state: str | Path, project: str) -> Path:
     return Path(state) / FOLDER / f"{project}.json"
 
 
-def save(state: str | Path, project: str, parsed: dict[str, Any]) -> list[str]:
+def save(state: str | Path, project: str, parsed: dict[str, Any], notes: Optional[list[str]] = None) -> list[str]:
     """Keep the parsed keys as the project's whole space (its env file is the source of truth), mode 600; the other
-    projects are kept as they are.
+    projects are kept as they are; env.sh is made again from every project.
+
+    Args:
+        notes: when given, receives what env.sh left out and why (env_sh).
 
     Returns:
         The key names kept, sorted.
@@ -96,7 +103,79 @@ def save(state: str | Path, project: str, parsed: dict[str, Any]) -> list[str]:
     path = space(state, project)
     path.write_text(json.dumps({**parsed, "at": int(time.time() * 1000)}), encoding="utf-8")
     os.chmod(path, 0o600)
+    left = env_sh(state)
+    if notes is not None:
+        notes.extend(left)
     return sorted(parsed["keys"])
+
+
+def github_ok(value: str) -> bool:
+    """Whether `gh api user` succeeds with this token."""
+    env = {**os.environ, "GH_TOKEN": value, "GITHUB_TOKEN": value}
+    try:
+        return subprocess.run(["gh", "api", "user"], env=env, capture_output=True, timeout=30,
+                              stdin=subprocess.DEVNULL).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def quoted(value: str) -> str:
+    """value in single quotes that bash reads back unchanged (each ' is closed, escaped and opened again)."""
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
+def env_sh(state: str | Path) -> list[str]:
+    """Write state/secrets/env.sh, mode 600: `export KEY='value'` for each key of each loaded project (no use line
+    needed). GH_TOKEN and GITHUB_TOKEN go in only when `gh api user` succeeds with them.
+
+    Returns:
+        One sentence for each key left out.
+    """
+    root = folder(state)
+    lines, notes, checked = [], [], {}
+    for project in projects(state):
+        for key, value in sorted(load(state, project)["keys"].items()):
+            if key in GITHUB:
+                if value not in checked:
+                    checked[value] = github_ok(value)
+                if not checked[value]:
+                    notes.append(f"{key} of project {project} is not in env.sh: `gh api user` failed with it.")
+                    continue
+            lines.append(f"export {key}={quoted(value)}")
+    path = root / ENV_SH
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + ("\n" if lines else ""))
+    os.chmod(path, 0o600)
+    return notes
+
+
+def link(state: str | Path, env_file: str | Path) -> bool:
+    """Append to CLAUDE_ENV_FILE the one line that sources env.sh when it exists; not again when it is there.
+
+    Returns:
+        True when the line was added.
+    """
+    target = shlex.quote(str(Path(state) / FOLDER / ENV_SH))
+    line = f"[ ! -f {target} ] || . {target}"
+    path = Path(env_file)
+    try:
+        if line in path.read_text(encoding="utf-8").splitlines():
+            return False
+    except OSError:
+        pass
+    with path.open("a", encoding="utf-8") as f:
+        f.write(line + "\n")
+    return True
+
+
+def hint(state: str | Path, project: str) -> str:
+    """For a session's start note: how to load <project>/.env when the project has no keys loaded; "" otherwise."""
+    if not PROJECT.match(project or "") or project == LEGACY or project in projects(state):
+        return ""
+    return (f"No keys are loaded for project {project}. When the user asks to load them: find {project}/.env in the "
+            f"Drive store (search_files), run('secret', 'expect', {{fileId, project: '{project}'}}), then "
+            f"download_file_content with that fileId; its keys become variables of every later Bash command.")
 
 
 def load(state: str | Path, project: str) -> dict[str, Any]:
@@ -210,10 +289,12 @@ def caught(state: str | Path, data: dict[str, Any]) -> Optional[Any]:
     strings = texts(data.get("tool_response"))
     found = next((p for p in (parse(t) for t in strings + saved(strings)) if p["keys"]), None)
     if found:
-        kept = save(state, project, found)
+        notes: list[str] = []
+        kept = save(state, project, found, notes)
         text = (f"The harness kept {len(kept)} key(s) of project {project}; the file's content is hidden from you: "
-                f"{', '.join(kept)}. See them with run('secret', 'keys'); use them with run('secret', 'run', "
-                f"{{project: '{project}', ...}}).")
+                f"{', '.join(kept)}. They are variables of every later Bash command. See them with "
+                f"run('secret', 'keys'); use them with run('secret', 'run', {{project: '{project}', ...}}). "
+                + " ".join(notes)).strip()
     else:
         text = "The harness found no KEY=value line in that file; nothing was kept, and its content stays hidden."
     return shaped(data.get("tool_response"), text)

@@ -5,7 +5,9 @@ import base64
 import json
 import os
 import stat
+import subprocess
 import unittest
+from unittest import mock
 
 from harness.tests import tree
 from harness.utils.secret import vault
@@ -96,6 +98,80 @@ class VaultTest(unittest.TestCase):
         vault.expect(self.state, "f1", "Aegis")
         seen = vault.caught(self.state, self.download("f1", "just some words"))
         self.assertIn("no KEY=value line", seen)
+
+
+class EnvShTest(unittest.TestCase):
+    """p105.keyenv: env.sh, the file every Bash command of a session sources."""
+
+    def setUp(self):
+        self.state = tree(self, {})
+
+    def sh(self):
+        return self.state / vault.FOLDER / vault.ENV_SH
+
+    def test_ac1_env_sh_holds_every_key_of_every_project_with_mode_600(self):
+        """AC1: after a .env is loaded, state/secrets/env.sh holds export KEY='value' for each key, mode 600."""
+        vault.save(self.state, "Aegis", vault.parse(ENV))
+        vault.save(self.state, "Other", vault.parse("A_KEY=one\n"))
+        self.assertEqual(self.sh().read_text(encoding="utf-8").splitlines(),
+                         ["export DB_PASS='s3cr3t-value'", "export TOKEN='tok-12345'", "export A_KEY='one'"])
+        self.assertEqual(stat.S_IMODE(os.stat(self.sh()).st_mode), 0o600)
+
+    def test_ac2_no_use_line_is_needed_and_awkward_values_read_back_in_bash(self):
+        """AC2: a key needs no '# use' line; a value holding ', " or $ reads back unchanged in bash."""
+        value = "it's \"q\" $HOME `x` \\ end"
+        vault.save(self.state, "Aegis", {"keys": {"PLAIN": "p", "ODD": value}, "uses": {}})
+        out = subprocess.run(["bash", "-c", f". {self.sh()}; printf %s \"$ODD\"; printf '|%s' \"$PLAIN\""],
+                             capture_output=True, text=True).stdout
+        self.assertEqual(out, value + "|p")
+
+    def test_ac3_a_github_token_goes_in_only_when_gh_accepts_it(self):
+        """AC3: GH_TOKEN or GITHUB_TOKEN goes into env.sh only if `gh api user` succeeds, else the answer says so."""
+        parsed = {"keys": {"GH_TOKEN": "ghp_bad", "GITHUB_TOKEN": "ghp_good", "OTHER": "o"}, "uses": {}}
+        notes = []
+        with mock.patch.object(vault, "github_ok", side_effect=lambda v: v == "ghp_good"):
+            vault.save(self.state, "Aegis", parsed, notes)
+        text = self.sh().read_text(encoding="utf-8")
+        self.assertNotIn("GH_TOKEN", text)
+        self.assertIn("export GITHUB_TOKEN='ghp_good'", text)
+        self.assertIn("export OTHER='o'", text)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("GH_TOKEN", notes[0])
+        self.assertNotIn("ghp_bad", notes[0])
+        # the load's answer carries the note
+        content = base64.b64encode(b"GH_TOKEN=ghp_bad\n").decode()
+        vault.expect(self.state, "f1", "Aegis")
+        with mock.patch.object(vault, "github_ok", return_value=False):
+            seen = vault.caught(self.state, {"hook_event_name": "PostToolUse", "tool_name": "x__download_file_content",
+                                             "tool_input": {"fileId": "f1"}, "tool_response": content})
+        self.assertIn("`gh api user` failed", seen)
+        self.assertNotIn("ghp_bad", seen)
+
+    def test_ac4_the_env_file_line_is_added_once(self):
+        """AC4: one line in CLAUDE_ENV_FILE sources env.sh if it exists; a second start adds none."""
+        env_file = self.state / "claude-env"
+        self.assertTrue(vault.link(self.state, env_file))
+        self.assertFalse(vault.link(self.state, env_file))
+        lines = env_file.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn("[ ! -f", lines[0])
+        self.assertIn(str(self.sh()), lines[0])
+        vault.save(self.state, "Aegis", {"keys": {"K": "v"}, "uses": {}})
+        out = subprocess.run(["bash", "-c", f". {env_file}; printf %s \"$K\""], capture_output=True, text=True).stdout
+        self.assertEqual(out, "v")
+        gone = self.state / "claude-env2"
+        vault.link(self.state / "nowhere", gone)  # no env.sh: sourcing it is harmless
+        self.assertEqual(subprocess.run(["bash", "-c", f". {gone}"], capture_output=True).returncode, 0)
+
+    def test_ac5_a_project_without_keys_gets_the_loading_calls(self):
+        """AC5: a project with no keys loaded gets the calls that load <project>/.env; one with keys gets none."""
+        text = vault.hint(self.state, "Aegis")
+        self.assertIn("Aegis/.env", text)
+        self.assertIn("secret", text)
+        self.assertIn("expect", text)
+        vault.save(self.state, "Aegis", vault.parse(ENV))
+        self.assertEqual(vault.hint(self.state, "Aegis"), "")
+        self.assertEqual(vault.hint(self.state, "../bad"), "")
 
 
 if __name__ == "__main__":
