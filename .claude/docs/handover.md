@@ -200,6 +200,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #180-#182 | Plan 98, three fixes found by plans 96 and 97, three children side by side, each merged by the autopilot with no test written by the parent. `autostart` (Sonnet, #180): `crew.autostart`, called by the hook after `create_session` answers (`runner.py`), records a child as running with the answer's session id when the call was filled from a spawn's kept call; its note gives the first check-in and says to watch an unwatched draft; spawn says so; `started` stays as the fallback (the same id: recorded already; another id: refused). `brieftests` (Haiku, #181): the brief says the child may write and change any test file of its unit with no question, names what a test file is, and that a code file outside its card's change is refused (locked tests, when a card has them, never change). `closefolders` (Haiku, #182): `synced.find_words` gives the short calls that find a child's store folder no Drive answer showed yet, and close says them before the copy search, so a run with no `tickets` closes with no waiver |
 | #185 | Plan 99, child `testlayout` (Haiku), merged by the autopilot on its first check with no question: the tests layout rule (a harness test `tests/<block>/test_<m>.py` names a module `<m>.py` of `harness/<block>/`; `nets`, `e2e` and two named files apart) has one owner, `utils/plan/testlayout.problems`; the layout test reads it, and plan_present and plan_revise (`mcp/actions/plan.py`, `layout_check`) refuse a harness plan's test path that names no module, a module the plan itself adds counting. The work skill says the hook records a child and the plan check |
 | #188 | Plan 100, child `cirace` (Haiku), merged by the autopilot on its first check with no question: `.github/workflows/ci.yml` has `concurrency` grouped by the pull request number with `cancel-in-progress`, so a newer push cancels the older run of the same pull request. The cause of the failed gitleaks runs (plans 97 and 99) was a race, not a shallow checkout (the job fetches all history): a child pushes its work commit, then its handback seconds later; the older run checked out the older merge commit, but gitleaks-action asks GitHub for the pull request's commits and got a range ending at the newer commit, which that run never fetched ("Invalid revision range", no scan). Each run scans all the pull request's commits, so nothing is lost. `tests/nets/test_ci_workflow.py` pins it. Claude Code's classifier let the child edit the CI |
+| #191 | Plan 101, child `wakeprobe` (Haiku), the live test of part 3a: it watched its own draft (subscribe_pr_activity works in a child) and fixed the two rule rows that named `python3 -m entry.cli` (`stop.unverified`, `agent.registry` now name `python3 <core>/anchor.py cli`; `tests/gear/test_arbiter.py` pins them) |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -298,17 +299,25 @@ merge commit of its pull request failed again as in plan 97 (no leak named); the
 **Plan 100, live** (2026-11-24, one child `cirace` Haiku): handed back in about three minutes, merged on its first
 check (AC 3 of 3); gitleaks and the suite green on its handback. The race fix itself shows on the next run whose child
 pushes twice within a minute (a cancelled older run instead of a failed gitleaks): not seen live yet.
+**Plan 101, live** (2026-11-24, the part 3a test; the user chose: test first, build only if a comment wakes a child;
+and no part 3b, the short Drive calls stay). `wakeprobe` watched its own draft #191 (the parent did not, so the events
+were the child's). Its session woke on GitHub events made by the same account: `ready_for_review` (its own harness)
+and `pull_request.closed` (the merge by the parent's harness). The comment test on the child's draft did not happen:
+the autopilot merged the child about a minute after its handback, before CI had started on that commit (the doorbell
+read "no CI yet" as "no CI": a found bug), and a merge ends the watch. In five runs before, a child's plain comment on
+its draft never woke the watching parent. The comment and review test is run on the parent's own docs pull request
+(a watch works the same in any session): RESULT_PENDING.
 
 ## What comes next, in this order
 
-1. **Autopilot part 3** (its own plan, after the user's choice): orders by pull request comment only (check first that
-   a comment by the same GitHub account wakes the child's watch), so no `send_message`; and the harness calling Drive
-   with its own credential (a service account in the vault: the user's security choice), so no Drive call by hand.
-2. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
+1. **The doorbell waits for CI that has not started**: a handback whose commit shows no CI yet, on a repository whose
+   CI ran on the pull request before, is "running", not "no CI" (plan 101 merged without gitleaks on its handback).
+2. **Autopilot part 3a, build** only if the test above shows a comment or a review wakes a watching session.
+3. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
-3. **Tell the user**: the test key files `env/AISDLC.env` and `env/Aegis.env` (fake values) belong in `AISDLC/.env`
+4. **Tell the user**: the test key files `env/AISDLC.env` and `env/Aegis.env` (fake values) belong in `AISDLC/.env`
    and `Aegis/.env` now.
-4. Older open items: removing the unused locked-test code (`acTests`, `lock`, `locked.py`) once the new way is
-   proven; a run with several children at once; spec 05 for the PC (`docs/05-orchestra.md`) is set aside; two rule
-   rows still name `python3 -m entry.cli` (it is `python3 <core>/anchor.py cli`); the shell-write gate reads a
-   relative path from the session's kept folder, not from a `cd` in the command; `ports.py` is near the 400-line cap.
+5. Older open items: removing the unused locked-test code (`acTests`, `lock`, `locked.py`) once the new way is
+   proven; a run with several children at once; spec 05 for the PC (`docs/05-orchestra.md`) is set aside; the
+   shell-write gate reads a relative path from the session's kept folder, not from a `cd` in the command; `ports.py`
+   is near the 400-line cap.
