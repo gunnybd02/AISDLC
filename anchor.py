@@ -1,6 +1,6 @@
 """Anchor: the one file Claude Code runs (the hooks of settings.json and the server of .mcp.json name it):
 python3 anchor.py <entry> [args], entry one of hook, mcp_server, doctor, cli, session_start. It sits at the root of the
-core repository, beside .claude/, and never moves: everything else of the harness is under .claude/harness/ and may
+core repository, beside .claude/ and harness/, and never moves: the code of the harness is under harness/ and may
 change with a release. It routes the call to that entry of the release in force (.claude/state/live/current), its
 harness/entry/<entry>.py, never to the work tree a session edits; with no release yet, to the work tree's own. The
 entry is told the home (the .claude folder: state, config) and the code it runs (HARNESS_HOME, HARNESS_CODE). Any
@@ -41,15 +41,18 @@ CORE_HOOK = re.compile(r'"([^"$%]+[\\/](?:anchor\.py|entry[\\/]boot\.py))" hook\
 
 
 def work_tree(home: Path) -> Path:
-    """The work tree's code folder: the home with .claude/harness/, or the repository root with harness/ beside it.
+    """The work tree's code folder: the home with .claude/harness/, or the repository root with harness/ beside it. A
+    folder holds the code when harness/__init__.py is in it: the __pycache__ a pull leaves in an old .claude/harness/
+    never counts.
 
     Args:
         home: the .claude folder beside this file.
 
     Returns:
-        home when home/harness is a folder or no harness/ sits beside it, else home's parent.
+        home when home/harness/__init__.py is a file or none sits beside it, else home's parent.
     """
-    return home if (home / "harness").is_dir() or not (home.parent / "harness").is_dir() else home.parent
+    beside = (home.parent / "harness" / "__init__.py").is_file()
+    return home if (home / "harness" / "__init__.py").is_file() or not beside else home.parent
 
 
 def code_dir(home: Path) -> Path:

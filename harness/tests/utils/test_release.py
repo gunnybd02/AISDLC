@@ -5,7 +5,7 @@ import unittest
 from harness.utils.gateway.release import build, current, entry_of, home_of, publish, release_dir, stamp, work_code
 from harness.tests import tree
 
-CODE = {"harness/a.py": "A = 1\n", "entry/boot.py": "x\n", "harness/entry/hook.py": "h\n", "harness/nets/n.py": "n\n", "harness/tests/test_a.py": "t\n",
+CODE = {"harness/__init__.py": "", "harness/a.py": "A = 1\n", "entry/boot.py": "x\n", "harness/entry/hook.py": "h\n", "harness/nets/n.py": "n\n", "harness/tests/test_a.py": "t\n",
         "project.json": "{}", "docs/a.md": "d\n", "harness/__pycache__/a.pyc": "junk"}
 
 
@@ -38,6 +38,15 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual((copy / "harness" / "a.py").read_text(), "A = 1\n")
         self.assertEqual([p.name for p in copy.iterdir()], ["harness"])  # the same shape in both layouts
         self.assertEqual(work_code(copy), copy)
+
+    def test_leftover_bytecode_of_the_old_place_never_decides_the_layout(self):
+        """s2.layout.init: a pull of the move leaves ignored __pycache__ folders in .claude/harness/; the code is still
+        the root's harness/, and a release built from it holds that code."""
+        code = {k: v for k, v in CODE.items() if k.startswith("harness/")}
+        moved = tree(self, {**code, ".claude/project.json": "{}", ".claude/harness/gear/__pycache__/a.pyc": "junk"})
+        self.assertEqual(work_code(moved / ".claude"), moved)
+        copy = release_dir(moved / ".claude", build(moved / ".claude"))
+        self.assertEqual((copy / "harness" / "a.py").read_text(), "A = 1\n")
 
     def test_build_copies_the_code_and_publish_puts_it_in_force(self):
         home = tree(self, CODE)

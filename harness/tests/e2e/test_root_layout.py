@@ -46,8 +46,12 @@ class RootLayoutTest(unittest.TestCase):
         anchor = runpy.run_path(str(self.root / "anchor.py"))
         self.assertEqual(anchor["code_dir"](self.root / ".claude"), self.root)
         self.assertTrue(anchor["entry_file"](self.root, "hook").is_file())
-        old = tree(self, {".claude/harness/a.py": ""})
+        old = tree(self, {".claude/harness/__init__.py": "", ".claude/harness/a.py": ""})
         self.assertEqual(anchor["code_dir"](old / ".claude"), old / ".claude")
+        leftover = self.root / ".claude" / "harness" / "gear" / "__pycache__" / "a.pyc"  # s2.layout.init: a pull leaves it
+        leftover.parent.mkdir(parents=True)
+        leftover.write_text("junk")
+        self.assertEqual(anchor["code_dir"](self.root / ".claude"), self.root)
 
     def test_each_entry_finds_its_home_beside_harness(self):
         """Run with no harness variable, each entry takes the .claude folder beside harness/ as its home."""

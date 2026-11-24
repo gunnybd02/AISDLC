@@ -31,19 +31,32 @@ def anchor(home: str | Path) -> Path:
     return Path(home).resolve().parent / "anchor.py"
 
 
+def holds_code(folder: str | Path) -> bool:
+    """Whether a folder holds the harness code: harness/__init__.py is in it. A harness/ of leftovers does not count,
+    such as the ignored __pycache__ folders a pull of the move leaves in an old .claude/harness/.
+
+    Args:
+        folder: any folder.
+
+    Returns:
+        True when <folder>/harness/__init__.py is a file.
+    """
+    return (Path(folder) / "harness" / "__init__.py").is_file()
+
+
 def work_code(folder: str | Path) -> Path:
-    """The code folder a home or a release stands for: the folder itself when harness/ is in it (a release, or a home
-    of the old layout, .claude/harness/), else its parent when harness/ sits beside it (the layout with harness/ at
-    the repository root, .claude/ beside it). The one owner of where the work tree's code is.
+    """The code folder a home or a release stands for: the folder itself when it holds the code (a release, or a home
+    of the old layout, .claude/harness/), else its parent when that holds it (the layout with harness/ at the
+    repository root, .claude/ beside it). The one owner of where the work tree's code is.
 
     Args:
         folder: a harness home (.claude) or a release (state/live/<sha>).
 
     Returns:
-        The folder holding harness/; the folder itself when neither holds it.
+        The folder holding harness/ (holds_code); the folder itself when neither holds it.
     """
     here = Path(folder)
-    return here if (here / "harness").is_dir() or not (here.parent / "harness").is_dir() else here.parent
+    return here if holds_code(here) or not holds_code(here.parent) else here.parent
 
 
 def home_of(code: str | Path) -> Path:
