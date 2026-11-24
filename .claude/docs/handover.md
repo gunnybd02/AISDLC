@@ -196,6 +196,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #159-#160 | Plan 94, two children, each merged by the autopilot after the parent's locked tests: `fastfix` (Sonnet, #159) `fast.py` starts each module with `PYTHONPATH` and `PYTHONSAFEPATH` taken out of its environment and `PYTHONDONTWRITEBYTECODE=1`, so the tests' own processes behave as in the plain suite; `may_read_tree`: a process counts (its module always runs) only when it runs Python, works in the tree, or gets a tree path (git in a temp folder does not); `restop` (Haiku, #160) `orders.stop_sent`: the doorbell gives a merged child's stop order again until the hook saw it sent |
 | #165 | Plan 95 (part 2b), child `fillcore` (Sonnet), merged by the autopilot after the parent's locked tests: `fill.complete()` puts in a kept call the recorded Drive id of a store folder named by path (`{"storePath": [...]}`) and the base64 content of a file named by `sha256:<hex>:<path>` (hash checked); `fill.problem()` says why a tag cannot be filled, and `run_hook` adds it to the gate's reason. Nothing calls the new forms yet: `copyfill` and `folderfill` were dropped (below) |
 | #169-#170 | Plan 96, children write their own tests (the user's choice), built by two children with no test written by the parent, each merged by the autopilot on its first check: `freetests` (Haiku, #169) `files.is_test` (a `tests`, `test` or `__tests__` folder, or `test_*`, `*_test.*`, `*.test.*`, `*.spec.*`) and `free_test`: a child's card plan (`child.card_plan` sets `freeTests` and `lockedTests`; a model cannot) lets it write and commit any test file of its unit, locked tests apart; `grants.not_locked` lets the add doors take any test file for a registered child; a code file outside the card stays refused. `accheck` (Sonnet, #170) spawn registers a child by its issue with no lock, and `started` waits for its draft's watch; `utils/orchestra/proof.py`: the check of a card with no `acTests` keeps each AC's tests (text and hash, `pl_notes` `proof.test`, the ticket's `proof`), names every older test file the child changed (run too with a `{test}` command), and names an AC with no green test. The parent's own step: `proof.older` uses `files.is_test` (one owner; the two children were built side by side), and the skills and spec 05b say the new way |
+| #174-#175 | Plan 97, autopilot part 2b: the Drive calls are short calls the hook fills (`fill.complete()`, #165), each child merged by the autopilot on its first check with no test written by the parent. `folderfill` (Sonnet, #174): `layout.path_words` says only the first level not known, as two short calls (`level_words`: `search_files` with a tag as its query, `create_file` with a tag as its title), each kept whole with the real parent id; `layout.placed` adds the next level's short calls to its note when a Drive answer records a level; `issues.upload_words` gives each `ticket.csv` upload as a short call whose kept parent is a `storePath`. `copyfill` (Haiku, #175): `copies.make` keeps a copy's whole upload call (`export.kept_call`: title, `{"storePath": path}`, gzip, no conversion, the `sha256:` reference) and `export.upload_call` answers one short call; a copy into a folder given by hand keeps its id; a copy with no session gives the whole call. The store skill says so. A child's own ticket search at take (`register.py`) keeps the whole calls |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -265,12 +266,25 @@ the parent. Both handed back in about four and seven minutes and merged on their
 each with a registered green test, the full suite on the branch merged with main). The run used the release before
 #170, so its children were not registered by an issue (`tickets` was not called: with no lock, spawn gave no issue,
 and an order naming an issue the brief did not hold would be ignored); from #170 on, `tickets` registers every child.
+Found: with no `tickets`, the parent never asked for the children's store folders, so close could not tell whose the
+child copies were (all four were in the store); the user allowed the close without them.
+**Plan 97, live** (2026-11-24, part 2b again, children `folderfill` Sonnet then `copyfill` Haiku, one after the other:
+both change the same answers and tests, and a child cannot merge a conflict itself). `tickets` ran first, so both
+were registered by their issues (#172, #173): #170 proven live. `folderfill` handed back in about six minutes and
+merged on its first check (AC 5 of 5), with three older tests it changed itself (named by the check, each still checking
+the same fact, now in the kept call): #169 proven live with a registered child. `copyfill` asked first whether it may
+change four older tests (it may: the brief does not say so, only the work skill), was answered, and merged on its first
+check (AC 5 of 5, five older tests changed, none weakened). A gitleaks run on its branch failed with "Invalid revision
+range" (a shallow checkout of a push range), no leak found; the check of the handback commit was green.
+The parent's own mistake: it sent `started` in the same batch as `create_session`, before its answer, with a session
+id it made up; `started` keeps the first id, so copyfill's orders went by hand to its real session (the order text
+holds no session id).
 
 ## What comes next, in this order
 
-1. **Autopilot part 2b, again**: `copyfill` and `folderfill` on the new flow (no test written by the parent; each
-   child changes the older tests that pin the old output itself): the copies, the folders and the ticket uploads as
-   short calls filled by `fill.complete()` (#165). Its first check proves #169-#170 live with a registered child.
+1. **Small harness fixes found by plans 96 and 97**: the hook records a child as started from `create_session`'s own
+   answer (the model never types the session id); the brief says a child may write and change any test of its unit;
+   `close` asks for the children's store folders itself when `tickets` never did.
 2. **Autopilot part 3** (its own plan, after the user's choice): orders by pull request comment only (check first that
    a comment by the same GitHub account wakes the child's watch), so no `send_message`; and the harness calling Drive
    with its own credential (a service account in the vault: the user's security choice), so no Drive call by hand.
