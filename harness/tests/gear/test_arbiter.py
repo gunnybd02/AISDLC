@@ -113,5 +113,39 @@ class DecideTest(unittest.TestCase):
         self.assertIn({"kind": "rule", "name": "decide", "ref": "harness.gear.decide.arbiter:Decide"}, gear_block.ITEMS)
 
 
+RULES_DIR = CODE_DIR / "harness" / "gear" / "rules"
+
+
+def _rule_rows():
+    """Every rule row of harness/gear/rules/*.json, with its file name."""
+    for path in sorted(RULES_DIR.glob("*.json")):
+        for rule in json.loads(path.read_text(encoding="utf-8"))["rules"]:
+            yield path.name, rule
+
+
+def _rows_named(key, value):
+    return [rule for _, rule in _rule_rows() if rule.get(key) == value]
+
+
+class WakeProbeRuleWordingTest(unittest.TestCase):
+    def test_ac1_no_rule_row_names_python_m_entry_cli(self):
+        rows = list(_rule_rows())
+        self.assertTrue(rows, "no rule rows were read: the check would pass for nothing")
+        for name, rule in rows:
+            with self.subTest(file=name, row=rule.get("finding") or rule.get("code")):
+                self.assertNotIn("python3 -m entry.cli", json.dumps(rule, ensure_ascii=False))
+
+    def test_ac2_stop_unverified_tells_to_run_anchor_cli_verify(self):
+        rows = _rows_named("finding", "stop.unverified")
+        self.assertEqual(len(rows), 1)
+        self.assertIn("python3 <core>/anchor.py cli verify", rows[0]["why"])
+
+    def test_ac3_agent_registry_names_the_registry_doors(self):
+        rows = _rows_named("code", "agent.registry")
+        self.assertEqual(len(rows), 1)
+        self.assertIn("python3 <core>/anchor.py cli add test", rows[0]["why"])
+        self.assertIn("behaviors add", rows[0]["why"])
+
+
 if __name__ == "__main__":
     unittest.main()
