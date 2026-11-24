@@ -211,7 +211,8 @@ home (`HARNESS_HOME`) and the code (`HARNESS_CODE`, read by `build.code_of`). A 
 harness runs nowhere until `python3 anchor.py cli live publish` builds the release (`utils/gateway/release.py`), its own
 doctor is clean, and the user answers Allow to `Allow publishing harness release <sha>?`. The MCP server
 (`engine/live_mcp.py`) checks each new release with its doctor and swaps it in without a restart; one that fails is
-never taken. `anchor.py`, `.claude/settings.json` and `.mcp.json` are never written in a session (agent.anchor).
+never taken. `anchor.py`, `.claude/settings.json` and `.mcp.json` are written only with the user's word: Claude Code
+asks before each write (agent.anchor).
 `.claude/entry/` holds only forwarders (`boot.py`, `doctor.py`, `install.py`) for machines set up before the anchor.
 
 ## The MCP server

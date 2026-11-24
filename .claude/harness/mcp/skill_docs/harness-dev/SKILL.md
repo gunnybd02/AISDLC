@@ -8,7 +8,7 @@ file adds what is special about the harness. Python 3.13, standard library only,
 
 ## 1. Gather context
 ```
-anchor.py           the one file Claude Code runs; never written in a session
+anchor.py           the one file Claude Code runs; written only with the user's word
 .mcp.json           the MCP server of this repository (calls the anchor)
 .claude/
   settings.json     the hooks of this repository (call the anchor)
@@ -33,9 +33,9 @@ Read `.claude/docs/architecture.md` for the part to change, and `.claude/docs/ha
 
 ## 2. Plan
 As in the `work` skill: present, ask the form, wait for "Approve". Work on a branch, never on `main`. Name the test
-file of each change in the plan. `anchor.py`, `.claude/settings.json` and `.mcp.json` are never written in a
-session: a change there is the user's. Work in the home clone (`~/.harness` in the cloud), and name this repository in
-the plan with its suite:
+file of each change in the plan. `anchor.py`, `.claude/settings.json` and `.mcp.json` are written only with the
+user's word: name the change in the plan, and Claude Code asks the user before each write. Work in the home clone
+(`~/.harness` in the cloud), and name this repository in the plan with its suite:
 ```json
 "repos": {"harness": {"url": "https://github.com/gunnybd02/AISDLC",
                       "verify": ["{python}", "-m", "unittest", "discover", "-s", ".claude/harness/tests", "-t", ".claude"]}}

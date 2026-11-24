@@ -17,7 +17,7 @@ A refusal names its reason. Do what the reason says; never try another spelling 
 | `agent.rules` | a rule file in `.claude/rules/` | write a skill: `guide("harness-dev", "skills")` |
 | `agent.memory` | a memory file | tell the user; notes are not built yet |
 | `agent.registry` | the behaviour registry file | the `add test` and `behaviors add` doors |
-| `agent.anchor` | `anchor.py`, `.claude/settings.json`, `.mcp.json`, `.claude/entry/boot.py` | the user changes these outside a session |
+| `agent.anchor` | `anchor.py`, `.claude/settings.json`, `.mcp.json`, `.claude/entry/boot.py`: Claude Code asks the user | write only the change the approved plan names; the user allows or denies it |
 | `agent.session_start` | a session ran the session start itself | `python3 <core>/anchor.py cli live update` |
 
 ## The shell
