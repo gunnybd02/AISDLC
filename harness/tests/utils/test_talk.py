@@ -2,14 +2,27 @@
 marker; read gives the meta back, newest the newest comment of a child from one side; secrets never leave."""
 import json
 import unittest
+from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
+from harness.assemble.engine.runner import Act
+from harness.utils.contracts import Event
 from harness.utils.git.github import GitHubError
-from harness.utils.orchestra import talk
-from harness.tests.e2e import copy_tree
+from harness.utils.orchestra import brief, child, talk, work
+from harness.tests import tree
+from harness.tests.e2e import copy_tree, git_repo
+from harness.tests.utils.test_work import ALLOW, CARD, REPORT, Talk, git
 
 PR = {"repo": "o/r", "number": 5, "url": "https://github.com/o/r/pull/5"}
 TOKEN = "ghp_" + "a" * 36
+CONTROL = {"repo": "o/ctl", "number": 9, "url": "https://github.com/o/ctl/pull/9"}  # the control pull request
+REVIEWED = "https://github.com/o/ctl/pull/9#pullrequestreview-7"  # what GitHub answers to the review
+WATCH = 'mcp__claude-code-remote__subscribe_pr_activity {"owner": "o", "repo": "r", "pullNumber": 5}. '
+
+
+def allow(*args):
+    """The rules' verdict for any commit or git command: allowed."""
+    return ALLOW
 
 
 class FakeGitHub:
@@ -119,6 +132,151 @@ class TalkTest(unittest.TestCase):
         self.assertLessEqual(len(body), 65536)
         self.assertEqual(talk.block({"body": "no block"}), {})
         self.assertEqual(talk.words_of({"body": body}).split(" ```")[0], "Changed: x")
+
+    def test_ac2_tell_posts_one_review_on_the_control_pr_after_the_draft_comment(self):
+        """AC2: tell posts one COMMENT review on its record's control PR, '<kind> of <name> at <sha12>', after its draft
+        comment."""
+        from harness.tests.e2e import git_repo
+        from harness.utils.contracts import Verdict
+        from harness.utils.git.run import git
+        repo = str(git_repo(self, {"a.py": "X = 1\n"}))
+        control = {"repo": "o/ctl", "number": 9, "url": "https://github.com/o/ctl/pull/9"}
+        role = {"name": "api", "plan": 7, "record": {"pr": PR, "control": control}}
+        github = FakeGitHub()
+        made = talk.tell(self.port, "s1", github, role, repo, "handback", ["Changed: x"], lambda *a: Verdict("allow"))
+        sha = git(repo, "rev-parse", "HEAD").strip()
+        self.assertEqual([(m, p) for m, p, _ in github.posts],
+                         [("POST", "repos/o/r/issues/5/comments"), ("POST", "repos/o/ctl/pulls/9/reviews")])
+        self.assertEqual(github.posts[1][2], {"event": "COMMENT", "body": f"handback of api at {sha[:12]}"})
+        self.assertEqual(made["sha"], sha)
+        self.assertTrue(made["control"].startswith("The control review https://github.com/o/r/pull/5#issuecomment-"))
+        self.assertTrue(made["control"].endswith("is posted. "))
+
+    def test_ac3_a_failed_review_post_keeps_the_draft_comment_and_the_commit(self):
+        """AC3: a failed review post fails neither the handback nor the question: the draft comment stays, and the
+        answer says so."""
+        from harness.tests.e2e import git_repo
+        from harness.utils.contracts import Verdict
+        from harness.utils.git.run import git
+
+        class ReviewRefused(FakeGitHub):
+            def __call__(self, method, path, fields=None):
+                if path.endswith("/reviews"):
+                    raise GitHubError("gh api POST: Unprocessable Entity (HTTP 422)")
+                return super().__call__(method, path, fields)
+
+        repo = str(git_repo(self, {"a.py": "X = 1\n"}))
+        control = {"repo": "o/ctl", "number": 9}
+        role = {"name": "api", "plan": 7, "record": {"pr": PR, "control": control}}
+        github = ReviewRefused()
+        made = talk.tell(self.port, "s1", github, role, repo, "question", ["Which code?"], lambda *a: Verdict("allow"),
+                         n=1)
+        self.assertEqual(len(github.posts), 1)  # the draft comment stays
+        self.assertEqual(talk.read({"id": 1, "body": github.posts[0][2]["body"]})["kind"], "question")
+        self.assertEqual(git(repo, "rev-parse", "HEAD").strip(), made["sha"])  # the commit stays too
+        self.assertIn("The control review was not posted on #9", made["control"])
+        self.assertIn("your draft comment stays", made["control"])
+
+    def test_ac4_with_no_control_pr_tell_posts_only_the_draft_comment(self):
+        """AC4: with no control PR in its record (an older brief), tell posts only the draft comment, as today."""
+        from harness.tests.e2e import git_repo
+        from harness.utils.contracts import Verdict
+        repo = str(git_repo(self, {"a.py": "X = 1\n"}))
+        github = FakeGitHub()
+        made = talk.tell(self.port, "s1", github, {"name": "api", "plan": 7, "record": {"pr": PR}}, repo, "handback",
+                         ["Changed: x"], lambda *a: Verdict("allow"))
+        self.assertEqual([p for _, p, _ in github.posts], ["repos/o/r/issues/5/comments"])
+        self.assertEqual(made["control"], "")
+
+
+class ControlTalk(Talk):
+    """GitHub for the child's talk: the comments of the draft #5 of o/r as test_work's Talk keeps them, and the reviews
+    of the control pull request #9 of o/ctl; every path is kept in order; no_review makes GitHub refuse the reviews."""
+
+    def __init__(self, no_review=False):
+        super().__init__()
+        self.no_review, self.reviews, self.paths = no_review, [], []
+
+    def __call__(self, method, path, fields=None):
+        self.paths.append(path)
+        if path.endswith("/reviews"):
+            if self.no_review:
+                raise GitHubError("gh api POST: Unprocessable Entity (HTTP 422)")
+            self.reviews.append((path, dict(fields or {})))
+            return {"id": 7, "html_url": REVIEWED}
+        return super().__call__(method, path, fields)
+
+
+class ChildWatchTest(unittest.TestCase):
+    """The child's own actions (utils/orchestra/work.py): take begins with the watch of its draft; a question or a
+    handback reviews the control pull request after its draft comment; a refused review fails neither the talk nor its
+    commit; a brief with no control pull request posts the draft comment only."""
+
+    def setUp(self):
+        self.port = LedgerPort(copy_tree(self))
+        self.repo = git_repo(self, {"a.py": "X = 1\n"})
+        self.origin = tree(self, {})
+        git(self.origin, "init", "-q", "--bare")
+        git(self.repo, "remote", "add", "origin", str(self.origin))
+        prompt = brief.brief(7, "pd-x", CARD, "session_p1", rounds=3, pr=PR)
+        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": prompt}, "c1", str(self.repo)), {}, ALLOW)
+
+    def take(self):
+        return work.take(self.port, "c1", str(self.repo))
+
+    def with_control(self):
+        """The child's record names the control pull request, as a brief that gives one would."""
+        real = child.role_of
+
+        def role_of(ticket):
+            role = real(ticket)
+            return role and {**role, "record": {**role["record"], "control": CONTROL}}
+        return mock.patch.object(child, "role_of", side_effect=role_of)
+
+    def test_ac1_take_begins_with_the_watch_of_the_childs_own_draft(self):
+        """AC1: take's answer begins with the subscribe_pr_activity call for the child's own draft named in its record."""
+        self.assertTrue(self.take().startswith(WATCH + "Card plan "))
+        self.assertTrue(self.take().startswith(WATCH + "Your card plan"))  # open already: the same watch
+
+    def test_ac2_a_question_and_a_handback_review_the_control_pr_after_the_draft_comment(self):
+        """AC2: tell posts one COMMENT review on its record's control PR, '<kind> of <name> at <sha12>', after its draft
+        comment, for a question and for a handback."""
+        github = ControlTalk()
+        with self.with_control():
+            self.take()
+            text = work.ask(self.port, "c1", "Which status code?", allow, allow, github)
+            qsha = self.port.ticket("c1")["asks"][-1]["sha"]
+            self.assertEqual(github.reviews, [("repos/o/ctl/pulls/9/reviews",
+                                               {"event": "COMMENT", "body": f"question of api at {qsha[:12]}"})])
+            self.assertEqual(github.paths[:2], ["repos/o/r/issues/5/comments", "repos/o/ctl/pulls/9/reviews"])
+            self.assertIn(f"The control review {REVIEWED} is posted. ", text)
+            work.handback(self.port, "c1", REPORT, allow, allow, github)
+        hsha = self.port.ticket("c1")["handback"]["sha"]
+        self.assertEqual(github.reviews[1], ("repos/o/ctl/pulls/9/reviews",
+                                             {"event": "COMMENT", "body": f"handback of api at {hsha[:12]}"}))
+        self.assertEqual(github.paths[2:4], ["repos/o/r/issues/5/comments", "repos/o/ctl/pulls/9/reviews"])
+
+    def test_ac3_a_refused_review_fails_neither_the_handback_nor_its_commit(self):
+        """AC3: a failed review post fails neither the handback nor the question: the draft comment stays, and the
+        answer says so; the handback is pushed as before."""
+        github = ControlTalk(no_review=True)
+        with self.with_control():
+            self.take()
+            text = work.handback(self.port, "c1", REPORT, allow, allow, github)
+        self.assertIn("Handback posted as the comment https://github.com/o/r/pull/5#issuecomment-901 on your draft", text)
+        self.assertIn("The control review was not posted on #9", text)
+        self.assertIn("your draft comment stays", text)
+        self.assertEqual(len(github.posts), 1)  # the draft comment stays
+        hsha = self.port.ticket("c1")["handback"]["sha"]
+        self.assertEqual(git(self.origin, "rev-parse", "orch/p7/api").strip(), hsha)  # pushed, not taken back
+
+    def test_ac4_a_brief_with_no_control_pr_posts_only_the_draft_comment(self):
+        """AC4: with no control PR in its record (an older brief), tell posts only the draft comment, as today."""
+        github = ControlTalk()
+        self.take()
+        text = work.ask(self.port, "c1", "Which status code?", allow, allow, github)
+        self.assertEqual(github.paths, ["repos/o/r/issues/5/comments"])
+        self.assertNotIn("control review", text)
 
 
 if __name__ == "__main__":
