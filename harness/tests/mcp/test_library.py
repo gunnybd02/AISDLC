@@ -143,12 +143,15 @@ class SkillsTest(unittest.TestCase):
                      "a plan may write one", "A repository with no CI skips the CI phase"):
             self.assertIn(part, text)
 
-    def test_the_orchestrate_skill_says_spawn_opens_a_draft_and_started_waits_for_the_watch(self):
-        """s4.docs.draft: the start commit, the draft pull request, the watch call first, and started waiting."""
+    def test_the_orchestrate_skill_says_spawn_opens_a_draft_and_the_parent_watches_its_control_pr(self):
+        """s4.docs.draft: the start commit, the draft pull request, the control pull request's watch call first (part
+        3a: the parent watches no child's draft), orders posted as reviews."""
         text = " ".join(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("orchestrate").text.split())
-        for part in ("opens its draft pull request into the base, once", "begins with the watch call",
+        for part in ("opens its draft pull request into the base, once",
+                     "Tickets' answer begins with the watch call of your control pull request",
                      "`mcp__claude-code-remote__subscribe_pr_activity {owner, repo, pullNumber}`",
-                     "started waits for it", "Accept later makes that draft ready"):
+                     "The harness posts each order (fix, answer, stop) itself, as a review on the child's draft",
+                     "Accept later makes that draft ready"):
             self.assertIn(part, text)
 
     def test_the_skills_say_a_child_speaks_in_pr_comments_and_the_doorbell_reads_them(self):
@@ -250,8 +253,13 @@ class IntoMainDocsTest(unittest.TestCase):
                       orchestrate)
         self.assertIn("`accept` (it merges the child into main itself)", work)
         for text in (orchestrate, work):
-            for old in ("plan branch", "plan/p<plan>", "harness ci", "cli ci", "form 2", "Form 2", '"land"'):
+            for old in ("plan branch", "harness ci", "cli ci", "form 2", "Form 2", '"land"'):
                 self.assertNotIn(old, text)
+        # Part 3a (plan 104) names the parent's control branch plan/p<plan>: only the parent's own files go there; a
+        # child still merges into main, never into it.
+        self.assertNotIn("plan/p<plan>", work)
+        self.assertIn("your control branch `plan/p<plan>`", orchestrate)
+        self.assertNotIn("into `plan/p<plan>`", orchestrate)
 
 
 if __name__ == "__main__":
