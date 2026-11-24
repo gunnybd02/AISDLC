@@ -2,6 +2,7 @@
 kept before it is made; the hook keeps that the store holds it when a Drive tool answers with the file; work is
 unsaved while commits, plan events or pushes are in no copy the store holds; a turn is held once for the same work."""
 import json
+import re
 import unittest
 from unittest import mock
 
@@ -44,12 +45,16 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(answer({}, {"id": "1StrayFolder00001", "title": "AISDLC", "mimeType": kind,
                                          "parentId": root}), [])  # not asked yet
             words, target = layout.path_words(self.port, "s1", names)
-            self.assertIn(f"1. search_files with the query: title = 'AISDLC' and mimeType = '{kind}' and parentId = "
-                          f"'{root}'", words)
-            self.assertIn("parentId = '<the id Drive gave for P51-login>'", words)
+            (kept,) = [r for r in self.port.rows("SELECT text FROM pl_notes WHERE kind = 'fill.call' AND target = "
+                                                 "'search_files'")]
+            self.assertIn(f"title = 'AISDLC' and mimeType = '{kind}' and parentId = '{root}'", kept["text"])
+            self.assertIn("Level 1 of 3, AISDLC", words)
+            self.assertNotIn("<the id Drive gave", words)
             self.assertEqual(target, "<the id Drive gave for api>")
             project = {"id": "1ProjectFolder001", "title": "AISDLC", "mimeType": kind, "parentId": root}
-            self.assertEqual(answer({}, project), ["The store's AISDLC folder is Drive folder 1ProjectFolder001."])
+            (note,) = answer({}, project)
+            self.assertTrue(note.startswith("The store's AISDLC folder is Drive folder 1ProjectFolder001."))
+            self.assertIn("Level 2 of 3, P51-login", note)
             self.assertEqual(layout.held_path(self.port, names), ("1ProjectFolder001", 1))
             listing = json.dumps({"files": [{"id": "1PlanFolder000001", "title": "P51-login", "mimeType": kind}]})
             answer({"query": "title = 'P51-login' and parentId = '1ProjectFolder001'"}, listing)  # parent from the call
@@ -59,8 +64,8 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(layout.held_path(self.port, names), ("1PlanFolder000001", 2))
             words, _ = layout.path_words(self.port, "s1", names)
             self.assertTrue(words.startswith("First find the store's folder AISDLC/P51-login/api"))
-            self.assertIn("3. search_files with the query: title = 'api'", words)
-            self.assertNotIn("1. search_files", words)
+            self.assertIn("Level 3 of 3, api", words)
+            self.assertNotIn("Level 1 of", words)
             answer({}, {"id": "1ApiFolder0000001", "title": "api", "mimeType": kind, "parentId": "1PlanFolder000001"})
             self.assertEqual(layout.path_words(self.port, "s1", names), ("", "1ApiFolder0000001"))
         self.assertEqual(layout.held_path(self.port, names), ("", 0))  # no store folder set
@@ -166,6 +171,98 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(lines[1], f"Ledger: {record['ledger']}.")
         self.assertEqual(lines[3], f"Newest copy in the store: 1 - {record['title']} (Drive file 1AbCdEfGhIjKlMnOp).")
         self.assertEqual(lines[4], "Not in the store yet: 1 commit(s).")
+
+    # p97.folderfill: short calls the hook fills
+    def asked(self, names):
+        """The words and kept calls for a path with its first level (AISDLC) known under the store folder."""
+        self.root, self.kind = "1RootFolder000001", store.FOLDER_MIME
+        env = mock.patch.dict("os.environ", {store.ENV: self.root})
+        env.start()
+        self.addCleanup(env.stop)
+        layout.path_words(self.port, "s1", names)
+        self.drive(layout.placed, {"id": "1AisdlcFolder001", "title": "AISDLC", "mimeType": self.kind,
+                                   "parentId": self.root})
+        return layout.path_words(self.port, "s1", names)
+
+    def drive(self, fn, response, given=None, tool="mcp__Google_Drive__search_files"):
+        return fn(self.port, Event("PostToolUse", tool, given or {}, "s1", "/w", response))
+
+    def kept(self, tool):
+        return [json.loads(r["text"]) for r in self.port.rows(
+            "SELECT text FROM pl_notes WHERE kind = 'fill.call' AND target = ? ORDER BY rowid", (tool,))]
+
+    def test_ac1_path_words_for_a_known_project_gives_short_calls_for_the_plan_level_only(self):
+        """p97.folderfill.ac1: path_words for AISDLC/P9-t with AISDLC known gives short search_files and create_file
+        calls for P9-t only."""
+        words, _ = self.asked(["AISDLC", "P9-t"])
+        self.assertIn("Level 2 of 2, P9-t", words)
+        self.assertNotIn("Level 1", words)
+        self.assertEqual(len(re.findall(r"harness-fill:[0-9a-f]{12}", words)), 2)
+        self.assertIn("search_files with query: harness-fill:", words)
+        self.assertIn("create_file with title: harness-fill:", words)
+        self.assertNotIn("mimeType", words)  # the long words stay in the ledger
+
+    def test_ac2_the_kept_calls_name_the_real_id_of_the_known_parent(self):
+        """p97.folderfill.ac2: their kept calls name AISDLC's real Drive id as parent, no answer holds <the id Drive
+        gave for ...>."""
+        words, parent = self.asked(["AISDLC", "P9-t"])
+        search, create = self.kept("search_files")[-1], self.kept("create_file")[-1]
+        self.assertIn("title = 'P9-t'", search["query"])
+        self.assertIn("parentId = '1AisdlcFolder001'", search["query"])
+        self.assertEqual(create, {"title": "P9-t", "contentMimeType": self.kind, "parentId": "1AisdlcFolder001"})
+        self.assertNotIn("<the id Drive gave", words)
+
+    def test_ac3_a_recorded_level_gives_the_next_levels_short_calls(self):
+        """p97.folderfill.ac3: after a Drive answer records P9-t, placed's note gives the short calls for the next level
+        under its new id."""
+        self.asked(["AISDLC", "P9-t", "kid"])
+        (note,) = self.drive(layout.placed, {"id": "1PlanFolder00009", "title": "P9-t", "mimeType": self.kind,
+                                             "parentId": "1AisdlcFolder001"})
+        self.assertIn("Level 3 of 3, kid", note)
+        self.assertNotIn("<the id Drive gave", note)
+        self.assertIn("parentId = '1PlanFolder00009'", self.kept("search_files")[-1]["query"])
+        self.assertEqual(self.kept("create_file")[-1]["parentId"], "1PlanFolder00009")
+        (last,) = self.drive(layout.placed, {"id": "1KidFolder000009", "title": "kid", "mimeType": self.kind,
+                                             "parentId": "1PlanFolder00009"})
+        self.assertEqual(last, "The store's kid folder is Drive folder 1KidFolder000009.")  # nothing deeper
+
+    def test_ac4_the_tickets_answer_gives_each_upload_as_a_short_call_with_a_store_path(self):
+        """p97.folderfill.ac4: the tickets answer gives each ticket.csv upload as a short create_file call whose kept
+        parentId is a storePath."""
+        from harness.utils.orchestra import issues
+        self.asked(["AISDLC", "P9-t"])
+        plan = {"id": 9, "title": "t", "repos": {"u": {"url": "https://github.com/o/AISDLC"}}}
+        files = {"kid": {"title": "d__kid__s.csv", "drive": "ticket.csv", "sha256": "ab" * 32, "path": "/w/t.csv"}}
+        text = issues.upload_words(self.port, "s1", plan, files, self.root)
+        self.assertRegex(text, r"create_file with title: harness-fill:[0-9a-f]{12}")
+        self.assertNotIn("base64Content", text)
+        self.assertNotIn("<the id Drive gave", text)
+        call = self.kept("create_file")[-1]
+        self.assertEqual(call["parentId"], {"storePath": ["AISDLC", "P9-t", "kid"]})
+        self.assertEqual((call["title"], call["base64Content"]), ("ticket.csv", f"sha256:{'ab' * 32}:/w/t.csv"))
+
+    def test_ac5_each_short_call_sent_through_the_hook_is_filled_and_allowed(self):
+        """p97.folderfill.ac5: each of these short calls, sent through the hook, is filled with its kept call and
+        allowed."""
+        from harness.tests.e2e import copy_tree, git_repo
+        from harness.assemble.engine.build import run_hook
+        claude_dir, repo = copy_tree(self), git_repo(self, {"a.py": "X = 1\n"})
+        self.port = LedgerPort(claude_dir)
+        self.port.touch_session("s1")
+        words, _ = self.asked(["AISDLC", "P9-t"])
+        tags = re.findall(r"(?:query|title): (harness-fill:[0-9a-f]{12})", words)
+        self.assertEqual(len(tags), 2)
+
+        def send(tool, given):
+            payload = {"hook_event_name": "PreToolUse", "tool_name": "mcp__Google_Drive__" + tool,
+                       "tool_input": given, "session_id": "s1", "cwd": str(repo)}
+            return json.loads(run_hook(json.dumps(payload), claude_dir))["hookSpecificOutput"]
+        found = send("search_files", {"query": tags[0]})
+        self.assertEqual(found["permissionDecision"], "allow", found)
+        self.assertIn("parentId = '1AisdlcFolder001'", found["updatedInput"]["query"])
+        made = send("create_file", {"title": tags[1]})
+        self.assertEqual(made["permissionDecision"], "allow", made)
+        self.assertEqual(made["updatedInput"]["parentId"], "1AisdlcFolder001")
 
 
 if __name__ == "__main__":

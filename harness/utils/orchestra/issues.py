@@ -22,6 +22,7 @@ from typing import Any
 
 from harness.utils.git.facts import top
 from harness.utils.git.github import GitHubError, repo_of
+from harness.utils.forge import fill
 from harness.utils.git.run import git
 from harness.utils.ledger import layout, store
 from harness.utils.ledger.export import FOLDER
@@ -262,13 +263,16 @@ def upload_words(port: PlanStore, sid: str, plan: ApprovedPlan, files: dict[str,
         return (f"Ticket files {names} are written, but no store folder is set ({store.ENV}): they stay on this "
                 "machine only.")
     lines = [f"Ticket files are written: {names}. Upload each now, once, with the Google Drive tool create_file:"]
+    said: set[str] = set()
     for n, (name, made) in enumerate(files.items()):
         path = layout.run_path(plan, name) or layout.plan_path("", plan.get("id", ""), plan.get("title", ""), name)
-        words, parent = layout.path_words(port, sid, path, last_only=n > 0)
-        lines += ([words] if words else []) + [
-            f"Then create_file, exactly:\n  title: {made.get('drive') or made['title']}\n  parentId: {parent}\n"
-            f"  contentMimeType: {CSV_MIME}\n  disableConversionToGoogleType: true\n"
-            f"  base64Content: sha256:{made['sha256']}:{made['path']}"]
+        words, _ = layout.path_words(port, sid, path, last_only=n > 0)
+        tag = fill.keep(port, sid, "create_file", {
+            "title": made.get("drive") or made["title"], "parentId": {"storePath": path}, "contentMimeType": CSV_MIME,
+            "disableConversionToGoogleType": True, "base64Content": f"sha256:{made['sha256']}:{made['path']}"})
+        lines += ([words] if words and words not in said else []) + [
+            f"Then, when the folder {'/'.join(path)} is recorded, create_file with title: {tag}"]
+        said.add(words)
     return "\n".join(lines + ["The harness reads Drive's answers and records each upload; spawn waits for them."])
 
 

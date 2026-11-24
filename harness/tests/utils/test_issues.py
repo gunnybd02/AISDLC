@@ -61,10 +61,12 @@ class IssuesTest(LockedScenario):
                                        "orch-probe/test_hello_ac.py"])
         self.assertRegex(rows[1][9], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
         self.assertIn("First find the store's folder project/P", text)  # no repo URL: a project folder
-        self.assertIn("  title: ticket.csv", text.splitlines())
         self.assertNotIn("tickets folder", text)
-        self.assertIn(f"  base64Content: sha256:{made['sha256']}:{made['path']}", text.splitlines())
-        self.assertIn("  contentMimeType: text/csv", text.splitlines())
+        (row,) = self.port.rows("SELECT text FROM pl_notes WHERE kind = 'fill.call' AND target = 'create_file' "
+                                "ORDER BY rowid DESC LIMIT 1")
+        kept = json.loads(row["text"])  # the upload is a short call: the harness keeps the whole one
+        self.assertEqual((kept["title"], kept["base64Content"], kept["contentMimeType"]),
+                         ("ticket.csv", f"sha256:{made['sha256']}:{made['path']}", "text/csv"))
         self.assertEqual(store.ticket_held(self.port, made["title"]), "")
         answer = {"id": "1TicketFileId0001", "title": "ticket.csv"}
         given = {"title": "ticket.csv", "base64Content": f"sha256:{made['sha256']}:{made['path']}"}
@@ -106,8 +108,12 @@ class IssuesTest(LockedScenario):
         with mock.patch.dict("os.environ", {store.ENV: root}):
             text = self.tickets()
             self.assertIn("First find the store's folder " + "/".join(path), text)
-            self.assertIn(f"title = 'r' and mimeType = '{store.FOLDER_MIME}' and parentId = '{root}'", text)
-            self.assertIn("  parentId: <the id Drive gave for hello>", text.splitlines())
+            found = [json.loads(r["text"])["query"] for r in self.port.rows(
+                "SELECT text FROM pl_notes WHERE kind = 'fill.call' AND target = 'search_files'")]
+            self.assertIn(f"title = 'r' and mimeType = '{store.FOLDER_MIME}' and parentId = '{root}'", found)
+            self.assertEqual(json.loads(self.port.rows("SELECT text FROM pl_notes WHERE kind = 'fill.call' AND target "
+                                                       "= 'create_file' ORDER BY rowid DESC LIMIT 1")[0]["text"])
+                             ["parentId"], {"storePath": path})
             title = self.port.ticket("s1")[issues.ISSUES]["files"]["hello"]["title"]
             store.uploaded(self.port, Event("PostToolUse", "mcp__Google_Drive__create_file", {"title": title}, "s1",
                                             "/w", {"id": "1TicketFileId0001", "title": title}))
