@@ -22,7 +22,7 @@ from harness.utils.git.run import git, run_git
 from harness.utils.orchestra import crew, locked, proof, talk
 from harness.utils.orchestra.brief import branch
 from harness.utils.orchestra.card import card_of, unit_spec
-from harness.utils.orchestra.doorbell import ci_state
+from harness.utils.orchestra.doorbell import NONE, WAITING, ci_state
 from harness.utils.orchestra.draft import DRAFTS, ready
 from harness.utils.orchestra.fetch import TAIL, checkout, git_or_empty, rerun
 from harness.utils.plan import tickets
@@ -137,8 +137,8 @@ def last_word(ticket: Ticket, entry: CrewEntry, name: str, github: Callable[...,
 def gate(port: PlanStore, sid: str, name: str, card: Card, entry: CrewEntry, where: dict[str, Any], said: dict[str, Any],
          github: Callable[..., Any]) -> dict[str, Any]:
     """The pull request at the handback's commit, past the project's own CI (doorbell.ci_state): red is refused with
-    the failed checks, running or unknown is waited for, none (no CI) skips the phase. A draft with no CI yet is made
-    ready once, so a CI that skips drafts runs.
+    the failed checks; running, waiting (not started yet) or unknown is waited for; none (no CI) skips the phase. A
+    draft with no CI result yet is made ready once, so a CI that skips drafts runs.
 
     Returns the pull request as GitHub gives it. Raises ReviewError: GitHub cannot be read, the head is not the
     handback's commit, or CI is not green or none.
@@ -155,13 +155,13 @@ def gate(port: PlanStore, sid: str, name: str, card: Card, entry: CrewEntry, whe
     if state == "red":
         raise ReviewError(f"the project CI is red on {head[:12]}: {'; '.join(failed) or 'see the pull request'}. Send "
                           f"it back: run('orchestra', 'reject', {{name: '{name}', why: '<these failures>'}}).")
-    if state in ("running", "unknown"):
-        raise ReviewError(f"the project CI has not finished on {head[:12]}: wait for its result, then check again")
-    if state == "none" and pr.get("draft") and entry.get("readied") != head:
+    if state in (NONE, WAITING) and pr.get("draft") and entry.get("readied") != head:
         ready(port.ticket(sid), name, github)
         set_entry(port, sid, name, card, {"readied": head}, CHECKED)
-        raise ReviewError(f"#{where['number']} was a draft and shows no CI yet: it is ready now, so a CI that skips "
-                          "drafts may start; check again after its result (with no CI, the next check goes on)")
+        raise ReviewError(f"#{where['number']} was a draft and shows no CI result yet: it is ready now, so a CI that "
+                          "skips drafts may start; check again after its result (with no CI, the next check goes on)")
+    if state in ("running", "unknown", WAITING):
+        raise ReviewError(f"the project CI has not {'started' if state == WAITING else 'finished'} on {head[:12]}: wait")
     return pr
 
 

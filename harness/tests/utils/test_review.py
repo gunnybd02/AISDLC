@@ -52,8 +52,8 @@ class FakeGitHub:
     def __call__(self, method, path, fields=None):
         if method == "GET" and path.split("?")[0].endswith("/comments"):
             return list(self.comments)
-        if method == "GET" and "/check-runs" in path:
-            return {"check_runs": list(self.runs)}
+        if method == "GET" and "/check-runs" in path: return {"check_runs": list(self.runs)}
+        if method == "GET" and "/contents/" in path: raise GitHubError("gh: Not Found (HTTP 404)")  # no workflow file
         if method == "GET" and path.endswith("/status"):
             return {"state": "pending", "statuses": list(self.statuses), "total_count": len(self.statuses)}
         self.calls.append((method, path, dict(fields or {})))

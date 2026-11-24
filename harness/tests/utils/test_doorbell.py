@@ -16,6 +16,8 @@ from harness.utils.orchestra.draft import DRAFTS
 from harness.utils.orchestra.talk import MARK
 from harness.utils.plan import tickets
 from harness.tests.e2e import copy_tree
+from harness.tests.utils import test_review as review_tests
+from harness.utils.orchestra import review
 
 HEAD = "a" * 40
 QUESTION = ("**Question of api** (plan 7)\n\nWhich status code for a closed account?\n\n"
@@ -41,11 +43,13 @@ def status(context="secrets", state="success"):
 
 
 class FakeGitHub:
-    """GitHub REST for one draft, #5 of o/r, in the state a test sets: its head, its check runs, its statuses and its
-    comments; refuse makes the CI unreadable."""
+    """GitHub REST for one draft, #5 of o/r, in the state a test sets: its head, its check runs, its statuses, whether
+    the commit has a workflow file, and its comments; refuse makes the CI unreadable, unreadable makes the workflow
+    folder unreadable (not a 404)."""
 
-    def __init__(self, runs=(), statuses=(), comments=(), refuse=False):
+    def __init__(self, runs=(), statuses=(), comments=(), refuse=False, workflow=False, unreadable=False):
         self.runs, self.statuses, self.comments, self.refuse = list(runs), list(statuses), list(comments), refuse
+        self.workflow, self.unreadable = workflow, unreadable
 
     def __call__(self, method, path, fields=None):
         if path == "repos/o/r/pulls/5":
@@ -56,6 +60,12 @@ class FakeGitHub:
             return {"check_runs": self.runs, "total_count": len(self.runs)}
         if path == f"repos/o/r/commits/{HEAD}/status":
             return {"statuses": self.statuses, "total_count": len(self.statuses)}
+        if path == f"repos/o/r/contents/.github/workflows?ref={HEAD}":
+            if self.unreadable:
+                raise GitHubError("gh api: HTTP 502")
+            if self.workflow:
+                return [{"name": "ci.yml", "type": "file"}]
+            raise GitHubError("gh: Not Found (HTTP 404)")
         if path == "repos/o/r/issues/5/comments?per_page=100":
             return self.comments
         raise AssertionError(path)
@@ -80,6 +90,20 @@ class CiStateTest(unittest.TestCase):
             with self.subTest(want=want[0], runs=len(github.runs), statuses=len(github.statuses)):
                 self.assertEqual(doorbell.ci_state(github, "o/r", HEAD), want)
         state, why = doorbell.ci_state(FakeGitHub(refuse=True), "o/r", HEAD)
+        self.assertEqual(state, "unknown")
+        self.assertIn("HTTP 502", why[0])
+
+    def test_a_workflow_with_no_run_yet_is_waiting_not_none(self):
+        """s1.doorbell.ci-waiting: AC1: no run and no status but a workflow file at the commit is waiting, not none;
+        AC2: no run, no status and no workflow file (404 on .github/workflows at that ref) is none, as before; a
+        workflow folder GitHub cannot read is unknown, so it is waited for and never read as no CI."""
+        self.assertEqual(doorbell.ci_state(FakeGitHub(workflow=True), "o/r", HEAD), ("waiting", []))
+        self.assertEqual(doorbell.ci_state(FakeGitHub(), "o/r", HEAD), ("none", []))
+        self.assertEqual(doorbell.ci_state(FakeGitHub(GREEN, workflow=True), "o/r", HEAD), ("green", []))
+        self.assertEqual(doorbell.ci_state(FakeGitHub(RED, workflow=True), "o/r", HEAD)[0], "red")
+        self.assertEqual(doorbell.ci_state(FakeGitHub([run(status="queued", conclusion=None)], workflow=True),
+                                           "o/r", HEAD)[0], "running")
+        state, why = doorbell.ci_state(FakeGitHub(workflow=True, unreadable=True), "o/r", HEAD)
         self.assertEqual(state, "unknown")
         self.assertIn("HTTP 502", why[0])
 
@@ -128,9 +152,19 @@ class DoorbellTest(Drafts):
                 (FakeGitHub(comments=receipt),
                  f"it handed back and no CI on {short}: run('orchestra', 'check', {{name: 'api'}}), then accept."),
                 (FakeGitHub(GREEN, comments=older), f"CI is green on {short}, no handback yet: wait."),
-                (FakeGitHub(refuse=True, comments=receipt), f"the CI of {short} cannot be read")):
+                (FakeGitHub(refuse=True, comments=receipt), f"the CI of {short} cannot be read"),
+                (FakeGitHub(workflow=True, comments=receipt), f"CI has not started on {short}: wait.")):
             with self.subTest(words=words[:30]):
                 self.assertIn(f"api (draft #5): {words}", self.ring(github))
+
+    def test_a_handback_on_a_waiting_commit_is_never_checked_or_accepted(self):
+        """s3.doorbell.ci-waiting: AC3: a handback whose CI is waiting gets 'CI has not started on <sha12>: wait', with
+        no check and no accept, and the autopilot takes no step on it."""
+        text = self.ring(FakeGitHub(workflow=True, comments=[said(HANDBACK)]))
+        self.assertIn(f"api (draft #5): CI has not started on {HEAD[:12]}: wait.", text)
+        self.assertNotIn("'check'", text)
+        self.assertNotIn("accept", text)
+        self.assertEqual(autopilot.steps(text), [])
 
     def test_a_question_is_answered_whatever_ci_does(self):
         """s2.doorbell.question-first: a question of the head commit names answer while CI runs, is red, is green or
@@ -247,6 +281,7 @@ class AutopilotTest(Drafts):
                              (FakeGitHub(RED, comments=receipt), [("api", autopilot.CI_RED)]),
                              (FakeGitHub(GREEN, comments=[said(QUESTION)]), []),
                              (FakeGitHub([run(status="queued", conclusion=None)], comments=receipt), []),
+                             (FakeGitHub(workflow=True, comments=receipt), []),  # waiting: no check, no send-back
                              (FakeGitHub(GREEN), [])):
             with self.subTest(want=want):
                 self.assertEqual(autopilot.steps(self.ring(github)), want)
@@ -305,6 +340,39 @@ class AutopilotTest(Drafts):
                                                                              "decides now")):
             text = self.doorbell(receipt)
         self.assertIn("It stopped there for api: api was sent back 3 times: the user decides now Tell the user.", text)
+
+
+class WorkflowGitHub(review_tests.FakeGitHub):
+    """The review tests' fake, with a workflow file at the head (its folder is there, and no run is yet)."""
+
+    def __call__(self, method, path, fields=None):
+        if method == "GET" and "/contents/.github/workflows" in path:
+            return [{"name": "ci.yml", "type": "file"}]
+        return super().__call__(method, path, fields)
+
+
+class WaitingCiTest(review_tests.LockedScenario):
+    def setUp(self):
+        super().setUp()
+        self.gh = WorkflowGitHub(self.repo, comments=self.said)
+
+    def test_a_workflow_with_no_run_yet_waits_and_a_draft_is_made_ready_once(self):
+        """s4.check.ci-waiting: AC4: on a waiting commit a draft is made ready once and the check waits; a ready pull
+        request waits too; the child's tests never run while CI has not started."""
+        self.hand_back()
+        self.gh.draft = True
+        ready_calls = lambda: [c for c in self.gh.calls if c[1] == "graphql" or "ready_for_review" in c[1]]
+        with mock.patch("harness.utils.orchestra.review.rerun") as rerun:
+            with self.assertRaisesRegex(review.ReviewError, "it is ready now"):
+                self.check()
+            self.assertFalse(self.gh.draft)
+            self.assertEqual(len(ready_calls()), 1)
+            with self.assertRaisesRegex(review.ReviewError, "CI has not started on"):
+                self.check()
+            with self.assertRaisesRegex(review.ReviewError, "CI has not started on"):
+                self.check()
+            self.assertEqual(len(ready_calls()), 1)  # made ready once, not again
+            rerun.assert_not_called()  # the child's locked tests never ran
 
 
 if __name__ == "__main__":
