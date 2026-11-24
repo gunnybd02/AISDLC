@@ -21,7 +21,7 @@ from harness.utils.plan.life import accepts as drop_accepts
 from harness.utils.plan.ship import mr_accepts
 from harness.utils.forge import merges, sessions
 from harness.utils.gateway.release import accepts as release_accepts
-from harness.utils.orchestra import child, doorbell, draft, orders, register, synced
+from harness.utils.orchestra import child, crew, doorbell, draft, orders, register, synced
 from harness.utils.orchestra.cleanup import removal_accepts
 from harness.utils.plan.request import FORM_ONLY
 from harness.utils.shapes import Facts
@@ -188,6 +188,7 @@ class Act:
             notes += merges.used(self.port, event)  # a merge ran: its pass is used
             notes += sessions.accepts(self.port, facts.get("answers") or {})  # the user allows one costly session
             notes += sessions.used(self.port, event)  # a session opened: its pass is used
+            notes += crew.autostart(self.port, event)  # the child spawn's call opened runs from the answer
             notes += orders.sent_seen(self.port, event)  # a parent sent a child its signed order
             notes += orders.arrived(self.port, event)  # a child read its notifications: an order may be in them
             notes += release_accepts(self.port, facts.get("answers") or {})
