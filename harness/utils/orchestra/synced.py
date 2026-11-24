@@ -216,26 +216,57 @@ def missing(port: PlanStore, ticket: Ticket) -> list[tuple[str, str]]:
     return out
 
 
-def ask_text(ticket: Ticket, folder: str, gaps: list[tuple[str, str]], db: str = "") -> str:
-    """What the parent does for the children not synced: search the store for child copies (each is in its child's
-    folder of the project tree; the hook reads the answer and tells whose by the folder), search again later, or ask
-    the user's waiver for a child that did not upload (no message reaches a child).
+def find_words(port: PlanStore, sid: str, ticket: Ticket, gaps: list[tuple[str, str]]) -> str:
+    """The short Drive calls that find the store folder of each child not synced whose folder no Drive answer showed
+    yet, so the copy search can tell whose a copy is. Each level is said as layout.path_words says it; the harness
+    keeps each folder Drive answers (layout.placed) and says the next level.
+
+    Args:
+        port: the ledger port.
+        sid: the parent's session.
+        ticket: the parent's ticket.
+        gaps: (name, why) of each child not synced.
+
+    Returns:
+        The words for the model; "" when every such child's folder is known.
+    """
+    known, said, lines, first = set(child_folders(port, ticket).values()), set(), [], True
+    for name, _ in gaps:
+        path = layout.run_path(tickets.numbered(ticket) or {}, name)
+        if not path or name in known:
+            continue
+        words, _ = layout.path_words(port, sid, path, last_only=not first)
+        first = False
+        if words and words not in said:
+            said.add(words)
+            lines.append(words)
+    return "\n".join(lines)
+
+
+def ask_text(ticket: Ticket, folder: str, gaps: list[tuple[str, str]], db: str = "", find: str = "") -> str:
+    """What the parent does for the children not synced: find their folders (find, when a folder is not known yet),
+    search the store for child copies (each is in its child's folder of the project tree; the hook reads the answer
+    and tells whose by the folder), search again later, or ask the user's waiver for a child that did not upload (no
+    message reaches a child).
 
     Args:
         ticket: the parent's ticket.
         folder: the store's Drive folder id.
         gaps: (name, why) of each child not synced.
         db: kept for the callers; unused (there is no db folder).
+        find: the folder calls of find_words; "" when every folder is known.
 
     Returns:
         The text for the model.
     """
     draft, crew = ticket["draft"], ticket.get("crew") or {}
     lines = [f"Not synced yet: {', '.join(f'{n} ({w})' for n, w in gaps)}. The plan is done only when each child's "
-             "database is in the store.",
-             f"1. Search the store with your Google Drive tool: search_files with the query: title contains "
-             f"'child-' and '{folder}' in ancestors. The harness reads Drive's answer itself (each copy's folder says "
-             "whose it is); then run the same action again."]
+             "database is in the store."]
+    if find:
+        lines.append(find)
+    lines.append(f"1. Search the store with your Google Drive tool: search_files with the query: title contains "
+                 f"'child-' and '{folder}' in ancestors. The harness reads Drive's answer itself (each copy's folder "
+                 "says whose it is); then run the same action again.")
     for name, _ in gaps:
         lines.append(f"2. A child saves its ledger at its handback, and nothing reaches it afterwards (parent and child "
                      f"talk only through its branch): if {name} has no copy, search again a little later.")

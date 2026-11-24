@@ -146,6 +146,54 @@ class SyncedTest(Scenario):
         self.assertIn("close without the database of hello", " ".join(notes))
         self.assertIn("is delivered", land.close(self.port, "s1", folder=FOLDER))
 
+    def forget_folders(self):
+        """A run whose child folder no Drive answer showed yet: the folders the setup kept are dropped."""
+        self.port.write(lambda con, rec: con.execute("DELETE FROM pl_notes WHERE kind = ?", (store.FOLDER,)))
+
+    def test_ac1_close_of_an_unasked_folder_gives_the_find_calls_before_the_search(self):
+        """AC1: close of a run whose child folder was never asked gives the short calls that find that folder, before
+        the search."""
+        self.accepted_and_merged()
+        self.forget_folders()
+        path = layout.run_path(tickets.numbered(self.port.ticket("s1")) or {}, "hello")
+        text = land.close(self.port, "s1", folder=FOLDER)
+        self.assertIn(f"First find the store's folder {'/'.join(path)}", text)
+        self.assertIn(f"Level 1 of {len(path)}, {path[0]}:", text)
+        self.assertLess(text.index("First find the store's folder"), text.index("title contains 'child-'"))
+        self.assertIn("Not synced yet: hello (no copy found)", text)
+        self.assertNotIn("send_message", text)
+        self.assertEqual(self.port.ticket("s1")["state"], "open")
+
+    def test_ac2_after_drive_answers_the_folder_the_copy_search_closes_the_plan(self):
+        """AC2: after Drive answers that folder, the same copy search verifies the child's copy and the plan closes,
+        no waiver."""
+        self.accepted_and_merged()
+        self.forget_folders()
+        path = layout.run_path(tickets.numbered(self.port.ticket("s1")) or {}, "hello")
+        land.close(self.port, "s1", folder=FOLDER)  # the close asks the harness for the folder path
+        parent, made = FOLDER, ""
+        for i, name in enumerate(path):  # Drive answers each level the harness asked for, in order
+            made = f"1Asked{i:06d}qq"
+            notes = Act(self.port).run(Event("PostToolUse", "mcp__caaed075-x__search_files",
+                                             {"query": f"title = '{name}' and parentId = '{parent}'"}, "s1", "/w",
+                                             {"files": [{"id": made, "title": name, "mimeType": store.FOLDER_MIME,
+                                                         "parentId": parent}]}), {}, Verdict("allow"))
+            self.assertTrue(any(f"The store's {name} folder is Drive folder {made}" in n for n in notes), notes)
+            parent = made
+        self.assertEqual(synced.child_folders(self.port, self.port.ticket("s1")), {made: "hello"})
+        notes = self.drive_answer([title()], parent=made)  # the same copy search: no waiver, no db folder
+        self.assertTrue(notes[-1].startswith("Autopilot: Plan "), notes)
+        self.assertIn("is delivered", notes[-1])
+        self.assertNotIn("AskUserQuestion", " ".join(notes))
+
+    def test_ac3_close_of_a_run_with_known_child_folders_answers_as_before(self):
+        """AC3: close of a run whose child folders are known answers as before: no folder calls, the copy search."""
+        self.accepted_and_merged()
+        text = land.close(self.port, "s1", folder=FOLDER)
+        self.assertNotIn("First find the store's folder", text)
+        self.assertIn("Not synced yet: hello (no copy found)", text)
+        self.assertIn(f"title contains 'child-' and '{FOLDER}' in ancestors", text)
+
     def test_remove_archives_a_ticked_child_only_once_it_is_in_the_store(self):
         self.hand_back()
         self.check()
