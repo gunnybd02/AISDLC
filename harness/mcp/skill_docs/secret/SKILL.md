@@ -18,6 +18,12 @@ computer (from the next session start after the harness got it). `GH_TOKEN` and 
 left out). Reading `env.sh` or the vault stays refused. Use a key by its name in a command (`$KEY`); never print it:
 a Bash command's output is not masked.
 
+**GitHub in a cloud session (proven live, 2026-11-24).** The proxy signs every call to GitHub with the session's own
+GitHub connection: `gh api user` answers the same with the loaded `GH_TOKEN`, a fake token or none, and
+`gh auth status` says "invalid" for any of them. So in the cloud the loaded `GH_TOKEN` is in every Bash command but
+GitHub never sees it; `gh` works through the connection. The gh check above cannot tell a bad token there; a token's
+own validity shows only on the user's computer.
+
 ## Which key goes where
 | Key | Where | Why |
 |---|---|---|

@@ -88,8 +88,9 @@ brief; send the short call exactly. The plan's Approve consented to the model: s
 that call, so it runs with no form. A tag is filled once (`fill.unknown` refuses it again: spawn again for a fresh one).
 Spawn first cuts the child's branch from the unit's base with one start commit (`#N <name>: start`; it adds the locked
 acceptance tests when a card has them, else it changes no file), and opens its draft pull request into the base, once.
-You do not watch it: the child's take answers the watch call of its own draft, so the reviews on it wake the child.
-The brief names your control pull request. Make the `create_session` call and wait for its answer: the hook records the child as running with the session id that answer gives, and the card's
+You do not watch it: the child's take answers the watch call of its own draft, alone, and holds the child until its
+hook saw that watch, so the reviews on it wake the child. The brief names your control pull request, and the child's
+record keeps it, so its question and handback post their review there (plan 106). Make the `create_session` call and wait for its answer: the hook records the child as running with the session id that answer gives, and the card's
 model (`crew.autostart`, only for a call filled from a spawn's kept call). You type no session id and make no
 `started` call; `run("orchestra", "started", {"name", "sid"})` is the fallback for a session opened by hand (the same
 id says it is recorded already; another id is refused). After the first child, set the one check-in the hook's note
@@ -122,7 +123,9 @@ with an older child that does not watch its draft) the answer gives the `send_me
 question stays yours to `answer`. A check that cannot go yet, or a send-back the rounds refuse, is said: ring again
 soon, or ask the user.
 
-A repository with no CI skips the CI phase. When only the user can decide, ask the user first.
+A repository with no CI skips the CI phase. The harness's own repository has none since plan 106: each step's full
+verify in the session is the check, and the check reruns each AC's tests. When only the user can decide, ask the user
+first.
 `run("orchestra", "digest", {})` shows every child in one line.
 
 ## 4. Check, then accept or send back
@@ -157,10 +160,13 @@ The doorbell runs these by itself; call them by hand only when it says so or the
 The hook closes the plan by itself when it sees the last child's copy in a Drive answer and every child is merged or
 forgotten: its note starts `Autopilot: Plan ... is delivered` and gives your plan-close copy's upload call and each
 archive call. Else, when every child is merged or forgotten: `run("orchestra", "close", {})`.
-- Your own files: commit them with `step_done` on your control branch `plan/p<plan>` (fetch it, switch to it, merge
-  the newest base in), push it, and once CI is green on your control pull request merge it with
-  `run("plan", "merge", {"pr"})` (no form: the plan's Approve covers it). The plan stays open after that merge; then
-  close again. (A plan opened before the control pull request uses a branch of its own and opens its pull request.)
+- Your own files: on your control branch `plan/p<plan>` (fetch it, then `switch -c plan/p<plan> FETCH_HEAD`), commit
+  them as the branch is, with no merge of the base (the commit gate refuses `git merge`): `run("git", "commit",
+  {files, message})`, then `step_done` adopts the commit (its start commit is not the plan's base, so a bare
+  `step_done` is refused). Push it, and once CI is green on your control pull request, or at once with no CI, merge it
+  with `run("plan", "merge", {"pr"})` (no form: the plan's Approve covers it). The plan stays open after that merge;
+  then close again. (A plan opened before the control pull request uses a branch of its own and opens its pull
+  request.)
 - **The children's databases.** With a store folder set (`HARNESS_DRIVE_FOLDER`), the plan is done only when every
   child that ended has its database in the store. Each child uploads its own at handback, as `child-...db.gz` in its
   own folder `<project>/P<plan>-<title>/<child>/` (beside its `ticket.csv`). When close says "Not synced yet": search
