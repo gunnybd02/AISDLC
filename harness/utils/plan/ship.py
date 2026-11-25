@@ -38,6 +38,8 @@ from harness.utils.shapes import ApprovedPlan, CommitJudge, GitJudge, PlanStore,
 ALLOW_LABEL, NO_LABEL = "Allow", "Deny"
 MR_HEAD = "Open MR"
 MR_RE = re.compile("^Open MR .+ \\[(?P<code>m[0-9a-f]{12})\\]\\?")
+HEAD_WAITS = (2, 3, 4, 5)  # seconds to wait before each re-read of a pull request's head after a push (14 s in all)
+pause = time.sleep  # the waits go through here, so the tests run with no real sleep
 
 
 class ShipError(ValueError):
@@ -168,6 +170,18 @@ def base_branch(plan: ApprovedPlan, origin: str) -> str:
     return str((spec or {}).get("base") or "main")
 
 
+def head_of(found: dict) -> str:
+    """The head commit sha of a pull request as GitHub answered it ("" when none).
+
+    Args:
+        found: the pull request's JSON.
+
+    Returns:
+        The sha, or "".
+    """
+    return str((found.get("head") or {}).get("sha") or "")
+
+
 def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any], folder: str = "",
                into: str = "") -> str:
     """Merge the plan's own pull request on green CI, or with no CI at all (each step's green verify in the session is
@@ -210,7 +224,12 @@ def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any]
     path = f"repos/{slug}/pulls/{number}"
     try:
         found = github("GET", path) or {}
-        head, base = str((found.get("head") or {}).get("sha") or ""), str((found.get("base") or {}).get("ref") or "")
+        for wait in HEAD_WAITS:  # GitHub may still be moving the head to the push: read again, a few seconds apart
+            if not last or found.get("state") != "open" or found.get("merged") or head_of(found) == last:
+                break
+            pause(wait)
+            found = github("GET", path) or {}
+        head, base = head_of(found), str((found.get("base") or {}).get("ref") or "")
         if found.get("state") != "open" or found.get("merged"):
             raise ShipError(f"merge-pr-closed: #{number} is {'merged' if found.get('merged') else found.get('state')}: "
                             "nothing is merged")
