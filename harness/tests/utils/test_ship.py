@@ -122,6 +122,9 @@ class MergeTest(unittest.TestCase):
         patch = mock.patch.object(ship.home, "origin_of", return_value="https://github.com/o/r")
         patch.start()
         self.addCleanup(patch.stop)
+        pausing = mock.patch.object(ship, "pause")  # the waits of a re-read are recorded, never really slept
+        self.pause = pausing.start()
+        self.addCleanup(pausing.stop)
 
     def github(self, method, path, fields=None):
         self.calls.append((method, path))
@@ -205,6 +208,39 @@ class MergeTest(unittest.TestCase):
         self.port.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, "s1"), "phase": "execute"}))
         self.pr = {**self.pr, "base": {"ref": "main"}}
         self.refused("merge-wrong-phase")
+
+    def test_ac1_a_head_not_yet_the_last_commit_is_read_again_a_few_seconds_apart(self):
+        """AC1: head not the plan's last commit: plan.merge reads the pull request again, a few seconds apart."""
+        self.pr = {**self.pr, "head": {"sha": "f" * 40}}
+        self.refused("merge-head-moved")
+        self.assertEqual(self.calls.count(("GET", "repos/o/r/pulls/7")), 1 + len(ship.HEAD_WAITS))
+        self.assertEqual([c.args[0] for c in self.pause.call_args_list], list(ship.HEAD_WAITS))
+        self.assertTrue(all(w >= 1 for w in ship.HEAD_WAITS))
+
+    def test_ac2_a_later_read_showing_the_last_commit_merges_at_it(self):
+        """AC2: a later read shows the plan's last commit: merged at that commit, and the plan closes delivered."""
+        self.pr = {**self.pr, "head": {"sha": "f" * 40}}
+        self.pause.side_effect = lambda seconds: setattr(self, "pr", {**self.pr, "head": {"sha": self.sha}})
+        text = self.merge()
+        self.assertEqual(self.pause.call_count, 1)  # the first re-read already shows the last commit
+        self.assertIn(("PUT", "repos/o/r/pulls/7/merge"), self.calls)
+        self.assertIn(self.sha[:12], text)
+        self.assertEqual((self.port.ticket("s1")["state"], self.port.ticket("s1")["closeReason"]), ("closed", "delivered"))
+
+    def test_ac3_a_head_that_never_becomes_the_last_commit_is_refused_and_nothing_merges(self):
+        """AC3: the head never becomes the plan's last commit: merge-head-moved as before; nothing is merged."""
+        self.pr = {**self.pr, "head": {"sha": "f" * 40}}
+        self.refused("merge-head-moved")
+        self.assertEqual(self.pause.call_count, len(ship.HEAD_WAITS))
+        self.assertFalse(self.merged())
+
+    def test_ac4_the_waits_come_to_about_15_seconds_and_no_real_sleep_runs(self):
+        """AC4: the waits add up to about 15 seconds; the tests record them through pause, so none really sleeps."""
+        self.assertLessEqual(sum(ship.HEAD_WAITS), 15)
+        self.pr = {**self.pr, "head": {"sha": "f" * 40}}
+        self.refused("merge-head-moved")
+        self.assertLessEqual(sum(c.args[0] for c in self.pause.call_args_list), 15)
+        self.assertIs(ship.pause, self.pause)
 
     def test_ac6_a_parents_own_pull_request_merges_but_its_plan_stays_open(self):
         """AC6: an orchestra parent's PR merges the same way and its plan stays open; CI none merges, saying so."""
