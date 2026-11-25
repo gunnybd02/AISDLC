@@ -174,5 +174,64 @@ class EnvShTest(unittest.TestCase):
         self.assertEqual(vault.hint(self.state, "../bad"), "")
 
 
+class GhCheckTest(unittest.TestCase):
+    """p107.ghcheck: a GitHub key load says when its check could not be made here, because gh accepts a made-up token."""
+
+    def setUp(self):
+        self.state = tree(self, {})
+
+    def sh(self):
+        return self.state / vault.FOLDER / vault.ENV_SH
+
+    def gh(self, keys):
+        return {"keys": keys, "uses": {}}
+
+    def test_ac1_a_made_up_token_accepted_says_the_key_could_not_be_checked(self):
+        """AC1: when `gh api user` also works with a made-up token, the load's answer says the GitHub key could not be checked here."""
+        content = base64.b64encode(b"GH_TOKEN=ghp_good\n").decode()
+        vault.expect(self.state, "f1", "Aegis")
+        with mock.patch.object(vault, "github_ok", return_value=True):
+            seen = vault.caught(self.state, {"hook_event_name": "PostToolUse", "tool_name": "x__download_file_content",
+                                             "tool_input": {"fileId": "f1"}, "tool_response": content})
+        self.assertIn("GH_TOKEN of project Aegis could not be checked here", seen)
+        self.assertNotIn("ghp_good", seen)
+
+    def test_ac2_the_github_key_still_goes_into_env_sh_when_a_made_up_token_is_accepted(self):
+        """AC2: in that case the GitHub key still goes into env.sh."""
+        notes = []
+        with mock.patch.object(vault, "github_ok", return_value=True):
+            vault.save(self.state, "Aegis", self.gh({"GH_TOKEN": "ghp_good"}), notes)
+        self.assertIn("export GH_TOKEN='ghp_good'", self.sh().read_text(encoding="utf-8"))
+
+    def test_ac3_a_made_up_token_refused_and_the_key_works_gives_no_such_note(self):
+        """AC3: when a made-up token fails and the key works, the key goes into env.sh with no such note."""
+        notes = []
+        with mock.patch.object(vault, "github_ok", side_effect=lambda v: v == "ghp_good"):
+            vault.save(self.state, "Aegis", self.gh({"GH_TOKEN": "ghp_good"}), notes)
+        self.assertIn("export GH_TOKEN='ghp_good'", self.sh().read_text(encoding="utf-8"))
+        self.assertEqual(notes, [])
+
+    def test_ac4_a_made_up_token_refused_and_the_key_fails_leaves_the_key_out_with_its_note(self):
+        """AC4: when a made-up token fails and the key fails too, the key is left out with its note, as before."""
+        notes = []
+        with mock.patch.object(vault, "github_ok", return_value=False):
+            vault.save(self.state, "Aegis", self.gh({"GH_TOKEN": "ghp_bad"}), notes)
+        self.assertNotIn("GH_TOKEN", self.sh().read_text(encoding="utf-8"))
+        self.assertEqual(len(notes), 1)
+        self.assertIn("is not in env.sh: `gh api user` failed", notes[0])
+        self.assertNotIn("could not be checked", notes[0])
+
+    def test_ac5_the_made_up_token_is_checked_once_per_load_and_not_without_a_github_key(self):
+        """AC5: the made-up-token check runs at most once per load, and not at all when no GitHub key is loaded."""
+        with mock.patch.object(vault, "github_ok", return_value=True) as check:
+            vault.save(self.state, "Aegis", self.gh({"GH_TOKEN": "ghp_one", "GITHUB_TOKEN": "ghp_two"}), [])
+        made_up = [c for c in check.call_args_list if c.args[0] == vault.MADE_UP]
+        self.assertEqual(len(made_up), 1)
+        plain = tree(self, {})  # a state folder with no GitHub key loaded
+        with mock.patch.object(vault, "github_ok", return_value=True) as check:
+            vault.save(plain, "Other", self.gh({"PLAIN": "p"}), [])
+        check.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -37,6 +37,7 @@ SHORTEST = 4  # a value shorter than this is not masked (it would mask ordinary 
 HIDDEN = "****"
 ENV_SH = "env.sh"  # every loaded key as `export KEY='value'`: sourced by each Bash command of a session (link)
 GITHUB = ("GH_TOKEN", "GITHUB_TOKEN")  # kept in env.sh only when `gh api user` accepts them
+MADE_UP = "ghp_made-up-token-for-the-harness-check"  # a token no GitHub accepts: if gh accepts it, its checks prove nothing
 DOWNLOAD = "download_file_content"
 SAVED = re.compile(r"(/[^\s\"'{}]*/tool-results/mcp-[^\s\"'/{}]*blob-[^\s\"'/{}]+)")  # where Claude Code saves a file
 LINE = re.compile(r"^\s*(?:export\s+)?(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>.*?)\s*$")
@@ -126,16 +127,23 @@ def quoted(value: str) -> str:
 
 def env_sh(state: str | Path) -> list[str]:
     """Write state/secrets/env.sh, mode 600: `export KEY='value'` for each key of each loaded project (no use line
-    needed). GH_TOKEN and GITHUB_TOKEN go in only when `gh api user` succeeds with them.
+    needed). GH_TOKEN and GITHUB_TOKEN go in only when `gh api user` succeeds with them. When it also succeeds with a
+    made-up token (checked once per call, and only when a GitHub key is loaded), each GitHub key gets a note: its
+    check could not be made here, since GitHub calls are signed for the session.
 
     Returns:
-        One sentence for each key left out.
+        One sentence for each key left out, and each GitHub key that could not be checked here.
     """
     root = folder(state)
-    lines, notes, checked = [], [], {}
+    lines, notes, checked, fake = [], [], {}, None
     for project in projects(state):
         for key, value in sorted(load(state, project)["keys"].items()):
             if key in GITHUB:
+                if fake is None:
+                    fake = github_ok(MADE_UP)
+                if fake:
+                    notes.append(f"{key} of project {project} could not be checked here: `gh api user` also accepts "
+                                 "a made-up token, so GitHub calls are signed for this session.")
                 if value not in checked:
                     checked[value] = github_ok(value)
                 if not checked[value]:
