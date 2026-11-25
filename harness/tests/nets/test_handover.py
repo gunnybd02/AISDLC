@@ -113,11 +113,24 @@ class HandoverTest(unittest.TestCase):
         text = read_handover()
         self.assertIn("| #222-#224 | Plan 108", text)
         self.assertIn("before the merge, while the child still watches", text)
-        notes = text[text.index("**Plan 108, live"):text.index("## What comes next")]
+        notes = text[text.index("**Plan 108, live"):text.index("**Plan 109, live")]
         self.assertIn("still posted each stop order after the merge", notes)
+        self.assertNotIn("No CI wakes you here", what_comes_next(text))
+
+    def test_plan_109_says_the_stop_order_arrived_and_part_3a_works_end_to_end(self):
+        """s1.docs.handover (plan 109): its row names the merge that waits for GitHub and the bare step_done on the
+        control branch; its notes say the stop order arrived and the child uploaded its stop copy; next item 2 is
+        what is left, no longer to see the stop order arrive."""
+        text = read_handover()
+        self.assertIn("| #227-#229 | Plan 109", text)
+        for part in ("`HEAD_WAITS`", "`draft.control_start`", "a bare `step_done` commits there"):
+            self.assertIn(part, text)
+        notes = text[text.index("**Plan 109, live"):text.index("## What comes next")]
+        for part in ("the stop order arrives", "child-stop-2026-11-25-0525-2.db.gz", "Part 3a now works end to end"):
+            self.assertIn(part, notes)
         section = what_comes_next(text)
-        self.assertIn("2. **Autopilot: see the stop order arrive**", section)
-        self.assertNotIn("No CI wakes you here", section)
+        self.assertIn("2. **Autopilot: what is left**", section)
+        self.assertNotIn("see the stop order arrive", section)
 
 
 if __name__ == "__main__":

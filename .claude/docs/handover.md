@@ -209,6 +209,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #214 | Plan 106, child `childwake` (Sonnet), merged on its first check (AC 6 of 6) with no question: the two part 3a bugs of plan 105. `child.parse` keeps the card block's `control` in the record, so a question or handback posts its review on the control pull request. Take (and the take action, before registration) answers only the watch call of the child's own draft (`draft.unwatched_words`) until the hook records that watch (`draft.child_watch_seen`, `record.watched`; an answer naming another session or agent records nothing); a brief with no draft is not held. `tests/utils/watching.py` binds a brief and records its watch, as the child's harness does |
 | #217-#219 | Plan 107, part 3a seen live (notes below), two children side by side, each merged on its first check with no CI. `flowmerge` (Sonnet, #218): `tests/e2e/test_flow.py` `MergedFlowTest` runs the one flow, then `plan.merge` in process with a fake GitHub (pull request open at the plan's last commit, no CI): merged, the plan's events end with `delivered`, and a Write to the plan's file is then denied. `ghcheck` (Haiku, #219): `vault.env_sh` runs `gh api user` once per load with a made-up token (`MADE_UP`), only when a GitHub key is loaded; when that works too, each GitHub key still goes into env.sh and the load says it could not be checked here. #217, the parent's own: the handover and the secret skill |
 | #222-#224 | Plan 108, two Haiku children side by side, each merged on its first check with no CI. `stopfirst` (#223): `land.accept` posts the signed stop order on the child's draft after its checks (head is the checked commit, base) and before the merge, while the child still watches; a check that refuses posts no stop; a merge GitHub refuses after the post says the child was told to stop (`land.posted`); a failed post still gives the `send_message` call and the merge goes on. `nocinudge` (#224): the doorbell gives no check-in for a child with no CI and no handback yet (its handback's review wakes the parent); a handback waiting on running or unstarted CI keeps the 3-minute check-in, now worded "CI results wake the child, not you". #222, the parent's own: the orchestrate skill and the handover |
+| #227-#229 | Plan 109, two children side by side, each merged on its first check with no CI. `mergewait` (Haiku, #228): `ship.plan_merge` reads the pull request again while its head is not the plan's last commit, waiting 2, 3, 4 and 5 seconds (`HEAD_WAITS`, 14 s in all, through `ship.pause` so the tests never sleep), then merges at that commit or refuses `merge-head-moved` as before. `controlbase` (Sonnet, #229): `draft.control_start`: on the ticket's control branch, an empty start commit made directly on the plan's base counts as where `step_done` may stand, so a bare `step_done` commits there (only while the plan has no commit yet; a commit that changes a file is still a move). #227, the parent's own: the orchestrate skill and the handover |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -405,6 +406,13 @@ were read: nocinudge turned the test that wanted the 3-minute check-in with no C
 running-CI check-in test kept, renamed); stopfirst only swapped in a fake GitHub that records the orders. The release
 in force still posted each stop order after the merge, so these children did not get it either: the fix works from
 release after this plan.
+**Plan 109, live: the stop order arrives** (2026-11-25, children `mergewait` Haiku and `controlbase` Sonnet side by
+side, release 49a770b36989 with plan 108 in force): both handbacks woke the parent by their reviews on the control
+pull request #227, and both merged on their first check with no CI (mergewait #228, AC 4 of 4; controlbase #229, AC 4
+of 4); their older test files only gained lines. `accept` posted each stop order on the child's draft before the merge,
+and it arrived: mergewait read it, exported `child-stop-2026-11-25-0525-2.db.gz`, uploaded it to its store folder and
+ended, still seeing #228 open. Part 3a now works end to end: take holds a child until it watches, its handback wakes
+the parent, and the stop order reaches it.
 
 ## What comes next, in this order
 
@@ -414,10 +422,10 @@ release after this plan.
    CI". Still to see live: `sessions/` written by a session copy, and a normal plan (no children) merged by
    `plan.merge` from end to end. In process it is checked since plan 107: `tests/e2e/test_flow.py` merges the flow's
    plan with a fake GitHub and no CI, sees it delivered, and a merged plan refuses a new edit.
-2. **Autopilot: see the stop order arrive** (the next plan with children): plan 108 made `accept` post the signed
-   stop order on the child's draft before it merges, while the child still watches, and dropped the doorbell's
-   3-minute check-in for a child with no CI and no handback. See live that a child reads its stop order and uploads
-   its stop copy before the merge closes its draft.
+2. **Autopilot: what is left** (part 3a works end to end since plan 109): a child's ledger upload is sometimes refused
+   by Claude Code's classifier (plans 98, 105, 108), and the user then allows the close without that copy; find
+   which upload calls it refuses and why, without working around it. And see a bare `step_done` on the control branch
+   and a `plan.merge` that waits for GitHub, both from plan 109, in the next plan.
 3. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 4. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
