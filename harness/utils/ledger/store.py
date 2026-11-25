@@ -46,6 +46,8 @@ COUNTED = (("commit", "SELECT COUNT(*) AS n FROM rec_commits"),
            ("push or merge request", "SELECT COUNT(*) AS n FROM pl_git_audit"))
 NEWEST = "SELECT key, target, text, at FROM pl_notes WHERE kind = ? ORDER BY at DESC, rowid DESC LIMIT 1"
 FILE_ID = re.compile(r'\\*"id\\*"\s*:\s*\\*"([A-Za-z0-9_-]{10,})')
+FILE_SIZE = re.compile(r'\\*"fileSize\\*"\s*:\s*\\*"?(\d+)')  # the bytes Drive holds of the file, when its answer says
+COPY_FOLDER = ".harness-export"  # the working folder's folder of the copies to upload (export.py)
 FOLDER = "store.folder"  # a folder of the project tree (layout.py)
 FOLDER_MIME = "application/vnd.google-apps.folder"
 TICKET, TICKET_UP = "store.ticket", "store.ticket_uploaded"  # a ticket file made (key: its sha256), and uploaded
@@ -218,13 +220,17 @@ def uploaded(port: PlanStore, event: Event) -> list[str]:
     its short Drive name (the record's name); the note for the model. Anything else (another file, an answer without the file) keeps nothing. The server is not
     told by its name: Claude Code names a connector's tools by its name (mcp__Google_Drive__create_file) or by an id
     (mcp__caaed075-...__create_file); a copy's name is its own, so the name of the file is what tells.
+    When Drive's answer gives the file's fileSize, it must equal the local copy's size (the gzipped file in the
+    working folder's .harness-export/); otherwise nothing is kept and the note names both sizes and says to export
+    again. An answer with no fileSize is kept as before.
 
     Args:
         port: the harness ledger (plans, tickets, audit rows).
-        event: the PostToolUse hook call; its tool, input title and response are read.
+        event: the PostToolUse hook call; its tool, input title, cwd, and response are read.
 
     Returns:
-        ["The store holds copy <seq> of this ledger: <title>."] when the answer holds a copy's file; else [].
+        ["The store holds copy <seq> of this ledger: <title>."] when the answer holds a copy's file of the local
+        size; the note on a size that differs; else [].
     """
     parts = str(event.tool or "").split("__")
     if len(parts) < 3 or parts[0] != "mcp" or parts[-1] != "create_file":
@@ -242,10 +248,35 @@ def uploaded(port: PlanStore, event: Event) -> list[str]:
     if not made:
         return ticket_uploaded(port, event, title, found.group(1))
     seq = made[0]["key"]
+    sized = FILE_SIZE.search(answer or "")
+    if sized:
+        local = local_size(port, event, seq)
+        if int(sized.group(1)) != local:
+            held = "not found" if local is None else f"{local} bytes"
+            return [f"Drive holds {int(sized.group(1))} bytes of {title}, but the local copy is {held}: the store does "
+                    "not hold it. Export again and upload it again."]
     if not port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ? AND key = ?", (UPLOADED, seq)):
         port.write(lambda con, rec: note(con, UPLOADED, title, seq, found.group(1), event.session,
                                          int(time.time() * 1000)))
     return [f"The store holds copy {seq} of this ledger: {title}."]
+
+
+def local_size(port: PlanStore, event: Event, seq: str) -> Optional[int]:
+    """The size in bytes of the local, gzipped copy of a copy: <cwd>/.harness-export/<its long name>.gz.
+
+    Args:
+        port: the harness ledger (plans, tickets, audit rows).
+        event: the PostToolUse hook call; its cwd is the working folder.
+        seq: the copy's number.
+
+    Returns:
+        The size; None when the copy's record or its local file is not there.
+    """
+    rows = port.rows("SELECT target FROM pl_notes WHERE kind = ? AND key = ? ORDER BY at DESC LIMIT 1", (EXPORT, seq))
+    if not rows or not event.cwd:
+        return None
+    path = os.path.join(event.cwd, COPY_FOLDER, rows[0]["target"] + ".gz")
+    return os.path.getsize(path) if os.path.isfile(path) else None
 
 
 def keep_ticket(port: PlanStore, sid: str, title: str, sha256: str, path: str) -> None:
