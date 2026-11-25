@@ -22,6 +22,7 @@ from typing import Optional
 
 from harness.utils.contracts import asked, refused
 from harness.utils.orchestra.brief import child_subject
+from harness.utils.orchestra.draft import control_start
 from harness.utils.orchestra.child import expected_after
 from harness.utils.git.branches import current
 from harness.utils.git.commit import commit
@@ -153,6 +154,7 @@ def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional
     noted = ticket.get("noted", [])
     expected = (ticket["commits"] + noted)[-1] if ticket["commits"] + noted else plan.get("base")
     expected = expected_after(repo, ticket, expected) if expected else expected  # a child's own signal commits
+    expected = control_start(repo, ticket, expected) if expected and not ticket["commits"] else expected
     first = not expected and new_repo(repo)  # the root commit of a new repository: nothing before it to protect
     if not first and (not expected or head(repo) != expected):
         raise StepError("the repository moved since the approval or the plan's last commit (or had no commit): "
