@@ -28,7 +28,9 @@ One upload covers everything before it: at most one per checkpoint, never one pe
    `Google_Drive`), exactly as the answer gives it. In a session the answer gives a **short call**: its only value is
    a fill tag, `title: harness-fill:<12 hex>`. The harness keeps the whole call (the copy's title, its folder by path,
    gzip, no conversion, the file by `sha256:` reference) and the hook puts it in place of the tag when the call runs:
-   the folder's recorded Drive id and the file's content (`utils/forge/fill.py`); you never copy a folder id or a
+   the folder's recorded Drive id, and the file **by its reference**, checked to still hold that hash
+   (`utils/forge/fill.py`); the app reads the file itself, so the call never carries the file's bytes (plan 110: a
+   call that held the whole ledger as base64 text was refused as data exfiltration). You never copy a folder id or a
    file reference. Each copy goes to its folder of the project tree (the table below). When no Drive answer showed a
    level of that folder yet, the answer first gives two short calls for the first level not known: `search_files`
    with a tag as its `query`, and, when Drive lists none, `create_file` with a tag as its `title`. The harness reads
@@ -42,8 +44,10 @@ One upload covers everything before it: at most one per checkpoint, never one pe
    | `contentMimeType` | `application/gzip` |
    | `disableConversionToGoogleType` | `true` |
    | `base64Content` | `sha256:<hash>:<path>`, as given: the app reads the file itself; never type the file's bytes |
-3. The harness sees Drive's answer and keeps that the store holds the copy; it tells you so in a note. Tell the user in
-   one line: the file's name, and that it is in the store.
+3. The harness sees Drive's answer and keeps that the store holds the copy; it tells you so in a note. A copy counts
+   only when Drive holds it whole: when the answer gives a `fileSize` that differs from the local file's, the note
+   names both sizes and nothing is recorded (export again). Tell the user in one line: the file's name, and that it is
+   in the store.
 4. `run("ledger", "store_status", {})` says the newest copy the store holds and the work that is in no copy yet.
 
 ## Which session, and when

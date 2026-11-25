@@ -125,12 +125,26 @@ class HandoverTest(unittest.TestCase):
         self.assertIn("| #227-#229 | Plan 109", text)
         for part in ("`HEAD_WAITS`", "`draft.control_start`", "a bare `step_done` commits there"):
             self.assertIn(part, text)
-        notes = text[text.index("**Plan 109, live"):text.index("## What comes next")]
+        notes = text[text.index("**Plan 109, live"):text.index("**Plan 110")]
         for part in ("the stop order arrives", "child-stop-2026-11-25-0525-2.db.gz", "Part 3a now works end to end"):
             self.assertIn(part, notes)
         section = what_comes_next(text)
         self.assertIn("2. **Autopilot: what is left**", section)
         self.assertNotIn("see the stop order arrive", section)
+
+    def test_plan_110_says_why_child_uploads_were_refused_and_what_changed(self):
+        """s1.docs.handover (plan 110): the refused call held the ledger as base64 because fill swapped the file
+        reference for the bytes; the row names the three children; next item 2 is to see uploads by reference land
+        whole, no longer to find why uploads are refused."""
+        text = read_handover()
+        self.assertIn("| #232-#235 | Plan 110", text)
+        notes = " ".join(text[text.index("**Plan 110"):text.index("## What comes next")].split())
+        for part in ("data exfiltration", "held the whole gzipped ledger as base64 text", "`fill.complete` swapped",
+                     "refkeep (#233)", "sizecheck (#234)", "sizefix (#235", "This is no way around the classifier"):
+            self.assertIn(part, notes)
+        section = what_comes_next(text)
+        self.assertIn("uploads by file reference (plan 110) land whole", section)
+        self.assertNotIn("find which upload calls it refuses", section)
 
 
 if __name__ == "__main__":
