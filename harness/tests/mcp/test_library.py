@@ -291,5 +291,16 @@ class StopFirstDocsTest(unittest.TestCase):
             self.assertIn(part, orchestrate)
 
 
+class ControlStepDocsTest(unittest.TestCase):
+    def test_the_orchestrate_skill_says_a_bare_step_done_commits_on_the_control_branch(self):
+        """s1.docs.control-step (plan 109): on the control branch a bare step_done commits, its empty start commit
+        counting as where the branch may stand; git.commit first is no longer needed; plan.merge waits for GitHub."""
+        orchestrate = " ".join(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("orchestrate").text.split())
+        for part in ("a bare `step_done` commits there", "its empty start commit on the plan's base counting as where "
+                     "the branch may stand", "it waits a few seconds for GitHub to show the pushed head"):
+            self.assertIn(part, orchestrate)
+        self.assertNotIn("so a bare `step_done` is refused", orchestrate)
+
+
 if __name__ == "__main__":
     unittest.main()

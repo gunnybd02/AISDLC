@@ -164,10 +164,11 @@ The hook closes the plan by itself when it sees the last child's copy in a Drive
 forgotten: its note starts `Autopilot: Plan ... is delivered` and gives your plan-close copy's upload call and each
 archive call. Else, when every child is merged or forgotten: `run("orchestra", "close", {})`.
 - Your own files: on your control branch `plan/p<plan>` (fetch it, then `switch -c plan/p<plan> FETCH_HEAD`), commit
-  them as the branch is, with no merge of the base (the commit gate refuses `git merge`): `run("git", "commit",
-  {files, message})`, then `step_done` adopts the commit (its start commit is not the plan's base, so a bare
-  `step_done` is refused). Push it, and once CI is green on your control pull request, or at once with no CI, merge it
-  with `run("plan", "merge", {"pr"})` (no form: the plan's Approve covers it). The plan stays open after that merge;
+  them as the branch is, with no merge of the base (the commit gate refuses `git merge`): a bare `step_done` commits
+  there, its empty start commit on the plan's base counting as where the branch may stand (plan 109; before it,
+  `run("git", "commit", {files, message})` came first and `step_done` adopted the commit). Push it, and once CI is
+  green on your control pull request, or at once with no CI, merge it with `run("plan", "merge", {"pr"})` (no form:
+  the plan's Approve covers it; it waits a few seconds for GitHub to show the pushed head before it refuses). The plan stays open after that merge;
   then close again. (A plan opened before the control pull request uses a branch of its own and opens its pull
   request.)
 - **The children's databases.** With a store folder set (`HARNESS_DRIVE_FOLDER`), the plan is done only when every
