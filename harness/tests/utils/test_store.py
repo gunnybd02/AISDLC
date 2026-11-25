@@ -2,7 +2,10 @@
 kept before it is made; the hook keeps that the store holds it when a Drive tool answers with the file; work is
 unsaved while commits, plan events or pushes are in no copy the store holds; a turn is held once for the same work."""
 import json
+import os
 import re
+import shutil
+import tempfile
 import unittest
 from unittest import mock
 
@@ -19,6 +22,8 @@ class StoreTest(unittest.TestCase):
     def setUp(self):
         self.port = LedgerPort(tree(self, {}))
         self.port.touch_session("s1")
+        self.work = tempfile.mkdtemp()  # the session's working folder: its .harness-export/ holds the local copies
+        self.addCleanup(shutil.rmtree, self.work, True)
 
     def commit(self, sha):
         self.port.write(lambda con, rec: rec.insert(con, "rec_commits", {
@@ -26,7 +31,14 @@ class StoreTest(unittest.TestCase):
 
     def upload(self, record, answer=None, tool=DRIVE):
         answer = {"id": "1AbCdEfGhIjKlMnOp", "title": record["title"]} if answer is None else answer
-        return store.uploaded(self.port, Event("PostToolUse", tool, {"title": record["title"]}, "s1", "/w", answer))
+        return store.uploaded(self.port, Event("PostToolUse", tool, {"title": record["title"]}, "s1", self.work, answer))
+
+    def local(self, record, size):
+        """The local gzipped copy of a record, of size bytes, where export.py puts it."""
+        folder = os.path.join(self.work, store.COPY_FOLDER)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, record["title"] + ".gz"), "wb") as copy:
+            copy.write(b"x" * size)
 
     def test_the_store_keeps_each_level_of_a_project_plan_and_subtask_path(self):
         """s1.store.paths: layout.plan_path names store/<project>/P<plan>-<title>/<child>; path_words asks for each
@@ -95,18 +107,47 @@ class StoreTest(unittest.TestCase):
             with self.subTest(answer=answer, tool=tool):
                 self.assertEqual(self.upload(record, answer, tool), [])
         self.assertIsNone(store.saved(self.port))
+        self.local(record, 9)
         text = json.dumps({"id": "1AbCdEfGhIjKlMnOp", "title": record["title"], "fileSize": "9"})
         for answer in ([{"type": "text", "text": text}], text):  # as a tool's content blocks, or as plain text
             self.assertEqual(self.upload(record, answer), [f"The store holds copy 1 of this ledger: {record['title']}."])
         held = store.saved(self.port)
         self.assertEqual((held["seq"], held["title"], held["file_id"]), (1, record["title"], "1AbCdEfGhIjKlMnOp"))
         second = store.begin(self.port, "s1", "manual")  # a connector Claude Code names by its id, a plain JSON answer
+        self.local(second, 409600)
         by_id = "mcp__caaed075-fab9-4852-ba97-a638e8eac9e4__create_file"
         text = json.dumps({"fileSize": "409600", "id": "1o4T5wPp6eX9DAvKctWEdmzH8bD6", "title": second["title"]},
                           separators=(",", ":"))
         self.assertEqual(self.upload(second, text, by_id), [f"The store holds copy 2 of this ledger: {second['title']}."])
         self.assertEqual(store.saved(self.port)["file_id"], "1o4T5wPp6eX9DAvKctWEdmzH8bD6")
         self.assertEqual(len(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = 'store.uploaded'")), 2)
+
+    def test_sizecheck_ac1_a_drive_answer_with_the_local_copys_size_is_recorded_as_a_copy(self):
+        """p110.sizecheck.ac1: a Drive answer whose fileSize equals the local copy's size is recorded as a copy."""
+        record = store.begin(self.port, "s1", "manual")
+        self.local(record, 9)
+        answer = {"id": "1AbCdEfGhIjKlMnOp", "title": record["title"], "fileSize": "9"}
+        self.assertEqual(self.upload(record, answer), [f"The store holds copy 1 of this ledger: {record['title']}."])
+        self.assertEqual(store.saved(self.port)["file_id"], "1AbCdEfGhIjKlMnOp")
+
+    def test_sizecheck_ac2_a_drive_answer_with_another_size_is_not_recorded(self):
+        """p110.sizecheck.ac2: a Drive answer with another fileSize is not recorded; the note names both sizes and says
+        to export again."""
+        record = store.begin(self.port, "s1", "manual")
+        self.local(record, 9)
+        answer = {"id": "1AbCdEfGhIjKlMnOp", "title": record["title"], "fileSize": "12"}
+        (note,) = self.upload(record, answer)
+        self.assertIn("12 bytes", note)
+        self.assertIn("9 bytes", note)
+        self.assertIn("export again", note.lower())
+        self.assertIsNone(store.saved(self.port))
+        self.assertEqual(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = 'store.uploaded'"), [])
+
+    def test_sizecheck_ac3_a_drive_answer_with_no_filesize_is_recorded_as_before(self):
+        """p110.sizecheck.ac3: a Drive answer with no fileSize is recorded as before."""
+        record = store.begin(self.port, "s1", "manual")  # no local copy is needed: the answer says no size
+        self.assertEqual(self.upload(record), [f"The store holds copy 1 of this ledger: {record['title']}."])
+        self.assertEqual(store.saved(self.port)["file_id"], "1AbCdEfGhIjKlMnOp")
 
     def test_a_gzipped_copy_is_the_copy_of_its_name(self):
         """s1.store.gz: Drive answering with <name>.db.gz records copy <name>.db as held; a child copy .db.gz is
