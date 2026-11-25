@@ -1,6 +1,7 @@
 """h24.store-life: the ledger knows its copies. A copy has a record (ledger, number, session, reason, time, commit)
 kept before it is made; the hook keeps that the store holds it when a Drive tool answers with the file; work is
 unsaved while commits, plan events or pushes are in no copy the store holds; a turn is held once for the same work."""
+import base64
 import json
 import os
 import re
@@ -29,16 +30,28 @@ class StoreTest(unittest.TestCase):
         self.port.write(lambda con, rec: rec.insert(con, "rec_commits", {
             "plan_id": 1, "service": "u", "commit_sha": sha, "at": len(sha), "uid": sha}))
 
-    def upload(self, record, answer=None, tool=DRIVE):
+    def upload(self, record, answer=None, tool=DRIVE, given=None):
+        """The hook for the create_file call of a record's copy; given is the call's base64Content (None: no content)."""
         answer = {"id": "1AbCdEfGhIjKlMnOp", "title": record["title"]} if answer is None else answer
-        return store.uploaded(self.port, Event("PostToolUse", tool, {"title": record["title"]}, "s1", self.work, answer))
+        call = {"title": record["title"], **({"base64Content": given} if given is not None else {})}
+        return store.uploaded(self.port, Event("PostToolUse", tool, call, "s1", self.work, answer))
 
-    def local(self, record, size):
-        """The local gzipped copy of a record, of size bytes, where export.py puts it."""
-        folder = os.path.join(self.work, store.COPY_FOLDER)
+    def local(self, record, size, folder=None):
+        """The local gzipped copy of a record, of size bytes: where export.py puts it, or in folder. Returns its path."""
+        folder = folder or os.path.join(self.work, store.COPY_FOLDER)
         os.makedirs(folder, exist_ok=True)
-        with open(os.path.join(folder, record["title"] + ".gz"), "wb") as copy:
+        path = os.path.join(folder, record["title"] + ".gz")
+        with open(path, "wb") as copy:
             copy.write(b"x" * size)
+        return path
+
+    def named(self, path):
+        """The call's base64Content for the file at path: its sha256 reference (utils/ledger/export.py kept_call)."""
+        return f"sha256:{'ab' * 32}:{path}"
+
+    def answer(self, record, size):
+        """Drive's answer to the create_file call of a record's copy, holding fileSize size."""
+        return {"id": "1AbCdEfGhIjKlMnOp", "title": record["title"], "fileSize": str(size)}
 
     def test_the_store_keeps_each_level_of_a_project_plan_and_subtask_path(self):
         """s1.store.paths: layout.plan_path names store/<project>/P<plan>-<title>/<child>; path_words asks for each
@@ -107,36 +120,39 @@ class StoreTest(unittest.TestCase):
             with self.subTest(answer=answer, tool=tool):
                 self.assertEqual(self.upload(record, answer, tool), [])
         self.assertIsNone(store.saved(self.port))
-        self.local(record, 9)
+        path = self.local(record, 9)
         text = json.dumps({"id": "1AbCdEfGhIjKlMnOp", "title": record["title"], "fileSize": "9"})
         for answer in ([{"type": "text", "text": text}], text):  # as a tool's content blocks, or as plain text
-            self.assertEqual(self.upload(record, answer), [f"The store holds copy 1 of this ledger: {record['title']}."])
+            self.assertEqual(self.upload(record, answer, given=self.named(path)),
+                             [f"The store holds copy 1 of this ledger: {record['title']}."])
         held = store.saved(self.port)
         self.assertEqual((held["seq"], held["title"], held["file_id"]), (1, record["title"], "1AbCdEfGhIjKlMnOp"))
         second = store.begin(self.port, "s1", "manual")  # a connector Claude Code names by its id, a plain JSON answer
-        self.local(second, 409600)
+        path = self.local(second, 409600)
         by_id = "mcp__caaed075-fab9-4852-ba97-a638e8eac9e4__create_file"
         text = json.dumps({"fileSize": "409600", "id": "1o4T5wPp6eX9DAvKctWEdmzH8bD6", "title": second["title"]},
                           separators=(",", ":"))
-        self.assertEqual(self.upload(second, text, by_id), [f"The store holds copy 2 of this ledger: {second['title']}."])
+        self.assertEqual(self.upload(second, text, by_id, given=self.named(path)),
+                         [f"The store holds copy 2 of this ledger: {second['title']}."])
         self.assertEqual(store.saved(self.port)["file_id"], "1o4T5wPp6eX9DAvKctWEdmzH8bD6")
         self.assertEqual(len(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = 'store.uploaded'")), 2)
 
     def test_sizecheck_ac1_a_drive_answer_with_the_local_copys_size_is_recorded_as_a_copy(self):
         """p110.sizecheck.ac1: a Drive answer whose fileSize equals the local copy's size is recorded as a copy."""
         record = store.begin(self.port, "s1", "manual")
-        self.local(record, 9)
+        path = self.local(record, 9)
         answer = {"id": "1AbCdEfGhIjKlMnOp", "title": record["title"], "fileSize": "9"}
-        self.assertEqual(self.upload(record, answer), [f"The store holds copy 1 of this ledger: {record['title']}."])
+        self.assertEqual(self.upload(record, answer, given=self.named(path)),
+                         [f"The store holds copy 1 of this ledger: {record['title']}."])
         self.assertEqual(store.saved(self.port)["file_id"], "1AbCdEfGhIjKlMnOp")
 
     def test_sizecheck_ac2_a_drive_answer_with_another_size_is_not_recorded(self):
         """p110.sizecheck.ac2: a Drive answer with another fileSize is not recorded; the note names both sizes and says
         to export again."""
         record = store.begin(self.port, "s1", "manual")
-        self.local(record, 9)
+        path = self.local(record, 9)
         answer = {"id": "1AbCdEfGhIjKlMnOp", "title": record["title"], "fileSize": "12"}
-        (note,) = self.upload(record, answer)
+        (note,) = self.upload(record, answer, given=self.named(path))
         self.assertIn("12 bytes", note)
         self.assertIn("9 bytes", note)
         self.assertIn("export again", note.lower())
@@ -148,6 +164,58 @@ class StoreTest(unittest.TestCase):
         record = store.begin(self.port, "s1", "manual")  # no local copy is needed: the answer says no size
         self.assertEqual(self.upload(record), [f"The store holds copy 1 of this ledger: {record['title']}."])
         self.assertEqual(store.saved(self.port)["file_id"], "1AbCdEfGhIjKlMnOp")
+
+    def test_sizefix_ac1_the_local_size_is_that_of_the_file_the_upload_call_names(self):
+        """p110.sizefix.ac1: the local size is that of the file the upload call names: its sha256 reference's path, or
+        its inline base64's length; the working folder's copy of another size is not the one measured."""
+        decoy = store.begin(self.port, "s1", "manual")
+        self.local(decoy, 12)  # the working folder's copy, not named by the call
+        record = store.begin(self.port, "s1", "manual")
+        path = self.local(record, 9, folder=tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, os.path.dirname(path), True)
+        (note,) = self.upload(record, self.answer(record, 12), given=self.named(path))
+        self.assertIn("12 bytes", note)
+        self.assertIn("9 bytes", note)
+        self.assertEqual(self.upload(record, self.answer(record, 9), given=self.named(path)),
+                         [f"The store holds copy 2 of this ledger: {record['title']}."])
+        inline = store.begin(self.port, "s1", "manual")
+        self.local(inline, 12)  # the working folder's copy again: the call's inline content is 9 bytes
+        body = base64.b64encode(b"x" * 9).decode()
+        self.assertEqual(self.upload(inline, self.answer(inline, 9), given=body),
+                         [f"The store holds copy 3 of this ledger: {inline['title']}."])
+        wrong = store.begin(self.port, "s1", "manual")
+        (note,) = self.upload(wrong, self.answer(wrong, 12), given=body)
+        self.assertIn("9 bytes", note)
+        self.assertEqual(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = 'store.uploaded' AND key = '4'"), [])
+
+    def test_sizefix_ac2_a_copy_exported_outside_the_working_folder_is_recorded_when_sizes_match(self):
+        """p110.sizefix.ac2: a copy exported outside the session's working folder is recorded when Drive's size matches."""
+        outside = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, outside, True)
+        record = store.begin(self.port, "s1", "manual")
+        path = self.local(record, 9, folder=outside)
+        self.assertEqual(self.upload(record, self.answer(record, 9), given=self.named(path)),
+                         [f"The store holds copy 1 of this ledger: {record['title']}."])
+        self.assertEqual(store.saved(self.port)["seq"], 1)
+        other = store.begin(self.port, "s1", "manual")
+        path = self.local(other, 9, folder=outside)
+        (note,) = self.upload(other, self.answer(other, 12), given=self.named(path))
+        self.assertIn("export again", note.lower())
+        self.assertEqual(store.saved(self.port)["seq"], 1)  # the mismatched copy is not held
+
+    def test_sizefix_ac3_when_the_local_size_cannot_be_known_the_copy_is_recorded_as_before(self):
+        """p110.sizefix.ac3: when the local size cannot be known, the copy is recorded as before, not refused."""
+        missing = store.begin(self.port, "s1", "manual")  # the call names a file that is not there
+        gone = os.path.join(self.work, "gone", missing["title"] + ".gz")
+        self.assertEqual(self.upload(missing, self.answer(missing, 9), given=self.named(gone)),
+                         [f"The store holds copy 1 of this ledger: {missing['title']}."])
+        bare = store.begin(self.port, "s1", "manual")  # the call names no content at all
+        self.assertEqual(self.upload(bare, self.answer(bare, 12)),
+                         [f"The store holds copy 2 of this ledger: {bare['title']}."])
+        broken = store.begin(self.port, "s1", "manual")  # the content is not base64 and names no file
+        self.assertEqual(self.upload(broken, self.answer(broken, 12), given="not base64 !!"),
+                         [f"The store holds copy 3 of this ledger: {broken['title']}."])
+        self.assertEqual(len(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = 'store.uploaded'")), 3)
 
     def test_a_gzipped_copy_is_the_copy_of_its_name(self):
         """s1.store.gz: Drive answering with <name>.db.gz records copy <name>.db as held; a child copy .db.gz is
