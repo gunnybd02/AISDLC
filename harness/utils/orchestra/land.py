@@ -59,9 +59,10 @@ def own_files(ticket: Ticket) -> list[str]:
 
 def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: Callable[..., Any]) -> str:
     """Merge a child whose check is green this round: its pull request, at the commit the check tested, into the base
-    it must go to (its unit's base). The user's approval of the
+    it must go to (its unit's base). The child is told to stop first: its signed stop order is posted on its draft
+    after the checks and before the merge, while it still watches the draft. The user's approval of the
     delegated plan covers this merge: it runs in harness code, so the merge gate (utils/forge/merges.py) writes no
-    pass and still asks the user for any merge by the merge tool. Then the child is told to stop.
+    pass and still asks the user for any merge by the merge tool.
 
     Args:
         port: the ledger port.
@@ -86,6 +87,7 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
         raise ReviewError(f"{name} has no pull request to merge (spawn opens one for every child)")
     into = unit_spec(card, units).get("base", "main")  # no plan branch: a child merges into its unit base
     path = f"repos/{held['repo']}/pulls/{held['number']}"
+    stop = ""
     try:
         pr = github("GET", path) or {}
         head, base = str((pr.get("head") or {}).get("sha") or ""), str((pr.get("base") or {}).get("ref") or into)
@@ -94,22 +96,36 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
                               f"run('orchestra', 'check', {{name: '{name}'}}) again")
         if base != into:
             raise ReviewError(f"#{held['number']} goes into {base}, not {into}: it is not merged")
+        # The stop order goes out after the checks and before the merge, while the child still watches its draft.
+        stop = orders.give(port, sid, name, "stop", github=github)
         if pr.get("draft"):
             ready(ticket, name, github)
         done = github("PUT", f"{path}/merge", {"merge_method": "merge", "sha": tested,
                                                "commit_title": f"Merge {name} (pull request #{held['number']})"}) or {}
     except GitHubError as e:
+        told = (" The child was told to stop: its stop order is posted on its draft." if posted(stop) else "")
         raise ReviewError(f"#{held['number']} of {name} was not merged ({str(e)[-200:]}): check it again, or send it "
-                          "back") from e
+                          f"back.{told}") from e
     sha = str(done.get("sha") or "")
     set_entry(port, sid, name, card, {"state": crew.ACCEPTED, MERGED: {"sha": sha, "at": now()},
                                       "pr": {"number": held["number"], "url": held.get("url"), "repo": held["repo"],
                                              "base": into}}, crew.ACCEPTED)
-    stop = orders.give(port, sid, name, "stop", github=github)
     archive = (f"Once its ledger copy is in the store (it uploads it at the stop order), archive its session: {ARCHIVE} "
                f"{json.dumps({'session_id': entry.get('sid')})}" if entry.get("sid") else "")
     return " ".join(x for x in (f"{name} accepted and merged: #{held['number']} into {into} at {tested[:12]} "
                                 f"({sha[:12]}).", stop, archive) if x)
+
+
+def posted(stop: str) -> bool:
+    """Whether orders.give's answer says the stop order was posted on the draft (not only the send_message call).
+
+    Args:
+        stop: the answer of orders.give.
+
+    Returns:
+        True when the order was posted as a review.
+    """
+    return stop.startswith("The signed order")
 
 
 def close(port: PlanStore, sid: str, folder: str = "", into: str = "") -> str:

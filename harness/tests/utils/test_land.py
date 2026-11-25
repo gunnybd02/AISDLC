@@ -6,7 +6,27 @@ from harness.utils.contracts import Event
 from harness.utils.orchestra import land, review
 from harness.utils.plan import tickets
 from harness.tests import tree
+from harness.utils.git.github import GitHubError
+from harness.utils.orchestra import orders
 from harness.tests.utils.test_review import (CODE, LOCKED_UNITS, URL, UNITS, FakeGitHub, LockedScenario, Scenario, git)
+
+REVIEWS = "/reviews"  # the path a review on a pull request is posted to
+
+
+class OrderGitHub(FakeGitHub):
+    """FakeGitHub that also posts a review (the stop order) on the draft; reviews_fail makes that post refused."""
+
+    def __init__(self, repo, reviews_fail=False, **kw):
+        super().__init__(repo, **kw)
+        self.reviews_fail = reviews_fail
+
+    def __call__(self, method, path, fields=None):
+        if method == "POST" and path.endswith(REVIEWS):
+            self.calls.append((method, path, dict(fields or {})))
+            if self.reviews_fail:
+                raise GitHubError("gh api POST: Unprocessable Entity (HTTP 422)")
+            return {"id": 9, "html_url": f"{URL}/pull/5#pullrequestreview-9", "body": fields["body"]}
+        return super().__call__(method, path, fields)
 
 
 class PlanGitHub:
@@ -21,6 +41,8 @@ class PlanGitHub:
         git(folder, "config", "user.email", "u@u")
 
     def __call__(self, method, path, fields=None):
+        if method == "POST" and path.endswith(REVIEWS):  # the stop order, posted as a review on the draft
+            return {"id": 9, "html_url": f"{URL}/pull/5#pullrequestreview-9", "body": fields["body"]}
         self.calls.append((method, path, dict(fields or {})))
         if path == "graphql":  # a draft made ready
             return {"data": {"markPullRequestReadyForReview": {"pullRequest": {"isDraft": False}}}}
@@ -86,7 +108,7 @@ class LandTest(Scenario):
         on that pull request still needs the user's Allow."""
         from harness.gear.translate.merge import MergeCalls
         from harness.utils.forge import merges
-        github = FakeGitHub(self.repo, comments=self.said)
+        github = OrderGitHub(self.repo, comments=self.said)
         with self.assertRaisesRegex(review.ReviewError, "has not passed a check"):
             land.accept(self.port, "s1", "hello", UNITS, github)
         self.hand_back()
@@ -117,7 +139,7 @@ class LandTest(Scenario):
     def test_close_waits_for_every_child_and_the_parents_own_files(self):
         """s5.close.ends: refused while a child is neither merged nor forgotten; then it waits for the parent's own
         files; then delivered, with no form 2."""
-        github = FakeGitHub(self.repo, comments=self.said)
+        github = OrderGitHub(self.repo, comments=self.said)
         with self.assertRaisesRegex(review.ReviewError, "neither merged nor forgotten: hello"):
             land.close(self.port, "s1")
         self.hand_back()
@@ -141,6 +163,71 @@ class LandTest(Scenario):
         card = {"change": ["src/", "a.py"], "tests": ["tests/test_*.py"]}
         self.assertEqual([land.covers(card, p) for p in ("src/x.py", "a.py", "tests/test_a.py", "b.py")],
                          [True, True, True, False])
+
+
+class StopFirstTest(Scenario):
+    """accept posts the child's stop order before the merge, while the child still watches its draft."""
+
+    def setUp(self):
+        super().setUp()
+        self.drafted()  # the child's draft is kept in the ticket, as spawn keeps it
+        orders.key_for(self.port, "s1", "hello")  # the child's order key, as spawn makes it
+
+    def ready_child(self, github):
+        """The child has handed back and passed its check: accept can run."""
+        self.hand_back()
+        self.assertIn("Green", self.check())
+        return self.port.ticket("s1")["crew"]["hello"]["lastCheck"]["sha"]
+
+    def test_accept_posts_the_stop_order_as_a_review_before_the_merge(self):
+        """AC1: accept posts the signed stop order as a review on the child's draft before it merges the pull request."""
+        github = OrderGitHub(self.repo, comments=self.said)
+        self.ready_child(github)
+        land.accept(self.port, "s1", "hello", UNITS, github)
+        order = [c for c in github.calls if c[0] == "POST" and c[1].endswith(REVIEWS)]
+        merge = [c for c in github.calls if c[0] == "PUT"]
+        self.assertEqual(len(order), 1)
+        self.assertEqual(len(merge), 1)
+        self.assertLess(github.calls.index(order[0]), github.calls.index(merge[0]))
+        self.assertEqual(order[0][1], "repos/o/r/pulls/5/reviews")
+        self.assertEqual(order[0][2]["event"], "COMMENT")
+        signed = orders.parse(order[0][2]["body"])
+        self.assertEqual([(o["name"], o["kind"], o["round"]) for o in signed], [("hello", "stop", 1)])
+
+    def test_a_refused_check_posts_no_stop_order_and_merges_nothing(self):
+        """AC2: a check before the merge that refuses (head moved, another base) posts no stop order and merges nothing."""
+        github = OrderGitHub(self.repo, comments=self.said)
+        self.ready_child(github)
+        github.base = "main"
+        with self.assertRaisesRegex(review.ReviewError, "goes into main, not work"):
+            land.accept(self.port, "s1", "hello", UNITS, github)
+        github.base = "work"
+        self.hand_back(code=CODE + "# moved\n")  # a new push after the check: the head moved
+        with self.assertRaisesRegex(review.ReviewError, "moved since the check"):
+            land.accept(self.port, "s1", "hello", UNITS, github)
+        self.assertEqual([c for c in github.calls if c[0] == "POST" and c[1].endswith(REVIEWS)], [])
+        self.assertEqual([c for c in github.calls if c[0] == "PUT"], [])
+        self.assertEqual((self.port.ticket("s1").get(orders.SENT) or {}).get("hello"), None)
+
+    def test_a_merge_refused_after_the_stop_order_says_the_child_was_told_to_stop(self):
+        """AC3: when GitHub refuses the merge after the stop order was posted, accept's error says the child was told to stop."""
+        github = OrderGitHub(self.repo, conflict=True, comments=self.said)
+        self.ready_child(github)
+        with self.assertRaisesRegex(review.ReviewError, "was not merged.*The child was told to stop"):
+            land.accept(self.port, "s1", "hello", UNITS, github)
+        self.assertEqual(len([c for c in github.calls if c[0] == "POST" and c[1].endswith(REVIEWS)]), 1)
+        self.assertNotEqual(self.port.ticket("s1")["crew"]["hello"].get("state"), "accepted")
+
+    def test_a_stop_order_whose_post_fails_still_gives_the_send_message_call_and_the_merge_goes_on(self):
+        """AC4: a stop order whose post fails still gives the send_message call, and the merge goes on."""
+        github = OrderGitHub(self.repo, reviews_fail=True, comments=self.said)
+        tested = self.ready_child(github)
+        text = land.accept(self.port, "s1", "hello", UNITS, github)
+        self.assertIn("mcp__claude-code-remote__send_message", text)
+        self.assertIn("(stop, round 1) now, as it is", text)
+        self.assertIn(f"accepted and merged: #5 into work at {tested[:12]}", text)
+        self.assertEqual(len([c for c in github.calls if c[0] == "PUT"]), 1)
+        self.assertEqual(self.port.ticket("s1")["crew"]["hello"]["state"], "accepted")
 
 
 if __name__ == "__main__":
