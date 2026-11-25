@@ -279,5 +279,17 @@ class CiInSessionDocsTest(unittest.TestCase):
         self.assertNotIn("merge the newest base in", orchestrate)
 
 
+class StopFirstDocsTest(unittest.TestCase):
+    def test_the_orchestrate_skill_says_accept_posts_the_stop_order_before_it_merges(self):
+        """s1.docs.stop-first (plan 108): accept posts the stop order once its checks pass and before the merge (the
+        merge ends the child's watch, so a later stop never arrived), and a child with no CI and no handback yet gets
+        no check-in."""
+        orchestrate = " ".join(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("orchestrate").text.split())
+        for part in ("posts the signed stop order as a review on the child's draft **before it merges**",
+                     "GitHub then ends the child's watch", "a merge GitHub refuses after the stop says the child was "
+                     "told to stop", "A child with no CI and no handback yet gets no check-in"):
+            self.assertIn(part, orchestrate)
+
+
 if __name__ == "__main__":
     unittest.main()

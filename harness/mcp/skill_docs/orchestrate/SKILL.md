@@ -103,6 +103,7 @@ Do not poll. A child cannot message you (auto mode refuses it). It pushes, and i
 handback as a comment on its draft pull request, then one short review on your control pull request
 (`<kind> of <name> at <sha12>`): that review wakes you at once (a review wakes a watching session; a plain comment does
 not). While a handback waits for CI, the doorbell gives a 3-minute check-in (its CI result wakes the child, not you).
+A child with no CI and no handback yet gets no check-in: its handback's review wakes you (plan 108).
 Then run `run("orchestra", "doorbell", {})`: the harness reads each child's pull request on GitHub itself (every check run
 and status of the project's CI, new comments, the head), records them, and names the next step:
 
@@ -148,10 +149,12 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    most; the fourth is the user's call (`forget`, or what the user says).
 3. Green: `run("orchestra", "accept", {"name"})` merges the child into main itself: the draft made ready, then merged
    at exactly the commit the check tested (a head that moved since, or a pull request into another base, is refused:
-   check again). The user's approval of the plan covers this merge; it runs in harness code, and the merge gate still
-   asks the user for any other merge. It posts the signed stop order as a review on the child's draft (the child
-   uploads its ledger copy and ends; a failed post gives the `send_message` call instead), and its answer gives the
-   `archive_session` call. GitHub's automatic delete of head branches (the
+   check again, and no stop order goes). The user's approval of the plan covers this merge; it runs in harness code,
+   and the merge gate still asks the user for any other merge. Once those checks pass it posts the signed stop order as
+   a review on the child's draft **before it merges** (plan 108): the merge closes the draft, and GitHub then ends the
+   child's watch, so a stop posted after the merge never arrived (plan 107). The child uploads its ledger copy and
+   ends; a failed post gives the `send_message` call instead, and the merge goes on; a merge GitHub refuses after the
+   stop says the child was told to stop. Its answer gives the `archive_session` call. GitHub's automatic delete of head branches (the
    user turns it on once in the repository's settings) removes the child's branch.
 4. A child that will not come back: `run("orchestra", "forget", {"name", "why"})`. A session the user wants back:
    `run("orchestra", "release", {"name", "why"})`. `run("orchestra", "read", {"name"})` shows a receipt.

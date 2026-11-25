@@ -103,10 +103,21 @@ class HandoverTest(unittest.TestCase):
                      "no `send_message`", "the stop order never reaches the child", "GitHub ends the child's watch"):
             self.assertIn(part, notes)
         section = what_comes_next(text)
-        self.assertIn("2. **Autopilot: the stop order and the no-CI check-in**", section)
-        self.assertIn("before it merges", section)
         self.assertNotIn("part 3a, see it live", section)
         self.assertNotIn("re-add the one-flow e2e check", section)
+
+    def test_plan_108_keeps_the_stop_order_before_the_merge_and_the_next_live_check(self):
+        """s1.docs.handover (plan 108): its row says accept posts the stop order before the merge and the doorbell
+        gives no check-in with no CI; its notes say its own children still got the stop after the merge (the old
+        release); next item 2 is to see the stop order arrive."""
+        text = read_handover()
+        self.assertIn("| #222-#224 | Plan 108", text)
+        self.assertIn("before the merge, while the child still watches", text)
+        notes = text[text.index("**Plan 108, live"):text.index("## What comes next")]
+        self.assertIn("still posted each stop order after the merge", notes)
+        section = what_comes_next(text)
+        self.assertIn("2. **Autopilot: see the stop order arrive**", section)
+        self.assertNotIn("No CI wakes you here", section)
 
 
 if __name__ == "__main__":
