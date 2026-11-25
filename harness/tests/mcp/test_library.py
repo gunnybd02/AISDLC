@@ -302,5 +302,17 @@ class ControlStepDocsTest(unittest.TestCase):
         self.assertNotIn("so a bare `step_done` is refused", orchestrate)
 
 
+class ByReferenceDocsTest(unittest.TestCase):
+    def test_the_store_skill_says_the_upload_keeps_the_file_reference_and_checks_the_size(self):
+        """s1.docs.by-reference (plan 110): the hook fills the upload call with the file by its reference, never its
+        bytes, and a copy counts only when Drive's fileSize matches the local file's."""
+        store = " ".join(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("store").text.split())
+        for part in ("the file **by its reference**", "the call never carries the file's bytes",
+                     "A copy counts only when Drive holds it whole", "the note names both sizes and nothing is "
+                     "recorded"):
+            self.assertIn(part, store)
+        self.assertNotIn("the folder's recorded Drive id and the file's content", store)
+
+
 if __name__ == "__main__":
     unittest.main()

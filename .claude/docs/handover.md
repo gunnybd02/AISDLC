@@ -210,6 +210,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #217-#219 | Plan 107, part 3a seen live (notes below), two children side by side, each merged on its first check with no CI. `flowmerge` (Sonnet, #218): `tests/e2e/test_flow.py` `MergedFlowTest` runs the one flow, then `plan.merge` in process with a fake GitHub (pull request open at the plan's last commit, no CI): merged, the plan's events end with `delivered`, and a Write to the plan's file is then denied. `ghcheck` (Haiku, #219): `vault.env_sh` runs `gh api user` once per load with a made-up token (`MADE_UP`), only when a GitHub key is loaded; when that works too, each GitHub key still goes into env.sh and the load says it could not be checked here. #217, the parent's own: the handover and the secret skill |
 | #222-#224 | Plan 108, two Haiku children side by side, each merged on its first check with no CI. `stopfirst` (#223): `land.accept` posts the signed stop order on the child's draft after its checks (head is the checked commit, base) and before the merge, while the child still watches; a check that refuses posts no stop; a merge GitHub refuses after the post says the child was told to stop (`land.posted`); a failed post still gives the `send_message` call and the merge goes on. `nocinudge` (#224): the doorbell gives no check-in for a child with no CI and no handback yet (its handback's review wakes the parent); a handback waiting on running or unstarted CI keeps the 3-minute check-in, now worded "CI results wake the child, not you". #222, the parent's own: the orchestrate skill and the handover |
 | #227-#229 | Plan 109, two children side by side, each merged on its first check with no CI. `mergewait` (Haiku, #228): `ship.plan_merge` reads the pull request again while its head is not the plan's last commit, waiting 2, 3, 4 and 5 seconds (`HEAD_WAITS`, 14 s in all, through `ship.pause` so the tests never sleep), then merges at that commit or refuses `merge-head-moved` as before. `controlbase` (Sonnet, #229): `draft.control_start`: on the ticket's control branch, an empty start commit made directly on the plan's base counts as where `step_done` may stand, so a bare `step_done` commits there (only while the plan has no commit yet; a commit that changes a file is still a move). #227, the parent's own: the orchestrate skill and the handover |
+| #232-#235 | Plan 110, three Haiku children, each merged on its first check with no CI (notes below). `refkeep` (#233): `fill.complete` checks that a referenced file still holds its hash and keeps `base64Content` as the `sha256:<hash>:<path>` reference, never the bytes; the store path of `parentId` is still filled. `sizecheck` (#234): `store.uploaded` records a copy only when Drive's `fileSize` equals the local file's size; another size is refused with both sizes ("export again"); no size in the answer is recorded as before. `sizefix` (#235): `store.local_size` measures the file the upload call names (its reference's path, relative to the working folder, or the length of its inline base64); an unknown size is recorded as before. #232, the parent's own: the store skill and the handover |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -413,6 +414,17 @@ of 4); their older test files only gained lines. `accept` posted each stop order
 and it arrived: mergewait read it, exported `child-stop-2026-11-25-0525-2.db.gz`, uploaded it to its store folder and
 ended, still seeing #228 open. Part 3a now works end to end: take holds a child until it watches, its handback wakes
 the parent, and the stop order reaches it.
+**Plan 110: why child uploads were refused** (2026-11-25, children `refkeep`, `sizecheck` and `sizefix`, all Haiku,
+release 117d93ad8eeb): the classifier's refusal of nocinudge's upload (plan 108) named "data exfiltration", and the
+refused call held the whole gzipped ledger as base64 text. The harness put it there: `fill.complete` swapped the
+call's `sha256:<hash>:<path>` reference for the file's bytes, though the store skill says the app reads the file
+itself. refkeep (#233) keeps the reference; sizecheck (#234) records a copy only when Drive's `fileSize` matches the
+local file; sizefix (#235, added by revision 3 when the parent read #234) measures the file the upload call names
+(its reference's path, or its inline base64), since a plan-close copy made from the harness's clone is exported
+outside the session's working folder, and records a copy as before when its size cannot be known. All three merged on
+their first check with no CI, each woken by its handback review, each stop order posted before the merge. This is no
+way around the classifier: the call names the file by reference, as the Drive tool asks; whether the classifier
+still refuses a child's upload is to be seen in the next plan with children.
 
 ## What comes next, in this order
 
@@ -422,10 +434,9 @@ the parent, and the stop order reaches it.
    CI". Still to see live: `sessions/` written by a session copy, and a normal plan (no children) merged by
    `plan.merge` from end to end. In process it is checked since plan 107: `tests/e2e/test_flow.py` merges the flow's
    plan with a fake GitHub and no CI, sees it delivered, and a merged plan refuses a new edit.
-2. **Autopilot: what is left** (part 3a works end to end since plan 109): a child's ledger upload is sometimes refused
-   by Claude Code's classifier (plans 98, 105, 108), and the user then allows the close without that copy; find
-   which upload calls it refuses and why, without working around it. And see a bare `step_done` on the control branch
-   and a `plan.merge` that waits for GitHub, both from plan 109, in the next plan.
+2. **Autopilot: what is left** (part 3a works end to end since plan 109): see in the next plan with children that
+   uploads by file reference (plan 110) land whole (Drive's size equals the local file's) and are no longer refused
+   as exfiltration; and see a `plan.merge` that waits for GitHub (plan 109) when GitHub is slow after a push.
 3. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 4. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
