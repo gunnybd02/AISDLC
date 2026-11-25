@@ -97,7 +97,9 @@ is merged or forgotten: `run("orchestra", "close", {})` closes the plan once eac
 CI is the project's own: the harness never adds a CI file by itself (a plan may write one as normal work).
 
 **A child session** (its first prompt is a brief: `You are child session ...`): nobody is at its keyboard.
-`run("orchestra", "take", {})` first. When the brief names an issue and a ticket file, take registers you before any
+`run("orchestra", "take", {})` first. When the brief names your draft pull request, take's first answer is only the
+call that watches it (`subscribe_pr_activity`): make it, then run take again; the harness holds you until its hook
+saw that watch, so the orchestrator's orders and your CI results wake you (plan 106). When the brief names an issue and a ticket file, take registers you before any
 work: it gives two Drive calls (find the ticket file, download it once); the harness checks the file and the issue
 against the brief and keeps no copy; run take again. Registered, the harness posts your registration as a comment on your issue (no file,
 no commit); your card plan opens on your branch, cut from main by the orchestrator. Write your own tests: you may
@@ -166,16 +168,20 @@ plan is named right after (`plan.outside_after`) and holds the turn (`stop.outsi
 - Merge request: push first, then `run("git", "mr_open", {"title": "...", "description": "...", "target": "main"})`.
   The answer is a form with the full text; ask it exactly as given, and after the user's "Allow" call `mr_open`
   again with exactly the same text. No AI mark and no banned word in it. It goes through GitLab REST.
-- Merge a GitHub pull request of the plan: `run("plan", "merge", {"pr": <its number>})`, once CI is green on it. The
+- Merge a GitHub pull request of the plan: `run("plan", "merge", {"pr": <its number>})`, once CI is green on it, or
+  at once when the repository has no CI. The
   plan's one Approve covers this merge, as it covers each child's: no form is asked. The harness merges only the
   plan's own pull request: open, its head the plan's last commit, its base the plan's base, CI green on that commit.
   It merges at exactly that commit. CI red: refused with the failed checks (fix, push, merge again). CI running,
   not started yet (`waiting`) or unreadable: wait, then call it again. A plan with no children closes delivered with
   the merge, and the answer gives its plan-close copy; an orchestra parent's plan stays open for `orchestra close`.
   Any other merge (the merge tool, `merge_pull_request`) still asks the user's Allow.
+- **CI is in the session** (the user's choice, plan 106): the harness's own repository has no GitHub workflow. Each
+  step's full verify is the check, so `plan.merge` merges when no CI ran (no run, no status, no workflow file), for
+  every plan, and says so. A repository that keeps its own CI still gates the merge as above.
 
-The order of a plan: approved, steps (each verified green, then `step_done`), push, pull request, CI green, `plan.merge`,
-closed. All of it happens while the plan is open, so its ledger copies hold it all.
+The order of a plan: approved, steps (each verified green, then `step_done`), push, pull request, CI green (or no CI),
+`plan.merge`, closed. All of it happens while the plan is open, so its ledger copies hold it all.
 
 Git is free except where a protected branch is touched (`main`, `master`, the branches the repository protects on
 GitHub, and the base of the plan in force). There
@@ -189,7 +195,8 @@ the plan and a merge request.
 ## 5. Close
 1. A plan in the harness's own repository stays open in Deliver after its last `step_done`: push its branch
    (`run("git", "run", {"repo", "args": ["push", "-u", "origin", "<branch>"]})`), open its pull request into the
-   plan's base, wait for green CI, then `run("plan", "merge", {"pr"})`; that merge closes it delivered.
+   plan's base, wait for green CI (none to wait for in the harness's repository), then `run("plan", "merge", {"pr"})`;
+   that merge closes it delivered.
 2. Any other plan: `run("plan", "plan_close", {"summary": "<what was done>"})`. The harness builds the account from
    the ledger and answers with the close form. Ask it exactly as given; only the user's answer closes the plan:
    "Delivered", "Drop plan" (abandoned), "Keep open" (it stays open).

@@ -29,6 +29,11 @@
 > start commit, a draft) and the parent watches that one; a child's handback or question also posts a short review
 > there, which wakes the parent at once, and a handback waiting on CI gives a 3-minute check-in. The parent's own files
 > go on the control branch, merged by `plan.merge`.
+> Changed by the user on 2026-11-24 (plan 106): **CI is in the session**. The harness's repository has no GitHub
+> workflow any more (the account's free Actions minutes are limited): each step's full verify is the check, the
+> orchestra check reruns each AC's tests, and `plan.merge` merges with no CI for every plan. Part 3a's two live bugs
+> are fixed: the child's record keeps the brief's control pull request, and take answers with the watch call of the
+> child's own draft alone, holding the child until its hook saw that watch.
 
 ## 1. Why spec 05 changes here
 

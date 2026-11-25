@@ -82,6 +82,18 @@ class HandoverTest(unittest.TestCase):
         self.assertNotIn("base-branch", section)
         self.assertNotIn("ci_state", section)
 
+    def test_plan_106_notes_say_ci_moved_into_the_session_and_github_never_sees_the_loaded_key(self):
+        """s2.docs.handover (plan 106): its notes keep the key test (a fake token answers the same, so GitHub never
+        sees the loaded key) and the removed workflow; CI on GitHub is no longer a next item, part 3a is to see live."""
+        text = read_handover()
+        notes = text[text.index("**Plan 106, live"):text.index("## What comes next")]
+        for part in ("`CLAUDE_ENV_FILE`", "a fake token or none", "GitHub never sees the loaded key",
+                     "No GitHub workflow any more", "`plan.merge` merges with no CI for every plan"):
+            self.assertIn(part, notes)
+        section = what_comes_next(text)
+        self.assertNotIn("CI in the session, not on GitHub", section)
+        self.assertIn("2. **Autopilot part 3a, see it live**", section)
+
 
 if __name__ == "__main__":
     unittest.main()
