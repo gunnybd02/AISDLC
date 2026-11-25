@@ -202,6 +202,56 @@ class StepsTest(unittest.TestCase):
         self.assertEqual(self.port.ticket("s1")["phase"], "execute")
 
 
+class ControlStartTest(StepsTest):
+    """p109.controlbase: the parent's empty start commit on its control branch counts as the plan's base."""
+    BRANCH = "plan/p1"
+
+    def control(self, branch=None, empty=True):
+        """Approve the plan, then make the control branch with its start commit (empty, or with a file)."""
+        self.approve(STEPS)
+        git(self.repo, "checkout", "-q", "-b", self.BRANCH)
+        if empty:
+            git(self.repo, "commit", "-q", "--allow-empty", "-m", "p1: start of the control pull request")
+        else:
+            self.write("other.py", "Y = 2\n")
+            git(self.repo, "commit", "-q", "-am", "someone changed a file")
+        from harness.utils.orchestra.draft import CONTROL
+        from harness.utils.plan import tickets
+
+        def keep(con, rec):
+            tickets.save(con, {**tickets.latest(con, "s1"), CONTROL: {"branch": branch or self.BRANCH}})
+        self.port.write(keep)
+
+    def first_step(self):
+        self.write("a.py", "X = 2\n")
+        self.verify()
+
+    def test_ac1_a_bare_step_done_commits_on_the_control_branch_at_its_start_commit(self):
+        self.control()  # p109.controlbase.ac1
+        self.first_step()
+        self.assertIn("Committed", step_done(self.port, "s1", "Set A"))
+        self.assertEqual(len(self.port.ticket("s1")["commits"]), 1)
+
+    def test_ac2_the_start_commit_counts_only_on_the_ticket_control_branch(self):
+        self.control(branch="plan/other")  # p109.controlbase.ac2: this branch is not the ticket's control branch
+        self.first_step()
+        self.refused("the repository moved", "Set A")
+
+    def test_ac3_a_commit_that_changes_a_file_is_still_a_move(self):
+        self.control(empty=False)  # p109.controlbase.ac3
+        self.first_step()
+        self.refused("the repository moved", "Set A")
+
+    def test_ac4_after_the_first_step_the_next_works_as_before(self):
+        self.control()  # p109.controlbase.ac4
+        self.first_step()
+        step_done(self.port, "s1", "Set A")
+        self.write("lib/b.py", "B = 2\n")
+        self.verify()
+        self.assertIn("Committed", step_done(self.port, "s1", "Set B"))
+        self.assertEqual(len(self.port.ticket("s1")["commits"]), 2)
+
+
 class NewRepoTest(unittest.TestCase):
     """s1.first-commit and s1.not-new: the root commit of a new repository (no commit here, none on its remote) is
     made on main; a remote that holds a branch keeps main protected."""

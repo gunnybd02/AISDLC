@@ -17,7 +17,7 @@ from typing import Any, Optional
 from harness.utils.contracts import Event, now
 from harness.utils.git.facts import top
 from harness.utils.git.github import GitHubError, repo_of
-from harness.utils.git.run import git
+from harness.utils.git.run import GitError, git
 from harness.utils.ledger.recorder import Recorder
 from harness.utils.orchestra.brief import branch, subject
 from harness.utils.orchestra.fetch import FetchError, put_files
@@ -139,6 +139,35 @@ def open_control(port: PlanStore, sid: str, unit: dict[str, Any], github: Callab
         tickets.save(con, {**fresh, CONTROL: entry})
     port.write(keep)
     return entry
+
+
+def control_start(repo: str, ticket: Ticket, expected: str) -> str:
+    """Where the parent's step_done may stand: on its control branch, the empty start commit open_control made on the
+    plan's base counts as the base itself. Only that branch, only a commit that changes no file, only one made on
+    `expected`; any other commit is still a move of the repository.
+
+    Args:
+        repo: the parent's clone.
+        ticket: the parent's ticket (its CONTROL entry names the branch).
+        expected: the plan's last commit (or its base).
+
+    Returns:
+        The start commit when it counts, else `expected`.
+    """
+    branch_name = (ticket.get(CONTROL) or {}).get("branch")
+    if not branch_name or not expected:
+        return expected
+    try:
+        if git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() != branch_name:
+            return expected
+        head_sha = git(repo, "rev-parse", "HEAD").strip()
+        if git(repo, "rev-parse", f"{head_sha}^").strip() != expected:
+            return expected
+        if git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", head_sha).strip():
+            return expected
+    except GitError:
+        return expected
+    return head_sha
 
 
 def watch_seen(port: PlanStore, event: Event) -> list[str]:
