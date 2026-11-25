@@ -22,7 +22,9 @@ a Bash command's output is not masked.
 GitHub connection: `gh api user` answers the same with the loaded `GH_TOKEN`, a fake token or none, and
 `gh auth status` says "invalid" for any of them. So in the cloud the loaded `GH_TOKEN` is in every Bash command but
 GitHub never sees it; `gh` works through the connection. The gh check above cannot tell a bad token there; a token's
-own validity shows only on the user's computer.
+own validity shows only on the user's computer. The load says so (plan 107): when `gh api user` also accepts a made-up
+token (one call per load, only when a GitHub key is loaded), each GitHub key still goes into env.sh, and the answer
+says "`<KEY>` of project `<project>` could not be checked here".
 
 ## Which key goes where
 | Key | Where | Why |
