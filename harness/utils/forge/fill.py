@@ -9,7 +9,6 @@ Rows of pl_notes: fill.call (target the tool, key the code, text the call as JSO
 (key the code) once the filled call ran."""
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import re
@@ -153,8 +152,9 @@ def resolve(port: PlanStore, sid: str, tool: Any, given: Any) -> Optional[tuple[
 
 def complete(port: PlanStore, call: dict[str, Any]) -> tuple[dict[str, Any], str]:
     """Put in a kept call what is known only now: the recorded Drive id of the store folder it names by path
-    ({"parentId": {"storePath": [...]}}) and the base64 of the file it names by reference
-    ("base64Content": "sha256:<hex>:<path>", the file must still hold that hash).
+    ({"parentId": {"storePath": [...]}}). A file it names by reference ("base64Content": "sha256:<hex>:<path>") is
+    checked, not read into the call: the file must still exist and hold that hash, and the call keeps the reference,
+    never the file's bytes.
 
     Args:
         port: the ledger port.
@@ -184,7 +184,6 @@ def complete(port: PlanStore, call: dict[str, Any]) -> tuple[dict[str, Any], str
             return call, f"the file {path} is missing: make it again, then send the call again"
         if hashlib.sha256(data).hexdigest() != ref["sha"]:
             return call, f"the file {path} changed since the harness kept the call (its sha256 differs)"
-        out["base64Content"] = base64.b64encode(data).decode("ascii")
     return out, ""
 
 
