@@ -1,11 +1,17 @@
 """Fill (utils/forge/fill.py): a call the harness keeps whole, and the one tag the model sends for it; one tool, one
 session, one use."""
+import base64
+import hashlib
+import json
+import os
+import tempfile
 import unittest
 from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
+from harness.utils.contracts import Event
 from harness.utils.forge import fill
-from harness.utils.ledger import store
+from harness.utils.ledger import layout, store
 from harness.tests.e2e import copy_tree
 
 CALL = {"title": "Orchestra p7: api", "prompt": "the whole brief " * 400, "model": "claude-haiku-5-5",
@@ -64,6 +70,52 @@ class FillTest(unittest.TestCase):
             self.assertIn("proj", why)
         missing = f"sha256:{'0' * 64}:/nonexistent/none.db"
         self.assertIn("none.db", fill.complete(self.port, {"base64Content": missing})[1])
+
+    def test_ac1_a_filled_call_keeps_the_file_reference_not_its_bytes(self):
+        """p110.refkeep.ac1: a filled call keeps base64Content as the sha256:<hash>:<path> reference, never the file's
+        base64."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "ticket.db")
+            data = b"ledger bytes " * 500
+            with open(path, "wb") as f:
+                f.write(data)
+            ref = f"sha256:{hashlib.sha256(data).hexdigest()}:{path}"
+            call, why = fill.complete(self.port, {"title": "t", "base64Content": ref})
+            self.assertEqual(why, "")
+            self.assertEqual(call["base64Content"], ref)
+            self.assertNotIn(base64.b64encode(data).decode("ascii"), json.dumps(call))
+
+    def test_ac2_a_changed_or_missing_file_is_refused_with_its_reason(self):
+        """p110.refkeep.ac2: a referenced file that is missing or changed is still refused, with its reason, and nothing
+        is filled."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "ticket.db")
+            with open(path, "wb") as f:
+                f.write(b"first version")
+            ref = f"sha256:{hashlib.sha256(b'first version').hexdigest()}:{path}"
+            with open(path, "wb") as f:
+                f.write(b"second version")
+            kept_call = {"title": "t", "base64Content": ref}
+            call, why = fill.complete(self.port, kept_call)
+            self.assertEqual(call, kept_call)
+            self.assertIn("changed", why)
+            self.assertIn("sha256 differs", why)
+            os.remove(path)
+            call, why = fill.complete(self.port, kept_call)
+            self.assertEqual(call, kept_call)
+            self.assertIn("is missing", why)
+
+    def test_ac3_a_store_path_parent_is_filled_with_the_recorded_drive_id(self):
+        """p110.refkeep.ac3: a call's parentId store path is still filled with the recorded Drive folder id."""
+        root = "1RootFolder000001"
+        with mock.patch.dict("os.environ", {store.ENV: root}):
+            layout.path_words(self.port, "s1", ["AISDLC"])
+            layout.placed(self.port, Event("PostToolUse", "mcp__Google_Drive__search_files", {}, "s1", "/w", {
+                "id": "1AisdlcFolder001", "title": "AISDLC", "mimeType": store.FOLDER_MIME, "parentId": root}))
+            call, why = fill.complete(self.port, {"title": "ticket.csv",
+                                                  "parentId": {"storePath": ["AISDLC"]}})
+        self.assertEqual(why, "")
+        self.assertEqual(call["parentId"], "1AisdlcFolder001")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Acceptance tests of the fillcore child (locked): at fill time the hook puts in the call the tool gets the recorded
-Drive id of the store folder a kept call names by path ({"storePath": [...]}) and the content of the file it names by
-reference (sha256:<hex>:<path>), in base64; a folder not recorded yet, or a file missing or changed, is refused with
-why; a kept call with neither fills exactly as before (#135)."""
+Drive id of the store folder a kept call names by path ({"storePath": [...]}) and keeps the file it names by reference
+(sha256:<hex>:<path>) as that reference, never its bytes (p110.refkeep.ac1); a folder not recorded yet, or a file
+missing or changed, is refused with why; a kept call with neither fills exactly as before (#135)."""
 import base64
 import hashlib
 import json
@@ -55,8 +55,8 @@ class DriveFillAcceptanceTest(unittest.TestCase):
         tag = fill.keep(self.port, "s1", "create_file", self.call(["proj"], self.ref))
         answer = self.hook({"title": tag})
         self.assertEqual(answer.get("permissionDecision"), "allow", answer)
-        self.assertEqual(answer["updatedInput"], {**self.call(["proj"], self.ref), "parentId": "ProjFolder0001",
-                                                  "base64Content": base64.b64encode(DATA).decode("ascii")})
+        self.assertEqual(answer["updatedInput"], {**self.call(["proj"], self.ref), "parentId": "ProjFolder0001"})
+        self.assertNotIn(base64.b64encode(DATA).decode("ascii"), json.dumps(answer["updatedInput"]))
 
     def test_ac2_a_folder_not_recorded_yet_is_refused_naming_it(self):
         tag = fill.keep(self.port, "s1", "create_file", self.call(["proj", "P9-t"], self.ref))
