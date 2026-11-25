@@ -207,6 +207,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #211 | Plan 105, child `keyenv` (Sonnet), merged on its check (AC 6 of 6) after one question: keys like on the user's own computer. Each load (`vault.save`) rewrites `state/secrets/env.sh` (mode 600) with `export KEY='value'` for every key of every loaded project, no `# use` line needed, quoted so bash reads it back unchanged; `GH_TOKEN` and `GITHUB_TOKEN` go in only when `gh api user` succeeds with them. `entry/session_start.py` (`keys_note`) appends once to `CLAUDE_ENV_FILE` the line that sources env.sh (Claude Code runs that file before each Bash command) and, when the session's project has no keys loaded, says the calls that load `<project>/.env`; an entry may not import the vault, so it keeps its own copy of the vault's path and project list, which `tests/e2e/test_session_start.py` keeps equal. Reads of env.sh stay refused (the vault's read rule) |
 | #213 | Plan 106, the parent's own (its control pull request): CI is in the session (the user's choice). `.github/workflows/ci.yml` (gitleaks and the suite on every pull request push) and `tests/nets/test_ci_workflow.py` are removed; `ship.plan_merge` merges the plan's own pull request with no CI for every plan, saying each step's green verify was the check (red still refused, running or waiting still waits). The work, orchestrate and secret skills, 05b and this handover say so |
 | #214 | Plan 106, child `childwake` (Sonnet), merged on its first check (AC 6 of 6) with no question: the two part 3a bugs of plan 105. `child.parse` keeps the card block's `control` in the record, so a question or handback posts its review on the control pull request. Take (and the take action, before registration) answers only the watch call of the child's own draft (`draft.unwatched_words`) until the hook records that watch (`draft.child_watch_seen`, `record.watched`; an answer naming another session or agent records nothing); a brief with no draft is not held. `tests/utils/watching.py` binds a brief and records its watch, as the child's harness does |
+| #217-#219 | Plan 107, part 3a seen live (notes below), two children side by side, each merged on its first check with no CI. `flowmerge` (Sonnet, #218): `tests/e2e/test_flow.py` `MergedFlowTest` runs the one flow, then `plan.merge` in process with a fake GitHub (pull request open at the plan's last commit, no CI): merged, the plan's events end with `delivered`, and a Write to the plan's file is then denied. `ghcheck` (Haiku, #219): `vault.env_sh` runs `gh api user` once per load with a made-up token (`MADE_UP`), only when a GitHub key is loaded; when that works too, each GitHub key still goes into env.sh and the load says it could not be checked here. #217, the parent's own: the handover and the secret skill |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -374,33 +375,49 @@ purpose (the control pull request and the 3-minute check-in replace that watch).
 - On `plan/p106` a bare `step_done` was refused ("the repository moved since the approval": the control branch's
   start commit is not the plan's base); `git.commit`, then `step_done`, adopted the commit, as in plan 105. The
   orchestrate skill says so now.
-- The child `childwake` (Sonnet, issue #212, draft #214, about $1.75) ran on the old release: it watched its draft
+- The child `childwake` (Sonnet, issue #212, draft #214, $2.26 in all: $1.75 at its handback, its turns after the
+  merge the rest) ran on the old release: it watched its draft
   (its CI events came), but its handback posted no review on #213 (the old bug), so the user's word rang the
   doorbell. The autopilot checked it (AC 6 of 6; the older tests it changed were read: the one that pinned take
   starting with the watch call was replaced on purpose, the others now record the watch in their setup) and merged it
   at 1252cb817de6 (merge 805af16). The stop order was posted as a review; the child saw the merge and ended with its
   copy in the store.
+**Plan 107, live: part 3a works** (2026-11-25, children `flowmerge` Sonnet $0.78 and `ghcheck` Haiku $0.37 side by
+side, release 2c94069d1fc0):
+- Take held each child until it watched its draft: ghcheck's first take answered only "Watch your draft pull request
+  first ... No plan is open yet."; it watched #219, then take registered it and opened its card plan.
+- Each handback posted its review on the control pull request #217 ("handback of flowmerge at 4c75ea4a3429",
+  "handback of ghcheck at d70decd3cde9"), and each review woke the parent at once: no check-in, no word from the
+  user, no `send_message`.
+- The autopilot checked and merged each on its first check with no CI (flowmerge #218, AC 3 of 3; ghcheck #219, AC 5
+  of 5); the older tests they changed only gained lines.
+- Found: the stop order never reaches the child. `accept` merges first and posts the stop review after; the merge
+  closes the pull request, and GitHub ends the child's watch at once, so the review comes too late (flowmerge: "the
+  session has unsubscribed from the PR automatically"). Both children ended at the merge with their handback copies in
+  the store, which close takes; no stop copy was made (next item 2).
+- The doorbell still offers a 3-minute check-in, "No CI wakes you here", for a child with no handback yet; the
+  handback's review wakes the parent now, so it is not needed (next item 2).
 
 ## What comes next, in this order
 
 1. **Publish main right after the children merge**: run `cli live update` (on main) once the children are merged, so
    the shell doors run the new code; while a plan runs, keep the clone off `main` (a session start on `main`
    publishes by itself). Proven in plan 103: a handback waits (CI has not started on 09c6140cb86b: wait), not "no
-   CI". Still to see live: `sessions/` written by a session copy, and a normal plan merged by `plan.merge` from end to
-   end. And re-add the one-flow e2e check (`tests/e2e/test_flow.py`) that a merged plan refuses a new edit, which plan
-   102 lost.
-2. **Autopilot part 3a, see it live** (the next plan with children): plan 106 fixed the two bugs plan 105 found (the
-   child's record keeps `control`; take answers the watch call of the child's own draft alone and holds the child
-   until its hook saw it), but its own child ran on the release before the fix. See live that take holds a child
-   until it watches, that a review order wakes the child, and that a handback's review on the control pull request
-   wakes the parent with no `send_message`.
+   CI". Still to see live: `sessions/` written by a session copy, and a normal plan (no children) merged by
+   `plan.merge` from end to end. In process it is checked since plan 107: `tests/e2e/test_flow.py` merges the flow's
+   plan with a fake GitHub and no CI, sees it delivered, and a merged plan refuses a new edit.
+2. **Autopilot: the stop order and the no-CI check-in** (found live in plan 107; part 3a otherwise works): `accept`
+   should post the signed stop order on the child's draft before it merges, while the child still watches (or the
+   child's harness treats its own draft merged as the stop and uploads its stop copy); and the doorbell's 3-minute
+   "No CI wakes you here" check-in can go, since a handback's review on the control pull request wakes the parent
+   (keep the 30-minute check-in as the backstop for a child that dies).
 3. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 4. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
    `AISDLC/.env` and `Aegis/.env` exist. `AISDLC/.env` holds one key, `GH_TOKEN`; the live test the user asked for
    is done (plan 106 notes): every Bash command has it, a read of env.sh is refused, and in the cloud GitHub never
    sees it (the proxy signs GitHub calls with the session's own connection). `Aegis/.env` is not there yet.
-5. Older open items: removing the unused locked-test code (`acTests`, `lock`, `locked.py`) once the new way is
-   proven; a run with several children at once; spec 05 for the PC (`docs/05-orchestra.md`) is set aside; the
-   shell-write gate reads a relative path from the session's kept folder, not from a `cd` in the command; `ports.py`
-   is near the 400-line cap.
+5. Older open items: removing the unused locked-test code (`acTests`, `lock`, `locked.py`): the new way is proven
+   (plans 96 to 107), but it touches over 40 files and needs its own design; spec 05 for the PC
+   (`docs/05-orchestra.md`) is set aside; `ports.py` is near the 400-line cap. Closed (2026-11-25): several children at
+   once ran in plans 104 and 107; the shell-write gate follows a `cd` inside the command (`place_ops.shell_places`).
