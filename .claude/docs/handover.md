@@ -208,6 +208,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #213 | Plan 106, the parent's own (its control pull request): CI is in the session (the user's choice). `.github/workflows/ci.yml` (gitleaks and the suite on every pull request push) and `tests/nets/test_ci_workflow.py` are removed; `ship.plan_merge` merges the plan's own pull request with no CI for every plan, saying each step's green verify was the check (red still refused, running or waiting still waits). The work, orchestrate and secret skills, 05b and this handover say so |
 | #214 | Plan 106, child `childwake` (Sonnet), merged on its first check (AC 6 of 6) with no question: the two part 3a bugs of plan 105. `child.parse` keeps the card block's `control` in the record, so a question or handback posts its review on the control pull request. Take (and the take action, before registration) answers only the watch call of the child's own draft (`draft.unwatched_words`) until the hook records that watch (`draft.child_watch_seen`, `record.watched`; an answer naming another session or agent records nothing); a brief with no draft is not held. `tests/utils/watching.py` binds a brief and records its watch, as the child's harness does |
 | #217-#219 | Plan 107, part 3a seen live (notes below), two children side by side, each merged on its first check with no CI. `flowmerge` (Sonnet, #218): `tests/e2e/test_flow.py` `MergedFlowTest` runs the one flow, then `plan.merge` in process with a fake GitHub (pull request open at the plan's last commit, no CI): merged, the plan's events end with `delivered`, and a Write to the plan's file is then denied. `ghcheck` (Haiku, #219): `vault.env_sh` runs `gh api user` once per load with a made-up token (`MADE_UP`), only when a GitHub key is loaded; when that works too, each GitHub key still goes into env.sh and the load says it could not be checked here. #217, the parent's own: the handover and the secret skill |
+| #222-#224 | Plan 108, two Haiku children side by side, each merged on its first check with no CI. `stopfirst` (#223): `land.accept` posts the signed stop order on the child's draft after its checks (head is the checked commit, base) and before the merge, while the child still watches; a check that refuses posts no stop; a merge GitHub refuses after the post says the child was told to stop (`land.posted`); a failed post still gives the `send_message` call and the merge goes on. `nocinudge` (#224): the doorbell gives no check-in for a child with no CI and no handback yet (its handback's review wakes the parent); a handback waiting on running or unstarted CI keeps the 3-minute check-in, now worded "CI results wake the child, not you". #222, the parent's own: the orchestrate skill and the handover |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -397,6 +398,13 @@ side, release 2c94069d1fc0):
   the store, which close takes; no stop copy was made (next item 2).
 - The doorbell still offers a 3-minute check-in, "No CI wakes you here", for a child with no handback yet; the
   handback's review wakes the parent now, so it is not needed (next item 2).
+**Plan 108, live** (2026-11-25, children `stopfirst` Haiku and `nocinudge` Haiku side by side, release 841489caaf6b):
+both handbacks woke the parent by their reviews on the control pull request #222, as in plan 107, and both merged on
+their first check with no CI (nocinudge #224, AC 3 of 3; stopfirst #223, AC 4 of 4). The older tests they changed
+were read: nocinudge turned the test that wanted the 3-minute check-in with no CI into one that wants none (the
+running-CI check-in test kept, renamed); stopfirst only swapped in a fake GitHub that records the orders. The release
+in force still posted each stop order after the merge, so these children did not get it either: the fix works from
+release after this plan.
 
 ## What comes next, in this order
 
@@ -406,11 +414,10 @@ side, release 2c94069d1fc0):
    CI". Still to see live: `sessions/` written by a session copy, and a normal plan (no children) merged by
    `plan.merge` from end to end. In process it is checked since plan 107: `tests/e2e/test_flow.py` merges the flow's
    plan with a fake GitHub and no CI, sees it delivered, and a merged plan refuses a new edit.
-2. **Autopilot: the stop order and the no-CI check-in** (found live in plan 107; part 3a otherwise works): `accept`
-   should post the signed stop order on the child's draft before it merges, while the child still watches (or the
-   child's harness treats its own draft merged as the stop and uploads its stop copy); and the doorbell's 3-minute
-   "No CI wakes you here" check-in can go, since a handback's review on the control pull request wakes the parent
-   (keep the 30-minute check-in as the backstop for a child that dies).
+2. **Autopilot: see the stop order arrive** (the next plan with children): plan 108 made `accept` post the signed
+   stop order on the child's draft before it merges, while the child still watches, and dropped the doorbell's
+   3-minute check-in for a child with no CI and no handback. See live that a child reads its stop order and uploads
+   its stop copy before the merge closes its draft.
 3. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 4. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
