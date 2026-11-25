@@ -123,13 +123,14 @@ class Drafts(unittest.TestCase):
 
 class DoorbellTest(Drafts):
 
-    def test_a_wait_with_no_ci_names_a_short_check_in(self):
-        """s2.doorbell.no-ci-later: live run 9: with no CI no event wakes the parent, so a wait names a short
-        send_later call that runs the doorbell; a wait with CI does not; no_ci reads the last state of the child."""
+    def test_ac1_no_ci_and_no_handback_says_wait_with_no_check_in(self):
+        """AC1: with no CI and no handback yet, the doorbell says wait and gives no check-in call; no_ci still reads
+        the last state of the child."""
         self.assertFalse(doorbell.no_ci(self.port, "s1", "api"))  # nothing read yet
         text = self.ring(FakeGitHub())
-        self.assertIn("no CI on", text)
-        self.assertIn('mcp__claude-code-remote__send_later {"delay_minutes": 3, "message": "Orchestra: run(', text)
+        self.assertIn("api (draft #5): no CI on", text)
+        self.assertIn(", no handback yet: wait.", text)
+        self.assertNotIn("send_later", text)
         self.assertTrue(doorbell.no_ci(self.port, "s1", "api"))
         self.assertNotIn("send_later", self.ring(FakeGitHub(GREEN)))
         self.assertFalse(doorbell.no_ci(self.port, "s1", "api"))  # the newest state counts
@@ -157,14 +158,25 @@ class DoorbellTest(Drafts):
             with self.subTest(words=words[:30]):
                 self.assertIn(f"api (draft #5): {words}", self.ring(github))
 
-    def test_ac5_a_handback_whose_ci_runs_or_waits_gives_the_three_minute_check_in(self):
-        """AC5: doorbell: a handback whose CI runs or is waiting gives the 3-minute check-in, as it does for no CI; a
-        wait with no handback on a running CI gives none"""
+    def test_ac2_a_handback_waiting_on_ci_that_runs_or_has_not_started_gets_the_check_in(self):
+        """AC2: while a handback waits on CI that runs or has not started, the doorbell still gives the 3-minute
+        check-in; a wait with no handback on a running CI gives none."""
         check = 'mcp__claude-code-remote__send_later {"delay_minutes": 3, "message": "Orchestra: run('
         for github in (FakeGitHub([run(status="queued", conclusion=None)], comments=[said(HANDBACK)]),
                        FakeGitHub(workflow=True, comments=[said(HANDBACK)])):
             self.assertIn(check, self.ring(github))
         self.assertNotIn("send_later", self.ring(FakeGitHub([run(status="queued", conclusion=None)])))
+
+    def test_ac3_the_check_in_says_ci_wakes_the_child_and_no_answer_says_no_ci_wakes_you(self):
+        """AC3: the check-in's words say CI results wake the child, not the parent, and no answer of the doorbell
+        says 'No CI wakes you here'."""
+        queued = [run(status="queued", conclusion=None)]
+        texts = [self.ring(FakeGitHub(queued, comments=[said(HANDBACK)])), self.ring(FakeGitHub(workflow=True)),
+                 self.ring(FakeGitHub()), self.ring(FakeGitHub(GREEN)), self.ring(FakeGitHub(RED))]
+        for text in texts:
+            self.assertNotIn("No CI wakes you here", text)
+        self.assertIn("CI results wake the child, not you: look again soon: mcp__claude-code-remote__send_later", texts[0])
+        self.assertIn("(CI results wake the child, not you).", texts[0])
 
     def test_a_handback_on_a_waiting_commit_is_never_checked_or_accepted(self):
         """s3.doorbell.ci-waiting: AC3: a handback whose CI is waiting gets 'CI has not started on <sha12>: wait', with

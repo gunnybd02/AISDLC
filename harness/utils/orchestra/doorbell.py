@@ -196,7 +196,7 @@ def one(port: PlanStore, sid: str, name: str, pr: dict[str, Any], entry: dict[st
     elif receipt:
         step = f"it handed back and {ci} on {short}: run('orchestra', 'check', {{name: '{name}'}}), then accept."
     else:
-        step = f"{ci} on {short}, no handback yet: wait." + (f" {later()}" if state == NONE else "")
+        step = f"{ci} on {short}, no handback yet: wait."  # nothing is due: the child is still working
     return "\n".join([f"{name} (draft #{number}): {step}"] + [f"  New comment: {c}" for c in said])
 
 
@@ -212,8 +212,9 @@ def later(minutes: int = LATER) -> str:
     Returns:
         The sentence with the call.
     """
-    call = {"delay_minutes": minutes, "message": "Orchestra: run('orchestra', 'doorbell', {}) (no CI wakes you)."}
-    return f"No CI wakes you here: look again soon: mcp__claude-code-remote__send_later {json.dumps(call)}"
+    call = {"delay_minutes": minutes,
+            "message": "Orchestra: run('orchestra', 'doorbell', {}) (CI results wake the child, not you)."}
+    return f"CI results wake the child, not you: look again soon: mcp__claude-code-remote__send_later {json.dumps(call)}"
 
 
 def no_ci(port: PlanStore, sid: str, name: str) -> bool:
