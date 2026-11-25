@@ -5,6 +5,9 @@ import re
 import subprocess
 import unittest
 
+from harness.assemble.engine.ports import LedgerPort
+from harness.utils.git.github import GitHubError
+from harness.utils.plan.ship import plan_merge
 from harness.utils.ledger.db import Ledger
 from harness.utils.ledger.recorder import Recorder
 from harness.tests import entry_of
@@ -98,6 +101,74 @@ class OneFlowTest(unittest.TestCase):
         for table in ("rec_plans", "rec_commits", "pl_verify"):
             self.assertTrue(Recorder.chain_ok(ledger, table), table)
         ledger.close()
+
+
+class MergedFlowTest(unittest.TestCase):
+    """p107.flowmerge: the one flow ends in plan.merge (a fake GitHub: the pull request open at the plan's last commit,
+    no CI); a merged plan is delivered and a new edit needs a new plan."""
+
+    def setUp(self):
+        self.claude_dir = copy_tree(self)
+        self.repo = flow_repo(self, {"a.py": "X = 1\n", "test_a.py": TEST_A.replace("2", "1"), "b.py": ""})
+        self.flow = Flow(self.claude_dir, self.repo)
+        self.write_a = {"file_path": str(self.repo / "a.py"), "content": "X = 3\n"}
+        self.flow.hook("UserPromptSubmit", "", {})
+        out = self.flow.mcp("plan", "plan_present", {"plan": {"title": "Set X", "what": ["X becomes 2"], "files": ["a.py"],
+                                                              "tests": ["test_a.py"], "repos": REPOS}})
+        q = re.search(r'Approve plan "Set X" \((pd-[0-9a-z]+-[0-9a-f]{6}) rev 1\)\?(?= Header)', out)
+        self.plan_id = q.group(1)
+        form = {"questions": [{"question": q.group(0), "options": [{"label": "Approve"}, {"label": "Change plan"}]}]}
+        self.flow.hook("PostToolUse", "AskUserQuestion", form, {"answers": {q.group(0): "Approve"}})
+        (self.repo / "a.py").write_text("X = 2\n", encoding="utf-8")
+        (self.repo / "test_a.py").write_text(TEST_A, encoding="utf-8")
+        self.assertIn("verify passed", self.flow.mcp("verify", "run", {"plan": self.plan_id}))
+        self.assertIn("stays open in Deliver", self.flow.mcp("plan", "step_done", {"message": "Set X"}))
+        self.sha = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], capture_output=True, text=True,
+                                  check=True).stdout.strip()
+        self.calls = []
+
+    def github(self, method, path, fields=None):
+        """A fake GitHub: the pull request is open at the plan's last commit, into main; no workflow, no CI run."""
+        self.calls.append((method, path))
+        if path.endswith("/merge"):
+            return {"sha": "m" * 40}
+        if "/contents/" in path:
+            raise GitHubError("gh api: Not Found (HTTP 404)")  # no workflow file: no CI at all
+        if "/check-runs" in path:
+            return {"check_runs": []}
+        if path.endswith("/status"):
+            return {"statuses": []}
+        return {"state": "open", "merged": False, "draft": False, "head": {"sha": self.sha}, "base": {"ref": "main"}}
+
+    def merge(self):
+        port = LedgerPort(self.claude_dir)
+        return plan_merge(port, "flow", 7, self.github, "", str(self.repo))
+
+    def events(self):
+        ledger = Ledger.open(self.claude_dir / "state" / "harness.db")
+        self.addCleanup(ledger.close)
+        return [r["event"] for r in ledger.all("SELECT event FROM pl_plan_events WHERE plan_id = ? ORDER BY n",
+                                               (self.plan_id,))]
+
+    def test_ac1_plan_merge_merges_the_pull_request_after_the_last_step(self):
+        """AC1: after the last step_done, plan.merge with a fake GitHub (pull request open at the plan's last commit,
+        no CI) merges it."""
+        text = self.merge()
+        self.assertTrue(any(c[0] == "PUT" and c[1].endswith("pulls/7/merge") for c in self.calls), self.calls)
+        self.assertIn("Merged #7 into main", text)
+        self.assertIn("no CI ran on it", text)
+
+    def test_ac2_the_plans_events_end_with_delivered(self):
+        """AC2: after that merge the plan's events end with delivered."""
+        self.assertEqual(self.events()[-1], "executing")
+        self.merge()
+        self.assertEqual(self.events()[-1], "delivered")
+
+    def test_ac3_a_write_to_the_plans_file_is_denied_after_the_merge(self):
+        """AC3: after that merge a Write to the plan's file is denied: a new edit needs a new plan."""
+        self.assertEqual(self.flow.decision("Write", self.write_a), "allow")
+        self.merge()
+        self.assertEqual(self.flow.decision("Write", self.write_a), "deny")
 
 
 class RecordedFlowTest(unittest.TestCase):
