@@ -7,13 +7,15 @@ where it arrives (a ReadNotifications answer). An order is one LINE and a body u
     end of order
 
 mac is HMAC-SHA256 with the child's own key (made at spawn, in its card block) over every field and the sha256 of the
-body, cut to 32 hex. round counts every order to this child from 1: only the next one counts, so an order cannot be
-sent twice. A valid order unlocks one action (fix and answer: one more round of the card plan; stop: the end); an
+body, cut to 32 hex. round counts every order to this child from 1: only a round above the last one taken counts (a skipped round is
+fine), so an order cannot be taken twice. The words ride in the line as `| words <base64url>`, decoded before the mac. A valid order unlocks one action (fix and answer: one more round of the card plan; stop: the end); an
 invalid one unlocks nothing. No order widens the scope, touches the locked tests or approves anything."""
 from __future__ import annotations
 
 import hashlib
 import hmac
+import base64
+import binascii
 import html
 import json
 import re
@@ -31,7 +33,8 @@ from harness.utils.shapes import PlanStore, Ticket
 KINDS = ("fix", "answer", "stop")
 END = "end of order"
 LINE = re.compile(r"orch (?P<plan>\d+) \| child (?P<name>[a-z0-9][a-z0-9-]{0,39}) \| issue #(?P<issue>\d+) "
-                  r"(?P<sha>[0-9a-f]{12}) \| round (?P<round>\d+) \| kind (?P<kind>[a-z]+) \| mac (?P<mac>[0-9a-f]{32})")
+                  r"(?P<sha>[0-9a-f]{12}) \| round (?P<round>\d+) \| kind (?P<kind>[a-z]+) \| mac (?P<mac>[0-9a-f]{32})"
+                  r"(?: \| words (?P<words>[A-Za-z0-9_-]*))?")
 MOST = 4000  # characters of a body
 KEYS = "orderKeys"  # the parent's ticket: {child name: its key}, made at its first spawn and kept
 SENT = "ordersSent"  # the parent's ticket: {child name: the round of the last order the hook saw sent}
@@ -80,17 +83,19 @@ def of_role(role: Any) -> dict[str, Any]:
     return held if isinstance(held, dict) and held.get("key") else {}
 
 
-def plain(body: str) -> str:
-    """The body as it is signed: HTML entities undone, each line stripped, empty lines dropped (a relay may indent,
-    escape or change line ends; the words stay).
+def plain(body: str, undo: bool = False) -> str:
+    """The body as it is signed: each line stripped, empty lines dropped (a relay may indent or change line ends; the
+    words stay). The words are never unescaped: they travel encoded in the line (see wrap), so brackets, quotes and
+    ampersands are signed as they are.
 
     Args:
         body: the body as written or as it arrived.
+        undo: undo HTML entities first (only for an old order whose body a relay escaped).
 
     Returns:
         The lines, joined by newlines.
     """
-    lines = [line.strip() for line in html.unescape(str(body or "")).replace("\r", "").split("\n")]
+    lines = [line.strip() for line in (html.unescape(str(body or "")) if undo else str(body or "")).replace("\r", "").split("\n")]
     return "\n".join(line for line in lines if line)
 
 
@@ -110,6 +115,20 @@ def mac_of(key: str, plan: int, name: str, issue: int, sha: str, n: int, kind: s
     return hmac.new(key.encode("utf-8"), fields.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
 
 
+def wrap(body: str) -> str:
+    """The words of an order as they travel in its line: url-safe base64 of the plain body (no character a relay may
+    escape or change), "" for no words."""
+    return base64.urlsafe_b64encode(plain(body).encode("utf-8")).decode("ascii").rstrip("=") if plain(body) else ""
+
+
+def unwrap(coded: str) -> str:
+    """The words of a line's encoded field; "" when not valid (the mac then fails)."""
+    try:
+        return base64.urlsafe_b64decode(coded + "=" * (-len(coded) % 4)).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        return ""
+
+
 def text(key: str, plan: int, name: str, issue: int, sha: str, n: int, kind: str, body: str = "") -> str:
     """The whole message of one order: its line, its body and END.
 
@@ -122,7 +141,8 @@ def text(key: str, plan: int, name: str, issue: int, sha: str, n: int, kind: str
         raise ValueError(f"the body of an order holds at most {MOST} characters")
     line = (f"orch {int(plan)} | child {name} | issue #{int(issue)} {sha[:12]} | round {int(n)} | kind {kind} | "
             f"mac {mac_of(key, plan, name, issue, sha, n, kind, body)}")
-    return "\n".join([line] + ([plain(body)] if plain(body) else []) + [END])
+    coded = wrap(body)  # the words ride in the signed line itself, encoded
+    return "\n".join([line + (f" | words {coded}" if coded else ""), END])
 
 
 def parse(said: str) -> list[dict[str, Any]]:
@@ -140,7 +160,10 @@ def parse(said: str) -> list[dict[str, Any]]:
     for n, m in enumerate(found):
         rest = said[m.end():found[n + 1].start() if n + 1 < len(found) else len(said)]
         cut = re.search(r"^\s*" + re.escape(END) + r"\s*$", rest, re.M)
-        body = rest[:cut.start()] if cut else rest
+        if m["words"] is not None:  # decoded here, before the mac is checked
+            body = unwrap(m["words"])
+        else:  # an old order: the words follow the line, a relay may have escaped them
+            body = plain(rest[:cut.start()] if cut else rest, undo=True)
         out.append({"plan": int(m["plan"]), "name": m["name"], "issue": int(m["issue"]), "sha": m["sha"],
                     "round": int(m["round"]), "kind": m["kind"], "mac": m["mac"], "body": plain(body)})
     return out
@@ -166,8 +189,8 @@ def check(order: dict[str, Any], plan: int, name: str, issue: int, sha: str, key
         return f"it is for child {order.get('name')} of plan {order.get('plan')}, not {name} of plan {plan}"
     if (order.get("issue"), order.get("sha")) != (int(issue), str(sha)[:12]):
         return f"it names issue #{order.get('issue')} {order.get('sha')}, not #{issue} {str(sha)[:12]}"
-    if order.get("round") != last + 1:
-        return f"its round is {order.get('round')}, the next one is {last + 1}: an old or skipped order"
+    if not isinstance(order.get("round"), int) or order["round"] <= last:
+        return f"its round is {order.get('round')}, it must be above {last}: an old or repeated order"
     want = mac_of(key, plan, name, issue, sha, order["round"], order["kind"], order.get("body", ""))
     if not hmac.compare_digest(want, str(order.get("mac"))):
         return "its mac is wrong: the order was changed or not signed with this child's key"

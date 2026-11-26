@@ -1,6 +1,7 @@
 """Orders (utils/orchestra/orders.py): the parent's signed one-way messages to a running child. A signed order checks
 out; any change, an old round, another child or another key fails with why; orders are found in notification text."""
 import json
+import re
 import unittest
 
 from harness.assemble.engine.runner import Act
@@ -20,6 +21,11 @@ def order(n=1, kind="fix", body="AC2 still fails: hello('') returns 'Hello, '.",
     return orders.text(key, *FIELDS, n, kind, body)
 
 
+def edit(said, old, new):
+    """The order with its words changed after signing (the words are encoded in the line)."""
+    return re.sub(r"words (\S+)", lambda m: "words " + orders.wrap(orders.unwrap(m[1]).replace(old, new)), said)
+
+
 def check(said, last=0, key=KEY):
     found = orders.parse(said)
     return found, [orders.check(o, *FIELDS, key, last) for o in found]
@@ -34,14 +40,14 @@ class OrdersTest(unittest.TestCase):
         (o,), (why,) = check(text)
         self.assertEqual((why, o["kind"], o["body"]), ("", "fix", "AC2 still fails: hello('') returns 'Hello, '."))
         cases = {
-            "its mac is wrong": text.replace("AC2 still", "AC1 still"),  # the body changed
-            "its round is 1, the next one is 2": text,  # replayed after round 1 was taken
+            "its mac is wrong": text.replace(" | words ", " | words A"),  # the words changed
+            "its round is 1, it must be above 1": text,  # replayed after round 1 was taken
             "not hello of plan 22": order().replace("child hello", "child other"),
             "not #77 7719dfaab165": text.replace("#77", "#78"),
         }
         for reason, said in cases.items():
             with self.subTest(reason=reason):
-                last = 1 if "next one is 2" in reason else 0
+                last = 1 if "above 1" in reason else 0
                 self.assertIn(reason, check(said, last=last)[1][0])
         self.assertIn("its mac is wrong", check(text, key="f" * 32)[1][0])  # another key
         self.assertIn("its mac is wrong", check(text.replace("kind fix", "kind stop"))[1][0])
@@ -275,8 +281,8 @@ class ArriveTest(unittest.TestCase):
         """s4.orders.invalid: a replay, a changed body, a wrong key, another sender; none moves the plan."""
         self.read(self.order(1))
         self.port.write(lambda con, rec: plan_tickets.save(con, {**plan_tickets.latest(con, "c1"), "phase": "deliver"}))
-        cases = [(self.order(1), "the next one is 2"),
-                 (self.order(2).replace("must raise", "may skip"), "its mac is wrong"),
+        cases = [(self.order(1), "an old or repeated order"),
+                 (edit(self.order(2), "must raise", "may skip"), "its mac is wrong"),
                  (orders.text("f" * 32, 7, "api", 0, orders.NO_SHA, 2, "fix", "x"), "its mac is wrong")]
         for said, why in cases:
             with self.subTest(why=why):

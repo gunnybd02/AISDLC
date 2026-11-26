@@ -13,6 +13,7 @@ from harness.utils.contracts import ActionContext, ActionError, Event, Verdict
 from harness.utils.orchestra import brief, child, orders
 from harness.tests.e2e import copy_tree
 from harness.tests.utils.test_draft import DraftScenario
+from harness.tests.utils.test_orders import check, order
 from harness.tests.utils.watching import watch_event
 
 CARD = {"name": "api", "unit": "home", "goal": "List the orders of a user",
@@ -275,3 +276,33 @@ class WatchTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OrderWordsTest(unittest.TestCase):
+    def test_words_travel_encoded_in_the_signed_line(self):
+        """p119.orderfix.ac1: the words ride encoded in the line; the child decodes them before the mac check."""
+        body = "AC2 still fails: hello('') returns 'Hello, '."
+        text = order(body=body)
+        self.assertIn(f" | words {orders.wrap(body)}", text.split("\n")[0])
+        self.assertNotIn("AC2 still", text)
+        (o,), (why,) = check(text)
+        self.assertEqual((why, o["body"]), ("", body))
+
+    def test_angle_brackets_braces_quotes_and_ampersands_check_out(self):
+        """p119.orderfix.ac2: an order whose words hold <, >, {, }, quotes and & checks out at the child."""
+        body = "Use <b>{\"a\": 1}</b> & 'x' &amp; &lt;y&gt; \"z\"\nsecond line"
+        for said in (order(body=body), order(body=body).replace("&", "&amp;"), "  " + order(body=body)):
+            (o,), (why,) = check(said)
+            self.assertEqual((why, o["body"]), ("", body))
+
+    def test_a_round_above_the_last_is_taken_even_when_rounds_were_skipped(self):
+        """p119.orderfix.ac3: round 5 after 2 is taken, so is round 3 after a refused one."""
+        self.assertEqual(check(order(n=5), last=2)[1], [""])
+        self.assertEqual(check(order(n=3, kind="stop", body=""), last=1)[1], [""])
+
+    def test_an_old_or_repeated_round_and_a_wrong_mac_are_refused(self):
+        """p119.orderfix.ac4: round at or below the last, and a wrong mac, are refused."""
+        self.assertIn("old or repeated", check(order(n=2), last=2)[1][0])
+        self.assertIn("old or repeated", check(order(n=1), last=3)[1][0])
+        self.assertIn("mac is wrong", check(order(n=5), last=2, key="f" * 32)[1][0])
+        self.assertIn("mac is wrong", check(order(n=5).replace("round 5", "round 6"), last=2)[1][0])
