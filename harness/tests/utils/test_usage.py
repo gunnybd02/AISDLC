@@ -67,7 +67,7 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(rows, [("msg_1", "cache_write", 100, "claude-opus-5-5", "s1.jsonl"),
                                 ("msg_1", "input", 10, "claude-opus-5-5", "s1.jsonl"),
                                 ("msg_1", "output", 20, "claude-opus-5-5", "s1.jsonl"),  # the usage of its last line
-                                ("msg_2", "input", 1000000, "claude-haiku-5-5", "s1.jsonl")])  # a count of 0 keeps no row
+                                ("msg_2", "input", 1000000, "claude-haiku-5-5:long", "s1.jsonl")])  # a count of 0 keeps no row
         self.assertEqual(self.read(), 0)  # read again: nothing new, nothing twice
         self.assertEqual(self.rows("SELECT COUNT(*) FROM pl_usage"), [(4,)])
         self.assertEqual(self.rows("SELECT offset FROM pl_usage_offsets WHERE sid = 's1'"), [(os.path.getsize(self.path),)])
@@ -111,15 +111,15 @@ class UsageTest(unittest.TestCase):
             self.assertEqual(self.rows("SELECT COUNT(*) FROM pl_usage"), [(0,)])  # a report writes nothing
             done = run("ledger", "usage_backfill", write=True).text
             self.assertIn("2 message(s) of 1 transcript(s) recorded", done)
-            self.assertIn(f"{4 * len(usage.LIST_PRICES)} list price(s) seeded", done)
+            self.assertIn(f"{5 * len(usage.LIST_PRICES)} list price(s) seeded", done)
             again = run("ledger", "usage_backfill", write=True).text
         self.assertIn("0 message(s) of 1 transcript(s) recorded", again)
         self.assertNotIn("seeded", again)  # a table with prices is left as it is
         self.assertEqual(self.rows("SELECT rate FROM pl_prices WHERE model_pattern = 'claude-opus-5-5' ORDER BY token_type"),
-                         [(0.2,), (5.0,), (4.0,), (20.0,)])  # cache_read, cache_write (1.25 x input), input, output
+                         [(0.2,), (5.0,), (8.0,), (4.0,), (20.0,)])  # cache_read, cache_write (1.25 x), cache_write_1h (2 x), input, output
         tokens, cost = self.rows("SELECT tokens, cost FROM pl_retro_session WHERE sid = 's1'")[0]
         self.assertEqual(tokens, 1000130)
-        expected = (10 * 4.0 + 20 * 20.0 + 100 * 5.0 + 1000000 * 0.10) / 1000000  # tokens x list price, not a bill
+        expected = (10 * 4.0 + 20 * 20.0 + 100 * 5.0 + 1000000 * 0.50) / 1000000  # tokens x list price, not a bill
         self.assertAlmostEqual(cost, expected, places=9)
 
     def test_p113_ac1_a_copy_made_mid_turn_holds_the_tokens_up_to_the_export(self):
@@ -143,7 +143,7 @@ class UsageTest(unittest.TestCase):
         """p113.childusage.ac3: AC3: tokens read at an export or a handback are not counted again at the turn's end."""
         with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder)}):
             use = self.port.write(lambda con, rec: usage.session_use(con, "s1"))  # the export's read, mid-turn
-            self.assertEqual(use["tokens"], {"claude-haiku-5-5": {"input": 1000000},
+            self.assertEqual(use["tokens"], {"claude-haiku-5-5:long": {"input": 1000000},
                                              "claude-opus-5-5": {"cache_write": 100, "input": 10, "output": 20}})
             self.assertEqual(self.port.write(lambda con, rec: usage.read_session(con, "s1")), 0)  # read again: nothing new
         event = HookIO.read(json.dumps({"hook_event_name": "Stop", "session_id": "s1", "cwd": str(self.repo),
@@ -188,7 +188,7 @@ class UsageTest(unittest.TestCase):
         words = github.posts[0]["body"].split("\n\n")
         self.assertTrue(words[-2].startswith("Usage: "), words[-2])  # the words end with it; the marker follows
         self.assertEqual(json.loads(words[-2][len("Usage: "):]), {
-            "tokens": {"claude-haiku-5-5": {"input": 1000000},
+            "tokens": {"claude-haiku-5-5:long": {"input": 1000000},
                        "claude-opus-5-5": {"cache_write": 100, "input": 10, "output": 20}}, "toolCalls": 2})
 
     def test_p116_ac5_the_usage_line_gives_tokens_per_model_and_per_token_type(self):
@@ -197,7 +197,7 @@ class UsageTest(unittest.TestCase):
         self.read()
         use = self.port.write(lambda con, rec: usage.summary_of(con, "s1"))
         self.assertEqual(use["tokens"]["claude-opus-5-5"], {"cache_write": 100, "input": 10, "output": 20})
-        self.assertEqual(use["tokens"]["claude-haiku-5-5"], {"input": 1000000})
+        self.assertEqual(use["tokens"]["claude-haiku-5-5:long"], {"input": 1000000})
         self.port.write(lambda con, rec: con.execute(
             "INSERT INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) "
             "VALUES ('s1', 'msg_9', 'cache_read', 7, 'claude-opus-5-5', 'f', 0, 1)"))
@@ -215,6 +215,70 @@ class UsageTest(unittest.TestCase):
         self.assertIn("2 message(s) of 1 transcript(s) recorded", done)
         self.assertIn("s1: 2 message(s), 1000130 tokens", done)  # what is in the ledger now
         self.assertEqual(self.rows("SELECT SUM(tokens) FROM pl_usage"), [(1000130,)])
+
+    def test_p120_ac1_cache_writes_are_kept_by_lifetime(self):
+        def one(mid, **used):
+            return list(usage.messages([json.loads(reply(mid, **used))]))[0]["tokens"]
+        split = one("a", input_tokens=1, cache_creation_input_tokens=100,
+                    cache_creation={"ephemeral_5m_input_tokens": 30, "ephemeral_1h_input_tokens": 70})
+        self.assertEqual(split, {"input": 1, "cache_write": 30, "cache_write_1h": 70})
+        self.assertEqual(one("b", cache_creation_input_tokens=100), {"cache_write": 100})  # no split: all cache_write
+        all_hour = one("c", cache_creation_input_tokens=50, cache_creation={"ephemeral_5m_input_tokens": 0,
+                                                                           "ephemeral_1h_input_tokens": 50})
+        self.assertEqual(all_hour, {"cache_write_1h": 50})
+
+    def test_p120_ac2_seeded_rows_price_writes(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE pl_prices (model_pattern, token_type, rate, per_tokens, from_date, at)")
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder / "none")}):
+            usage.seed_prices(con)
+        rate = lambda t: con.execute("SELECT rate FROM pl_prices WHERE model_pattern = 'claude-opus-5-5' AND "
+                                     "token_type = ?", (t,)).fetchone()[0]
+        self.assertEqual((rate("cache_write"), rate("cache_write_1h")), (5.0, 8.0))
+
+    def test_p120_ac2_an_old_ledger_gets_the_missing_price_rows_and_keeps_its_rates(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE pl_prices (model_pattern, token_type, rate, per_tokens, from_date, at)")
+        con.execute("INSERT INTO pl_prices VALUES ('claude-opus-5-5', 'input', 99.0, 1000000, ?, 1)", (usage.PRICED_FROM,))
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder / "none")}):
+            made = usage.seed_prices(con)
+            again = usage.seed_prices(con)
+        rate = lambda m, t: con.execute("SELECT rate FROM pl_prices WHERE model_pattern = ? AND token_type = ?",
+                                        (m, t)).fetchone()[0]
+        self.assertEqual((made, again), (5 * len(usage.LIST_PRICES) - 1, 0))
+        self.assertEqual(rate("claude-opus-5-5", "input"), 99.0)  # an old row keeps its rate
+        self.assertEqual(rate("claude-opus-5-5", "cache_write_1h"), 8.0)
+        self.assertEqual((rate("claude-haiku-5-5:long", "input"), rate("claude-haiku-5-5:long", "output")), (0.5, 2.5))
+
+    def test_p120_ac3_haiku_long_prompt_is_priced_on_its_long_card(self):
+        short = list(usage.messages([json.loads(reply("s", model="claude-haiku-5-5", input_tokens=100000))]))[0]
+        long_ = list(usage.messages([json.loads(reply("l", model="claude-haiku-5-5", input_tokens=60000,
+                                                       cache_read_input_tokens=40001, output_tokens=9))]))[0]
+        self.assertEqual(short["card"], "claude-haiku-5-5")  # 100K is not over 100K
+        self.assertEqual((long_["model"], long_["card"]), ("claude-haiku-5-5", "claude-haiku-5-5:long"))
+        self.assertEqual(usage.LIST_PRICES["claude-haiku-5-5:long"][:2], (0.50, 2.50))
+
+    def test_p120_ac4_the_table_holds_the_published_prices(self):
+        self.assertEqual(usage.LIST_PRICES["claude-opus-5-5"], (4.0, 20.0, 0.20))
+        self.assertEqual(usage.LIST_PRICES["claude-sonnet-5-5"], (2.0, 10.0, 0.10))
+        self.assertEqual(usage.LIST_PRICES["claude-haiku-5-5"], (0.10, 0.50, 0.01))
+
+    def test_p120_ac5_backfill_with_write_gives_a_kept_message_its_1h_part(self):
+        self.path.write_text("\n".join([reply("m1", cache_creation_input_tokens=100, cache_creation={
+            "ephemeral_5m_input_tokens": 40, "ephemeral_1h_input_tokens": 60})]) + "\n", encoding="utf-8")
+        self.port.touch_session("s1")
+        old = [json.dumps({"type": "assistant", "timestamp": "2026-11-16T10:00:00.000Z", "message": {
+            "id": "m1", "model": "claude-opus-5-5", "usage": {"cache_creation_input_tokens": 100}}})]
+        sub = self.folder / "old.jsonl"
+        sub.write_text("\n".join(old) + "\n", encoding="utf-8")
+        self.port.write(lambda con, rec: usage.read_new(con, "s1", sub))  # kept before the split, no 1-hour part
+        self.assertEqual(self.rows("SELECT token_type, tokens FROM pl_usage ORDER BY token_type"), [("cache_write", 100)])
+        run = caller(self.claude_dir)
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder)}):
+            run("ledger", "usage_backfill", write=True)
+            run("ledger", "usage_backfill", write=True)  # twice changes nothing more
+        self.assertEqual(self.rows("SELECT token_type, tokens FROM pl_usage ORDER BY token_type"),
+                         [("cache_write", 40), ("cache_write_1h", 60)])
 
 
 if __name__ == "__main__":

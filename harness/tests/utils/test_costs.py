@@ -271,6 +271,14 @@ class CostsTest(unittest.TestCase):
         self.assertEqual(costs.price("unknown-model", "input"), 0.0)
         self.assertEqual(usage.LIST_PRICES[OPUS][2], 0.2)
 
+    def test_p120_ac2_ac3_cache_write_1h_and_the_long_card_in_cost_report(self):
+        self.assertAlmostEqual(costs.price(OPUS, "cache_write_1h") * 1e6, 8.0)
+        self.assertAlmostEqual(costs.price(OPUS, "cache_write") * 1e6, 5.0)
+        self.assertAlmostEqual(costs.price("claude-haiku-5-5:long", "input") * 1e6, 0.50)
+        self.assertAlmostEqual(costs.price("claude-haiku-5-5:long", "output") * 1e6, 2.50)
+        use = {"tokens": {OPUS: {"cache_write": 1000000, "cache_write_1h": 1000000}}, "toolCalls": 0}
+        self.assertAlmostEqual(costs.totals(use)["usd"], 13.0)
+
 
 if __name__ == "__main__":
     unittest.main()
