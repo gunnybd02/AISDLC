@@ -267,5 +267,20 @@ class HandoverTest(unittest.TestCase):
                      "a child that ran across midnight counts on one day only"):
             self.assertIn(part, section)
 
+    def test_s1_docs_handover_plan_124_keeps_plan_123s_live_results_and_the_title_fix(self):
+        """s1.docs.handover (plan 124): its row (#283) says why an all-time page read 'MR cost 0 to ...' and what it reads
+        now; plan 123's notes keep its live results: spend per day equal to the ledger's, the page behind its password,
+        the children's platform cost."""
+        text = read_handover()
+        self.assertIn("| #283 | Plan 124", text)
+        row = text[text.index("| #283 | Plan 124"):]
+        row = row[:row.index("\n")]
+        for part in ("`MR cost up to <end day>`", "`day(0)` is empty", "a range keeps `MR cost <from day> to <to day>`"):
+            self.assertIn(part, row)
+        notes = " ".join(text[text.index("**Plan 123, the report block"):text.index("## What comes next")].split())
+        for part in ("equals the ledger's ($53.44 and $98.40)", "which a browser still asks for", "The three children cost $3.53",
+                     "plan 124 names it `MR cost up to 2026-11-26`"):
+            self.assertIn(part, notes)
+
 if __name__ == "__main__":
     unittest.main()

@@ -218,6 +218,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #273-#274 | Plan 121, two children, each merged on its first check after a read of its code (notes below). `answertext` (Haiku, #273): `childcost.read` reads every text of the answer however nested (`doorbell.words`, its one owner), so an `archive_session` or `get_session` answer that reaches the hook as MCP text blocks keeps the child's record. `usagefix` (Sonnet, #274): `keep_message` sets a message's rows to its final counts, removing a token type the newest reading lacks; `usage_backfill` with write true settles each message its transcript still holds, so a `cache_write` row left beside an equal `cache_write_1h` is gone. #272, the parent's own: the handover |
 | #275 | Plan 122, the parent's own, no children: `costs.totals` prices each token type first, then adds `cache_write_1h` to `cache_write` in a row's counts, since the page shows four token types; before it, the parent cache-write column read 0 once every write was kept as 1 hour (the USD was right) |
 | #280-#282 | Plan 123, the report block, three children (notes below). `pagefill` (Haiku, #280): `utils/report/page.py` fills a predefined template file with a data dict, with no model, in one pass (`{{key}}` escaped, `{{usd:key}}`, `{{int:key}}`, `<!--each key-->` blocks; a missing key raises `PageError`); `utils/report/templates/mr_cost.html` is the user's cost page; `page.write` puts `<name>.html` and `<name>.json` in `.harness-export/report/`. `costrange` (Sonnet, #281): `utils/ledger/costrange.collect(port, start, end, memory)` gives the mr_cost data of a UTC range: a parent's tokens and tool calls by the time they were spent, a child with its whole platform record when its session began in the range, read from the live ledger or, with memory true, from the memory `ledger.join` made of Drive copies. `reportblock` (Sonnet, #282): the `report` block, `run("report", "mr_cost", {from, to, slug})` writes the page in one call and answers the totals and the publish calls (`index.html` only); the `report` skill; `ledger.cost_report` and `utils/ledger/costpage.py` are gone. #279, the parent's own: the handover |
+| #283 | Plan 124, the parent's own, no children: an all-time `report.mr_cost` page (no `from`) is titled `MR cost up to <end day>`, since `day(0)` is empty and the title read `MR cost 0 to 2026-11-26`; a range keeps `MR cost <from day> to <to day>` |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -531,9 +532,12 @@ once on a contract written into both cards (the same data keys); reportblock sta
 action calls their code. Two were sent back once: pagefill filled row values a second time (a title holding `{{x}}`
 would change or fail: now one pass) and added its own data converter that imported `costpage.py`, which reportblock
 deletes; costrange imported `costpage.py` too, did not lower the filter words, and showed the range in milliseconds.
-reportblock merged on its first check. Left for after this merge, outside the repository: `cli live update`, the range
-page of 2026-11-25 to 2026-11-26 checked against the ledger's spend per day, and the all-time page republished to the
-user's artifact behind its password.
+reportblock merged on its first check. Live after the merge (release 891803c4a969): the range page of 2026-11-25 to
+2026-11-26 holds 37 rows, $171.79 (parents $151.84, children $19.95), and its parent spend per day equals the
+ledger's ($53.44 and $98.40); the all-time page (160 rows, $906.10: parents $876.33, children $29.77) was republished
+to the user's artifact behind its password, which a browser still asks for. The three children cost $3.53 by their
+platform records (pagefill $0.84, costrange $1.36, reportblock $1.33). The all-time title read `MR cost 0 to
+2026-11-26`: plan 124 names it `MR cost up to 2026-11-26`.
 
 ## What comes next, in this order
 
