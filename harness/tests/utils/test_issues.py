@@ -1,5 +1,6 @@
 """Sessions part 3, the issues: the parent's harness opens one GitHub issue per child (a fake GitHub here), each with its
 card in words and a machine block with its sha256, keeps them in the ticket, and opens none again."""
+from harness.utils.ledger.places import harness_project
 import base64
 import csv
 import io
@@ -62,7 +63,7 @@ class IssuesTest(LockedScenario):
                                        held["sha"], f"orch/p{self.plan}/hello", "orch-probe/hello.py",
                                        "orch-probe/test_hello_ac.py"])
         self.assertRegex(rows[1][9], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
-        self.assertIn("First find the store's folder project/P", text)  # no repo URL: a project folder
+        self.assertIn("First find the store's folder " + harness_project() + "/P", text)  # no repo URL: the harness project
         self.assertNotIn("tickets folder", text)
         (row,) = self.port.rows("SELECT text FROM pl_notes WHERE kind = 'fill.call' AND target = 'create_file' "
                                 "ORDER BY rowid DESC LIMIT 1")

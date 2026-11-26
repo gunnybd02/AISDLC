@@ -10,7 +10,7 @@ from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
 from harness.utils.forge import fill
-from harness.utils.ledger import copies, export, layout, store
+from harness.utils.ledger import copies, export, layout, places, store
 from harness.utils.ledger.db import Ledger, LedgerError, fingerprint, pinned
 from harness.utils.ledger.export import snapshot, upload_call
 from harness.tests import tree
@@ -160,3 +160,16 @@ class CopyCallTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StorefixExportTest(unittest.TestCase):
+    def test_ac2_a_copy_asked_from_the_clone_is_made_in_the_session_working_folder(self):
+        """p119.storefix.ac2: AC2: copies.make writes <working folder>/.harness-export/ when into is the clone"""
+        port = LedgerPort(tree(self, {}))
+        work, clone = tree(self, {"w/x": ""}) / "w", tree(self, {"c/y": ""}) / "c"
+        places.keep_working(port, "s1", str(work))
+        Ledger.open(port.path).close()
+        with mock.patch("os.getcwd", return_value=str(clone)), mock.patch.dict("os.environ", {store.ENV: "1Root0000000001"}):
+            copies.make(port, "s1", "manual", clone)
+        self.assertTrue(any(work.joinpath(".harness-export").glob("*.db.gz")))
+        self.assertFalse(clone.joinpath(".harness-export").exists())

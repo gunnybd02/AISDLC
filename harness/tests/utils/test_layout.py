@@ -1,10 +1,13 @@
 """p102.copies: each ledger row is in one stored copy; a session's copies go to <project>/sessions/; a copy's slice
 starts where the copy it follows was made, or at its plan's first event for a child."""
 import json
+from unittest import mock
 import unittest
 
 from harness.assemble.engine.ports import LedgerPort
+from harness.utils.contracts import Event
 from harness.utils.ledger import layout, store
+from harness.utils.ledger.db import LedgerError
 from harness.tests import tree
 
 REPO = "https://github.com/gunnybd02/AISDLC.git"
@@ -82,3 +85,65 @@ class CopiesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StorefixPlacesTest(unittest.TestCase):
+    def setUp(self):
+        self.port = LedgerPort(tree(self, {}))
+
+    def test_ac1_a_copy_from_a_folder_with_no_repository_goes_to_the_harness_project(self):
+        """p119.storefix.ac1: AC1: scope_path with no repository names the harness project's sessions/, never project"""
+        from harness.utils.ledger import places
+        scope, path = layout.scope_path(None, "manual", "")
+        self.assertEqual((scope, path), ("session", [places.harness_project(), "sessions"]))
+        self.assertNotEqual(path[0], "project")
+        self.assertNotEqual(layout.project_of(""), "project")
+        self.assertEqual(layout.scope_path(None, "manual", "other")[1], ["other", "sessions"])
+        self.assertEqual(layout.plan_path("", 9, "t")[0], places.harness_project())
+
+
+class StorefixTest(unittest.TestCase):
+    def setUp(self):
+        from harness.utils.ledger import places
+        self.places, self.port = places, LedgerPort(tree(self, {}))
+        self.work = tree(self, {"w/x": ""}) / "w"
+        self.clone = tree(self, {"c/y": ""}) / "c"
+
+    def event(self, cwd):
+        return Event("PostToolUse", "mcp__d__create_file", {"title": "x"}, "s1", str(cwd), "{}")
+
+    def test_ac2_a_copy_run_from_the_clone_is_written_in_the_sessions_working_folder(self):
+        """p119.storefix.ac2: AC2: with the session's folder kept, an into that is the clone's folder (the process
+        folder) becomes the working folder; the copy and the status name it"""
+        self.places.keep_working(self.port, "s1", str(self.work))
+        with mock.patch("os.getcwd", return_value=str(self.clone)):
+            self.assertEqual(self.places.working_folder(self.port, "s1", self.clone), self.work.resolve())
+        self.assertIn(f"Working folder used: {self.work.resolve()}.", store.status(self.port))
+
+    def test_ac4_a_folder_the_drive_tool_cannot_read_is_refused(self):
+        """p119.storefix.ac4: AC4: a folder outside the working folder that is not the process folder, or no folder,
+        is refused; with no working folder kept the folder is used as given"""
+        self.assertEqual(self.places.working_folder(self.port, "s1", self.clone), self.clone)
+        self.places.keep_working(self.port, "s1", str(self.work))
+        with self.assertRaises(LedgerError):
+            self.places.working_folder(self.port, "s1", self.clone)
+        with self.assertRaises(LedgerError):
+            self.places.working_folder(self.port, "s1", self.work / "nope")
+        self.assertEqual(self.places.working_folder(self.port, "s1", self.work / ".."/ "w"), self.work / ".." / "w")
+
+    def test_ac3_a_childs_answers_keep_the_project_and_plan_ids_so_no_second_project_is_made(self):
+        """p119.storefix.ac3: AC3: Drive's answer for the plan folder keeps its parent as the project folder; the
+        child's path then needs no find or make for the levels above it"""
+        root, kind = "1RootFolder000001", store.FOLDER_MIME
+        env = mock.patch.dict("os.environ", {store.ENV: root})
+        env.start()
+        self.addCleanup(env.stop)
+        path = ["AISDLC", "P9-t", "kid"]
+        answer = {"files": [{"id": "1PlanFolder00009", "title": "P9-t", "mimeType": kind, "parentId": "1AisdlcFolder001"}]}
+        self.places.keep_path(self.port, Event("PostToolUse", "mcp__d__search_files", {}, "s1", str(self.work), answer), path)
+        self.assertEqual(layout.held_path(self.port, path), ("1PlanFolder00009", 2))
+        words, _ = layout.path_words(self.port, "s1", path)
+        self.assertIn("Level 3 of 3, kid", words)
+        self.assertNotIn("Level 1", words)
+        self.places.keep_path(self.port, Event("PostToolUse", "mcp__d__search_files", {}, "s1", "", answer), path)
+        self.assertEqual(len(self.port.rows("SELECT 1 FROM pl_notes WHERE kind = ?", (store.FOLDER,))), 2)  # kept once

@@ -33,6 +33,7 @@ from harness.utils.ledger.store import note
 from harness.utils.orchestra import talk
 from harness.utils.orchestra.brief import child_subject
 from harness.utils.orchestra.fetch import FetchError, put_files
+from harness.utils.ledger import places
 from harness.utils.ledger.store import FOLDER_MIME
 from harness.utils.orchestra.issues import COLUMNS, DRIVE_TICKET, format_problems, read_block
 from harness.utils.orchestra.locked import on_origin
@@ -158,6 +159,7 @@ def ticket_seen(port: PlanStore, event: Event) -> list[str]:
     if event.kind != "PostToolUse" or not str(event.tool or "").startswith("mcp__") or not event.session:
         return []
     role = (port.ticket(event.session) or {}).get("child") or {}
+    places.keep_path(port, event, [str(n) for n in ((role.get("record") or {}).get("store") or {}).get("path") or []])
     want = ((role.get("record") or {}).get("ticket")) or {}
     if not want.get("sha256"):
         return []

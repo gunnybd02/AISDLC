@@ -1,4 +1,5 @@
 """h11.one-store: the ledger is read only through db_query, one read-only SELECT that never reads transcripts."""
+from harness.utils.ledger.places import harness_project
 import gzip
 import json
 import os
@@ -92,7 +93,7 @@ class ExportActionTest(unittest.TestCase):
         first = self.export("folder-from-env-1")
         self.assertFalse(first.is_error, first.text)
         self.assertIn("parentId = 'folder-from-env-1'", self.queries())  # its project folder is found (or made) first
-        self.assertEqual(self.kept(first)["parentId"], {"storePath": ["project", "sessions"]})  # its project's sessions folder
+        self.assertEqual(self.kept(first)["parentId"], {"storePath": [harness_project(), "sessions"]})  # the harness project's sessions folder (no repository here)
         self.assertRegex(self.kept(first)["title"], r"^session-manual-\d{4}-\d\d-\d\d-\d{4}-1\.db\.gz$")
         result = self.export("folder-from-env-1", folder="folder-given-22", reason="push")
         self.assertFalse(result.is_error, result.text)

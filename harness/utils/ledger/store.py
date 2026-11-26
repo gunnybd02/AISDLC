@@ -3,21 +3,19 @@ kept as rows of pl_notes, so the schema stays the pinned one and every copy carr
 
   store.ledger    key = the ledger's id, given once: a ledger that starts again on a new machine is another ledger
   store.export    key = the copy's number, target = its long name, text = who and when (ledger, seq, session, reason,
-                  at, commit, repo, branch, harness, mark, name: its short Drive name); written before the copy is made,
-                  so the copy holds it
-  store.uploaded  key = the copy's number, target = the name it has in Drive, text = the Drive file's id; written when
-                  the hook sees an MCP tool's create_file answer with that file
+                  at, commit, repo, branch, harness, mark, name: its short Drive name); written before the copy is made
+  store.uploaded  key = the copy's number, target = its Drive name, text = its Drive file's id (a create_file answer)
   store.asked     key = the mark a turn was held for, so a turn is held once for the same work
   store.folder    target = a folder's name, key = its parent's Drive id, text = its own Drive id; written when the
-                  hook sees a Drive answer show it (made, or listed by a search): a level of a project, plan or child
-                  path of the project tree (layout.py, with its store.path rows); the old db and tickets folders take
-                  no new file
+                  hook sees a Drive answer show it: a level of a project, plan or child path (layout.py, with its
+                  store.path rows); the old db and tickets folders take no new file
+  store.working   key = a session, text = its working folder, where copies and tickets are written (places.py)
   store.ticket    target = a ticket file's name, key = its sha256 (utils/orchestra/issues.py); store.ticket_uploaded
                   its Drive id, when the hook sees create_file answer with it
 
 The mark counts what must not be lost: commits, plan events (approved, delivered, dropped), pushes and merge requests.
-Work is unsaved while the mark is ahead of the mark of the newest copy the store holds. Small rows (verify receipts,
-logs) wait for the next copy. The folder's id is the environment variable HARNESS_DRIVE_FOLDER: never in the tree."""
+Work is unsaved while the mark is ahead of the newest copy's. Small rows (verify receipts, logs) wait for the next copy.
+The folder's id is the environment variable HARNESS_DRIVE_FOLDER: never in the tree."""
 from __future__ import annotations
 
 import base64
@@ -30,6 +28,7 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Callable, Optional
 
+from harness.utils.ledger import places
 from harness.utils.ledger.db import pinned
 from harness.utils.shapes import PlanStore, SavedCopy, StoreRecord
 
@@ -388,7 +387,7 @@ def status(port: PlanStore) -> str:
         port: the harness ledger (plans, tickets, audit rows).
 
     Returns:
-        Five lines of text for the model.
+        Six lines of text for the model.
     """
     ledger = port.rows("SELECT key FROM pl_notes WHERE kind = ? ORDER BY at, rowid LIMIT 1", (LEDGER,))
     made, held, waits = port.rows(NEWEST, (EXPORT,)), saved(port), unsaved(port)
@@ -397,4 +396,5 @@ def status(port: PlanStore) -> str:
         f"Ledger: {ledger[0]['key'] if ledger else 'no copy made yet'}.",
         f"Newest copy made: {made[0]['key'] + ' - ' + made[0]['target'] if made else 'none'}.",
         f"Newest copy in the store: {str(held['seq']) + ' - ' + held['title'] + ' (Drive file ' + held['file_id'] + ')' if held else 'none'}.",
-        f"Not in the store yet: {', '.join(waits) if waits else 'nothing'}."])
+        f"Not in the store yet: {', '.join(waits) if waits else 'nothing'}.",
+        f"Working folder used: {places.latest(port)}."])
