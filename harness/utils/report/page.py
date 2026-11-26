@@ -19,8 +19,8 @@ from typing import Any
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 FOLDER = Path(".harness-export") / "report"
-EACH = re.compile(r"<!--each (\w+)-->(.*?)<!--end \1-->", re.DOTALL)
-HOLE = re.compile(r"\{\{(?:(usd|int):)?(\w+)\}\}")
+# One pass over the template: an each-block or a hole. A value put in is never scanned again.
+TOKEN = re.compile(r"<!--each (\w+)-->(.*?)<!--end \1-->|\{\{(?:(usd|int):)?(\w+)\}\}", re.DOTALL)
 
 
 class PageError(Exception):
@@ -35,16 +35,17 @@ def lookup(scope: dict[str, Any], key: str) -> Any:
 
 
 def fill(text: str, scope: dict[str, Any]) -> str:
-    """The template text with its each-blocks repeated and its holes filled from scope."""
+    """The template text with its each-blocks repeated and its holes filled from scope, in one pass: the text a hole
+    puts in is written as it is, never scanned for more holes."""
 
-    def repeat(match: re.Match[str]) -> str:
-        items = lookup(scope, match.group(1))
-        if not isinstance(items, list):
-            raise PageError(f"the data key '{match.group(1)}' must be a list for <!--each {match.group(1)}-->")
-        return "".join(fill(match.group(2), {**scope, **item}) for item in items)
-
-    def hole(match: re.Match[str]) -> str:
-        kind, key = match.group(1), match.group(2)
+    def token(match: re.Match[str]) -> str:
+        if match.group(1) is not None:  # an each-block
+            key = match.group(1)
+            items = lookup(scope, key)
+            if not isinstance(items, list):
+                raise PageError(f"the data key '{key}' must be a list for <!--each {key}-->")
+            return "".join(fill(match.group(2), {**scope, **item}) for item in items)
+        kind, key = match.group(3), match.group(4)  # a hole
         value = lookup(scope, key)
         if kind == "usd":
             return f"${float(value):.4f}"
@@ -52,7 +53,7 @@ def fill(text: str, scope: dict[str, Any]) -> str:
             return str(int(value))
         return "" if value is None else html.escape(str(value), quote=True)
 
-    return HOLE.sub(hole, EACH.sub(repeat, text))
+    return TOKEN.sub(token, text)
 
 
 def render(name: str, data: dict[str, Any]) -> str:
