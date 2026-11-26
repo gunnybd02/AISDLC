@@ -169,6 +169,24 @@ def tokens_of(con: sqlite3.Connection, sid: str) -> int:
     return con.execute("SELECT COALESCE(SUM(tokens), 0) FROM pl_usage WHERE sid = ?", (sid,)).fetchone()[0]
 
 
+def keep_message(con: sqlite3.Connection, sid: str, name: str, m: dict[str, Any]) -> None:
+    """Keep the usage rows of one message, or set them to its newer counts: a reply written in parts is read again
+    when its later lines are written, and its rows then take the final counts (one row per type, never two).
+
+    Args:
+        con: the connection of the transaction.
+        sid: the session id.
+        name: the transcript's file name.
+        m: one message (messages).
+    """
+    turn = con.execute("SELECT MAX(n) FROM pl_turns WHERE sid = ? AND started_at <= ?", (sid, m["at"])).fetchone()[0] or 0
+    for kind, tokens in m["tokens"].items():
+        con.execute("INSERT INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(sid, message_id, token_type) "
+                    "DO UPDATE SET tokens = excluded.tokens, model = excluded.model",
+                    (sid, m["id"], kind, tokens, m["model"], name, turn, m["at"]))
+
+
 def read_new(con: sqlite3.Connection, sid: str, path: str | Path, main: bool = True) -> int:
     """Keep the usage of the new lines of a session's transcript.
 
@@ -179,7 +197,7 @@ def read_new(con: sqlite3.Connection, sid: str, path: str | Path, main: bool = T
         main: True for the session's main transcript: its model and effort are the session's.
 
     Returns:
-        The number of messages newly kept.
+        The number of messages newly kept (a message kept already counts once, however often it is read).
 
     Raises:
         OSError: the file cannot be read; nothing is kept then.
@@ -189,12 +207,13 @@ def read_new(con: sqlite3.Connection, sid: str, path: str | Path, main: bool = T
     count, last = 0, None
     for m in messages(lines):
         last = m
-        if not m["tokens"] or kept(con, sid, m["id"]):
+        if not m["tokens"]:
+            continue
+        fresh = not kept(con, sid, m["id"])
+        keep_message(con, sid, name, m)
+        if not fresh:
             continue
         turn = con.execute("SELECT MAX(n) FROM pl_turns WHERE sid = ? AND started_at <= ?", (sid, m["at"])).fetchone()[0] or 0
-        for kind, tokens in m["tokens"].items():
-            con.execute("INSERT OR IGNORE INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (sid, m["id"], kind, tokens, m["model"], name, turn, m["at"]))
         con.execute("INSERT INTO pl_spans (uid, sid, turn, parent, kind, status, name, ms, done, attrs, at) VALUES "
                     "(?, ?, ?, '', 'llm', 'ok', ?, 0, 1, ?, ?)", (uuid.uuid4().hex, sid, turn, m["model"], json.dumps(
                         {"model": m["model"], "message": m["id"], "file": name}), m["at"]))
@@ -228,6 +247,18 @@ def seed_prices(con: sqlite3.Connection) -> int:
     return len(rows)
 
 
+def projects_root(config_dir: Optional[str | Path] = None) -> Path:
+    """Claude Code's projects folder.
+
+    Args:
+        config_dir: Claude Code's own folder; None for CLAUDE_CONFIG_DIR, else ~/.claude.
+
+    Returns:
+        <folder>/projects.
+    """
+    return Path(config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+
+
 def transcripts(config_dir: Optional[str | Path] = None) -> list[tuple[str, Path]]:
     """The main transcripts of the sessions on this machine.
 
@@ -237,5 +268,72 @@ def transcripts(config_dir: Optional[str | Path] = None) -> list[tuple[str, Path
     Returns:
         (session id, transcript file) of each <folder>/projects/<project>/<session id>.jsonl, sorted by path.
     """
-    root = Path(config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
-    return [(p.stem, p) for p in sorted(root.glob("*/*.jsonl"))]
+    return [(p.stem, p) for p in sorted(projects_root(config_dir).glob("*/*.jsonl"))]
+
+
+def read_session(con: sqlite3.Connection, sid: str, config_dir: Optional[str | Path] = None) -> int:
+    """Keep the usage a session holds in its transcript up to now: an export or a handback reads it mid-turn, so the
+    copy or the receipt holds the tokens so far. A transcript that cannot be read is skipped; the turn's end reads it
+    again, and a message kept already is not counted twice.
+
+    Args:
+        con: the connection of the transaction.
+        sid: the session id.
+        config_dir: Claude Code's own folder; None for CLAUDE_CONFIG_DIR, else ~/.claude.
+
+    Returns:
+        The number of messages newly kept.
+    """
+    count = 0
+    for path in sorted(projects_root(config_dir).glob(f"*/{sid}.jsonl")) if sid else []:
+        try:
+            count += read_new(con, sid, path)
+        except OSError:
+            continue
+    return count
+
+
+def summary_of(con: sqlite3.Connection, sid: str) -> dict[str, Any]:
+    """The session's tokens per model and its count of tool calls, as the ledger holds them now.
+
+    Args:
+        con: an open connection to the ledger.
+        sid: the session id.
+
+    Returns:
+        {"tokens": {model: tokens}, "toolCalls": the count of its tool-call rows}.
+    """
+    tokens = {model or "": n for model, n in con.execute(
+        "SELECT model, SUM(tokens) FROM pl_usage WHERE sid = ? GROUP BY model ORDER BY model", (sid,))}
+    calls = con.execute("SELECT COUNT(*) FROM act_tool_calls WHERE sid = ?", (sid,)).fetchone()[0]
+    return {"tokens": tokens, "toolCalls": calls}
+
+
+def handback_line(port: Any, sid: str) -> str:
+    """The usage line of a handback's words: the session's tokens per model, read from its transcript up to now, and
+    its count of tool calls, as compact JSON after "Usage: ".
+
+    Args:
+        port: the ledger port (its write).
+        sid: the session id.
+
+    Returns:
+        "Usage: {json}" of {"tokens": {model: tokens}, "toolCalls": n}.
+    """
+    use = port.write(lambda con, rec: session_use(con, sid))
+    return "Usage: " + json.dumps(use, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def session_use(con: sqlite3.Connection, sid: str, config_dir: Optional[str | Path] = None) -> dict[str, Any]:
+    """Read the session's transcript up to now, then its summary: what a copy or a handback reports of its tokens.
+
+    Args:
+        con: the connection of the transaction.
+        sid: the session id.
+        config_dir: Claude Code's own folder; None for CLAUDE_CONFIG_DIR, else ~/.claude.
+
+    Returns:
+        summary_of after the read.
+    """
+    read_session(con, sid, config_dir)
+    return summary_of(con, sid)

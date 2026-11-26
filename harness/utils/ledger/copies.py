@@ -10,7 +10,7 @@ from pathlib import Path
 
 from harness.utils.git.branches import current
 from harness.utils.git.facts import top
-from harness.utils.ledger import layout, store
+from harness.utils.ledger import layout, store, usage
 from harness.utils.forge import fill
 from harness.utils.ledger.export import FOLDER, kept_call, snapshot, upload_call
 from harness.utils.orchestra import crew
@@ -58,6 +58,8 @@ def make(port: PlanStore, sid: str, reason: str, into: str | Path, folder: str =
     since = layout.since_of(port, ticket, scope)  # a slice: this plan's rows, or a session's new rows
     record = store.begin(port, sid, reason, {**at, **({"since": since} if since else {})}, tag=crew.store_tag(ticket),
                          name=lambda seq, ms: layout.short_name(scope, reason, ms, seq))
+    if sid:  # a copy made mid-turn holds the session's tokens up to now: its transcript is read before the copy
+        port.write(lambda con, rec: usage.read_session(con, sid))
     copy = snapshot(port.path, Path(into) / FOLDER, record, since)
     named = {**copy, "title": record["name"]}  # its short Drive name; the local file keeps the long one
     if folder != store.folder():  # a folder given by hand: its tree is not known

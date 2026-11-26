@@ -22,6 +22,7 @@ from harness.utils.contracts import asked, now, refused
 from harness.utils.git.facts import head, top
 from harness.utils.git.run import GitError, git, run_git
 from harness.utils.git.github import GitHubError
+from harness.utils.ledger import usage
 from harness.utils.orchestra import child, talk
 from harness.utils.orchestra import draft as drafts
 from harness.utils.plan import home, tickets
@@ -359,13 +360,12 @@ def handback(port: PlanStore, sid: str, report: dict[str, Any], commit_judge: Co
     plan = tickets.approved_plan(ticket)
     body = {"name": role["name"], "plan": role["plan"], "draft": role["draft"], "parent": role["parent"],
             "session": sid,  # the child's own id as its harness knows it (its store copies are named by it)
-            "branch": role["branch"], "unit": {"name": role["card"].get("unit"), **role.get("unit", {})},
-            "cardPlan": plan["id"], "at": now(),
+            "branch": role["branch"], "unit": {"name": role["card"].get("unit"), **role.get("unit", {})}, "cardPlan": plan["id"], "at": now(),
             "report": {k: report.get(k, []) for k in LISTS + tuple(PAIRS)}, **facts(port, ticket, role, repo)}
     lines = [f"{label}: " + ("; ".join(str(x) for x in report.get(key) or []) or "none") for label, key in
              (("Changed", "changed"), ("Checked", "checked"), ("Not checked", "notChecked"), ("Risks", "risks"))]
-    try:
-        made = talk.tell(port, sid, github, role, repo, "handback", lines + [talk.receipt_text(body)], commit_judge)
+    try:  # the usage line ends the words: the tokens up to this handback, read from its transcript
+        made = talk.tell(port, sid, github, role, repo, "handback", lines + [talk.receipt_text(body), usage.handback_line(port, sid)], commit_judge)
     except (ValueError, GitError) as e:
         raise WorkError(str(e)) from e
     port.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, sid), "handback": {"sha": made["sha"],
