@@ -21,6 +21,7 @@ from harness.utils.git.run import git
 from harness.utils.ledger.mask import mask
 from harness.utils.ledger.store import note
 from harness.utils.orchestra import draft as drafts
+from harness.utils.orchestra import wip
 from harness.utils.orchestra.brief import child_subject
 from harness.utils.shapes import ChildRole, PlanStore
 
@@ -176,14 +177,16 @@ def receipt_text(receipt: dict[str, Any]) -> str:
     return text
 
 
-def signal(repo: str, message: str, judge: Callable[..., Any]) -> str:
-    """An empty commit the harness makes for a child's question or handback, so its push runs CI, whose result wakes
-    the parent (a comment alone does not): judged first by the commit rules like any commit.
+def signal(repo: str, message: str, judge: Callable[..., Any], files: Iterable[str] = ()) -> str:
+    """The commit the harness makes for a child's question or handback, so its push runs CI, whose result wakes the
+    parent (a comment alone does not): judged first by the commit rules like any commit. It holds the files given (the
+    child's changed card files, wip.py: no verify) and is empty when none is given.
 
     Args:
         repo: the child's clone, on its branch.
         message: the commit message (child_subject: "#N name: ...").
         judge: judge(repo, files, message) -> the rules' verdict on a commit.
+        files: the paths to commit, from the repository root; () for an empty commit.
 
     Returns:
         The new HEAD.
@@ -192,10 +195,15 @@ def signal(repo: str, message: str, judge: Callable[..., Any]) -> str:
         ValueError: the rules stop the commit (the reason).
         GitError: git refuses it.
     """
-    verdict = judge(repo, [], message)
+    paths = list(files)
+    verdict = judge(repo, paths, message)
     if refused(verdict) or asked(verdict):
         raise ValueError(f"the commit is stopped: {verdict.reason}")
-    git(repo, "commit", "--allow-empty", "-q", "-m", message)
+    if paths:  # only these paths: whatever else is staged stays out of the commit
+        git(repo, "add", "--", *paths)
+        git(repo, "commit", "-q", "-m", message, "--", *paths)
+    else:
+        git(repo, "commit", "--allow-empty", "-q", "-m", message)
     return git(repo, "rev-parse", "HEAD").strip()
 
 
@@ -254,12 +262,14 @@ def tell(port: PlanStore, sid: str, github: Callable[..., Any], role: dict[str, 
     if not pr.get("number"):
         raise ValueError("your brief names no draft pull request to post on: ask the user")
     what = f"{kind.capitalize()}{f' {n}' if n else ''} of {role['name']} (plan {role['plan']})"
-    sha = signal(repo, child_subject(role, what), judge)
+    inside, outside = wip.split(repo, role) if kind == "question" else ([], [])  # a question keeps the card's work
+    sha = signal(repo, child_subject(role, what), judge, inside)
+    lines = [*lines, wip.outside_text(outside)] if outside else lines
     meta = {"child": role["name"], "plan": role["plan"], "from": CHILD, "sha": sha, **({"n": n} if n else {})}
     try:
         made = post(port, sid, github, pr, kind, meta, lines)
     except GitHubError as e:
-        unsignal(repo, sha)
+        unsignal(repo, sha, inside)
         raise ValueError(f"the {kind} was not posted on your draft #{pr['number']} ({str(e)[-200:]}); its commit was "
                          "taken back: try again") from e
     control = {"repo": pr.get("repo"), **((role.get("record") or {}).get("control") or {})}
@@ -274,8 +284,11 @@ def tell(port: PlanStore, sid: str, github: Callable[..., Any], role: dict[str, 
     return {"sha": sha, "url": str(made.get("html_url") or pr.get("url") or ""), "control": words}
 
 
-def unsignal(repo: str, sha: str) -> None:
+def unsignal(repo: str, sha: str, files: Iterable[str] = ()) -> None:
     """Take back the signal commit sha when its comment was not posted (a failed post leaves no commit): only when it
-    is still the tip, keeping the work tree as it is."""
+    is still the tip, keeping the work tree as it is; the files it held go back to unstaged."""
     if git(repo, "rev-parse", "HEAD").strip() == sha:
         git(repo, "reset", "-q", "--soft", "HEAD~1")
+        paths = list(files)
+        if paths:
+            git(repo, "reset", "-q", "--", *paths)
