@@ -135,7 +135,7 @@ def harness_cli(args: list[str]) -> bool:
 def runs_git(program: str, args: list[str]) -> bool:
     """Whether a program that is not git may run git: git anywhere in its words is refused, except the words that
     cannot run: the pattern words of grep, egrep, fgrep and rg, and the JSON argument of a harness CLI call (python3
-    anchor.py cli tool ...).
+    anchor.py cli tool ...). An rg call with --pre runs the program it names, so nothing in it is exempt.
 
     Args:
         program: the program's name (the first word, without its folder).
@@ -144,7 +144,9 @@ def runs_git(program: str, args: list[str]) -> bool:
     Returns:
         True when a word that may run is git (or holds git).
     """
-    if program in GREP_PROGRAMS:
+    if program == "rg" and any(a == "--pre" or a.startswith("--pre=") for a in args):
+        exempt = set()  # rg --pre runs the program it names on each file: no word of that call is exempt
+    elif program in GREP_PROGRAMS:
         exempt = grep_patterns(args)
     elif program in PYTHONS and harness_cli(args):
         exempt = {i for i, a in enumerate(args) if a.startswith("{")}  # the JSON argument of the call

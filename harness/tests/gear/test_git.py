@@ -136,7 +136,8 @@ class GitCommandsTest(unittest.TestCase):
                         "awk 'BEGIN{system(\"git commit -a -m x\")}'", "flock lock.file git commit -a -m x",
                         "setsid git commit -a -m x", "script -c 'git commit -a -m x' /dev/null",
                         "su -c \"git commit -a -m x\"", "tmux new -d git commit -a -m x",
-                        "ssh localhost git commit -a -m x"):
+                        "ssh localhost git commit -a -m x", 'rg --pre "git commit -a -m x" pattern file.txt',
+                        "rg --pre=git pattern file.txt"):
             with self.subTest(command=command):
                 fact = commit_fact(command)
                 self.assertTrue(fact and fact["unsafe"], command)
