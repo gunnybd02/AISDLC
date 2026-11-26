@@ -4,6 +4,9 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+from harness.utils.git.run import GitError
 
 from harness.tests.utils import test_review as tr
 from harness.utils.orchestra import proof, review
@@ -72,8 +75,8 @@ class OutsideTest(unittest.TestCase):
         self.commit("work")
         self.assertEqual(proof.outside(str(self.repo), "main", "child", {"change": ["a.py"]}, "src"), ["README.md", "b.py"])
 
-    def test_git_that_cannot_tell_names_none(self):
-        self.assertEqual(proof.outside(str(self.repo), "nope", "child", CARD), [])
+    def test_git_that_cannot_list_the_files_fails_closed(self):
+        self.assertEqual(proof.outside(str(self.repo), "nope", "child", CARD), [proof.UNLISTED])
 
 
 class CheckOutsideTest(tr.Scenario):
@@ -82,6 +85,13 @@ class CheckOutsideTest(tr.Scenario):
         green = self.check()
         self.assertIn("Check of hello: Green", green)
         self.assertNotIn("outside its card", green)
+
+    def test_a_git_error_listing_the_files_is_named_and_not_green(self):
+        self.hand_back()
+        with mock.patch.object(proof, "git", side_effect=GitError("boom")):
+            out = self.check()
+        self.assertIn("Not green", out)
+        self.assertIn(f"outside its card: {proof.UNLISTED}", out)
 
     def test_a_stray_file_in_the_branch_is_named_and_red(self):
         self.hand_back()

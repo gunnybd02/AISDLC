@@ -25,7 +25,8 @@ from harness.utils.shapes import Card, PlanStore, Ticket
 
 TEST = "proof.test"  # pl_notes of the parent: target = the test's path, key = its hash, text = it
 PROOF = "proof"  # the ticket's key: {child name: {"AC<n>": {path: hash}}}
-AC_WORD = re.compile(r"^\s*AC\s*(\d+)\s*[:.)-]", re.I)
+UNLISTED = "the branch files could not be listed (git failed), so nothing was compared"
+AC_WORD =re.compile(r"^\s*AC\s*(\d+)\s*[:.)-]", re.I)
 
 
 def tests_by_ac(receipt: dict[str, Any], card: Card) -> dict[int, list[str]]:
@@ -111,7 +112,7 @@ def older(folder: str, base_sha: str, tip: str, unit_path: str = ".") -> list[st
 def outside(folder: str, base_sha: str, tip: str, card: Card, unit_path: str = ".") -> list[str]:
     """The files the child's own commits (fork from the base to its tip, never the base's changes) added, changed or
     deleted outside its card: not a file of the card (change, tests, acTests) and not a test file of its unit
-    (files.is_test). GitError is not raised: when git cannot tell, none are named.
+    (files.is_test). GitError is not raised: when git cannot list them it fails closed, returning [UNLISTED].
 
     Args:
         folder: the checkout (it holds both commits).
@@ -127,7 +128,7 @@ def outside(folder: str, base_sha: str, tip: str, card: Card, unit_path: str = "
         fork = git(folder, "merge-base", base_sha, tip).strip()
         rows = git(folder, "diff", "--name-status", "--no-renames", fork, tip).splitlines()
     except GitError:
-        return []
+        return [UNLISTED]  # a gate fails closed: nothing compared is not green
     top = str(unit_path or ".").strip("/")
     own = {str(p).replace("\\", "/").lstrip("/") for k in ("change", "tests", "acTests") for p in card.get(k) or []}
     found = set()
