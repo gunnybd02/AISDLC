@@ -280,6 +280,63 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(self.rows("SELECT token_type, tokens FROM pl_usage ORDER BY token_type"),
                          [("cache_write", 40), ("cache_write_1h", 60)])
 
+    def keep(self, line):
+        self.path.write_text(line + "\n", encoding="utf-8")
+        self.port.touch_session("s1")
+        self.read()
+
+    def usage_rows(self):
+        return self.rows("SELECT token_type, tokens FROM pl_usage ORDER BY token_type")
+
+    def test_p121_ac1_keep_message_removes_a_type_the_newest_reading_lacks(self):
+        """p121.usagefix.ac1: AC1: keep_message sets a message's rows to its final counts: a type the newest reading lacks is removed."""
+        self.keep(reply("m1", input_tokens=5, output_tokens=2, cache_read_input_tokens=9))
+        self.assertEqual(self.usage_rows(), [("cache_read", 9), ("input", 5), ("output", 2)])
+        msg = {"id": "m1", "model": "claude-opus-5-5", "card": "claude-opus-5-5", "at": 1, "tokens": {"input": 6}}
+        self.port.write(lambda con, rec: usage.keep_message(con, "s1", "s1.jsonl", msg))
+        self.assertEqual(self.usage_rows(), [("input", 6)])
+
+    def test_p121_ac2_all_writes_moved_to_1h_keep_only_the_1h_row(self):
+        """p121.usagefix.ac2: AC2: a message whose cache writes all moved to 1 hour keeps only its cache_write_1h row."""
+        self.keep(reply("m1", cache_creation_input_tokens=100))
+        self.assertEqual(self.usage_rows(), [("cache_write", 100)])
+        msg = next(usage.messages([json.loads(reply("m1", cache_creation_input_tokens=100, cache_creation={
+            "ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 100}))]))
+        self.assertEqual(msg["tokens"], {"cache_write_1h": 100})
+        self.port.write(lambda con, rec: usage.keep_message(con, "s1", "s1.jsonl", msg))
+        self.assertEqual(self.usage_rows(), [("cache_write_1h", 100)])
+
+    def double(self):
+        """The ledger's double: cache_write equal to cache_write_1h, and the transcript with all writes at 1 hour."""
+        self.path.write_text(reply("m1", cache_creation_input_tokens=100, cache_creation={
+            "ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 100}) + "\n", encoding="utf-8")
+        self.port.touch_session("s1")
+        self.port.write(lambda con, rec: usage.keep_message(con, "s1", "s1.jsonl", {
+            "id": "m1", "model": "claude-opus-5-5", "card": "claude-opus-5-5", "at": 1,
+            "tokens": {"cache_write": 100, "cache_write_1h": 100}}))
+        self.assertEqual(self.usage_rows(), [("cache_write", 100), ("cache_write_1h", 100)])
+
+    def test_p121_ac3_backfill_with_write_settles_a_kept_message_to_its_transcript(self):
+        """p121.usagefix.ac3: AC3: usage_backfill with write true settles each kept message its transcript holds to its counts."""
+        self.path.write_text(reply("m1", input_tokens=5, output_tokens=2) + "\n", encoding="utf-8")
+        self.port.touch_session("s1")
+        self.port.write(lambda con, rec: usage.keep_message(con, "s1", "s1.jsonl", {
+            "id": "m1", "model": "claude-opus-5-5", "card": "claude-opus-5-5", "at": 1,
+            "tokens": {"input": 3, "output": 2, "cache_read": 4}}))
+        run = caller(self.claude_dir)
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder)}):
+            run("ledger", "usage_backfill", write=True)
+        self.assertEqual(self.usage_rows(), [("input", 5), ("output", 2)])
+
+    def test_p121_ac4_the_double_this_ledger_holds_is_repaired(self):
+        """p121.usagefix.ac4: AC4: a test rebuilds the double (cache_write equal to cache_write_1h) and sees it repaired."""
+        self.double()
+        run = caller(self.claude_dir)
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder)}):
+            run("ledger", "usage_backfill", write=True)
+            run("ledger", "usage_backfill", write=True)
+        self.assertEqual(self.usage_rows(), [("cache_write_1h", 100)])
+
 
 if __name__ == "__main__":
     unittest.main()
