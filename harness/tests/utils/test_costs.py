@@ -7,7 +7,7 @@ from harness.assemble.engine.ports import LedgerPort
 from harness.tests import tree
 from harness.tests.e2e import copy_tree
 from harness.tests.mcp import caller
-from harness.utils.ledger import costs, usage
+from harness.utils.ledger import costpage, costs, usage
 from harness.utils.ledger.store import note
 
 OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
@@ -129,7 +129,7 @@ class CostsTest(unittest.TestCase):
         self.assertTrue(page.is_file())
         self.assertFalse((page.parent / "assets").exists())  # no gate.js: the artifact's own is the password gate
         text = page.read_text(encoding="utf-8")
-        self.assertNotIn("gate.js", text)
+        self.assertIn("assets/gate.js", text)
         self.assertIn("data-show", text)
         self.assertIn("kid2 (no MR)", text)
         self.assertEqual(text.count("<tr data-mode="), 7)  # five MRs, plan 30 and kid2
@@ -170,6 +170,97 @@ class CostsTest(unittest.TestCase):
         self.assertEqual(costs.keep_copies(self.port, {"40/kid2": copy, "kid1": copy}), ["40/kid2"])
         self.assertEqual(costs.child_use(self.port, 40, "kid2"), copy)
         self.assertIsNone(costs.child_use(self.port, 20, "kid2"))
+
+    def test_p119_ac1_the_page_head_loads_the_password_gate(self):
+        """p119.costpage.ac1: AC1: the page head loads assets/gate.js, so the artifact's password gate guards the
+        republished page."""
+        text = costpage.render(costs.report(self.port))
+        head = text.split("</head>")[0]
+        self.assertIn('<script src="assets/gate.js"></script>', head)
+        page = costpage.write_page(costs.report(self.port), self.folder)
+        self.assertFalse((page.parent / "assets").exists())  # the gate is the artifact's own: never written here
+
+    def test_p119_ac2_merged_pull_requests_are_read_from_github_and_kept_once_each(self):
+        """p119.costpage.ac2: AC2: cost_report reads the repository's merged pull requests from GitHub and keeps each
+        once as a mr.merged note."""
+        calls = []
+
+        def github(method, path, fields=None):
+            calls.append((method, path))
+            return [{"number": 50, "title": "[p20] more", "merged_at": "2026-11-26T08:00:00Z", "head": {"ref": "orch/p20/kid2"}},
+                    {"number": 51, "title": "open one", "merged_at": None, "head": {"ref": "x"}},
+                    {"number": 3, "title": "known", "merged_at": "2026-11-26T09:00:00Z", "head": {"ref": "y"}}]
+
+        self.assertEqual(costs.import_merged(self.port, "o/r", github), ["50"])
+        self.assertEqual(costs.import_merged(self.port, "o/r", github), [])  # once each
+        self.assertEqual(calls[0], ("GET", "repos/o/r/pulls"))
+        notes = self.port.rows("SELECT target, key FROM pl_notes WHERE kind = 'mr.merged' AND target = 'o/r'")
+        self.assertEqual([(n["target"], n["key"]) for n in notes], [("o/r", "50")])
+        by = {r["mr"]: r for r in costs.report(self.port) if r["mr"]}
+        self.assertEqual((by["50"]["plan"], by["50"]["child"], by["50"]["mode"]), (20, "kid2", "con"))
+        self.assertEqual(by["3"]["child"], "kid1")  # the number already noted is left as it was
+        self.assertNotIn("51", by)
+
+    def test_p119_ac2_the_action_says_a_github_it_cannot_read_and_still_writes_the_page(self):
+        """p119.costpage.ac2: AC2: cost_report goes on with the ledger when GitHub cannot be read."""
+        answer = caller(self.claude_dir)("ledger", "cost_report", into=str(self.folder))
+        self.assertFalse(answer.is_error, answer.text)
+        self.assertIn("were not read", answer.text)
+
+    def test_p119_ac3_a_row_holds_the_tokens_and_calls_of_turns_tied_to_no_plan(self):
+        """p119.costpage.ac3: AC3: a row holds the parent tokens and tool calls of turns tied to no plan."""
+        def more(con, rec):
+            con.execute("INSERT INTO pl_turns (sid, n, plan_id, started_at) VALUES ('sq', 1, NULL, 100)")
+            con.execute("INSERT INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) "
+                        "VALUES ('sq', 'q1', 'input', 250000, ?, 'f', 1, 1)", (OPUS,))
+            for i in range(2):
+                con.execute("INSERT INTO act_tool_calls (sid, agent, tool, service, at, plan_id, uid) "
+                            "VALUES ('sq', '', 'Bash', '', 1, NULL, ?)", (f"n{i}",))
+        self.port.write(more)
+        loose = [r for r in costs.report(self.port) if r["plan"] is None and not r["mr"]]
+        self.assertEqual(len(loose), 1)
+        self.assertEqual(loose[0]["parent"]["tokens"], {"input": 250000})
+        self.assertEqual(loose[0]["parent"]["toolCalls"], 2)
+        self.assertAlmostEqual(loose[0]["usd"], 1.0)
+
+    def test_p119_ac4_the_page_has_the_columns_with_six_parent_and_six_child_cells(self):
+        """p119.costpage.ac4: AC4: the page has the columns MR, date, task, mode, plan, children, six parent and six
+        child cells and total USD."""
+        rows = costs.report(self.port)
+        self.assertEqual(len(costpage.HEADERS), 6 + 6 + 6 + 1)
+        text = costpage.render(rows)
+        head = text.split("<thead>")[1].split("</thead>")[0]
+        self.assertEqual(head.count("<th>"), 19)
+        self.assertTrue(head.startswith("<tr><th>MR</th><th>Ng\u00e0y</th>"))
+        first = text.split("<tbody>")[1].split("</tr>")[0]
+        self.assertEqual(first.count("<td"), 19)
+        self.assertIn("<td>1970-01-01</td>", first)  # the date of the first MR (merged at 2000 ms)
+
+    def test_p119_ac5_a_total_row_sums_every_shown_row_once_and_the_filters_update_it(self):
+        """p119.costpage.ac5: AC5: a total row sums every shown row with no double count, a filter by the task text and
+        by mode updates it."""
+        rows = costs.report(self.port)
+        sums = costpage.sums(rows)
+        self.assertAlmostEqual(sums[-1], sum(r["usd"] for r in rows))
+        self.assertAlmostEqual(sums[5] + sums[11], sums[-1])  # parent plus child: nothing counted twice
+        self.assertEqual(sums[0], 1000000 + 500000)  # parent input tokens: plan 10's, plan 20's; plan 30 has cache reads
+        text = costpage.render(rows)
+        self.assertIn('id="total"', text)
+        self.assertIn('id="find"', text)
+        self.assertIn("data-task=", text)
+        self.assertIn("data-show=", text)
+        self.assertIn("data-n=", text)
+
+    def test_p119_ac6_a_header_click_sorts_and_the_vietnamese_headers_are_escapes_in_the_code(self):
+        """p119.costpage.ac6: AC6: a header click sorts by that column, the page keeps the user's Vietnamese headers,
+        written as escapes in the code."""
+        text = costpage.render(costs.report(self.port))
+        self.assertIn('addEventListener("click"', text.split("thead th")[1])
+        self.assertIn("localeCompare", text)
+        self.assertIn("<th>Ch\u1ebf \u0111\u1ed9</th>", text)  # the real characters on the page
+        source = open(costpage.__file__, encoding="utf-8").read()
+        self.assertIn("\\u1ebf", source)  # written as an escape
+        self.assertTrue(source.isascii())  # no raw Vietnamese letter in the code
 
     def test_the_action_refuses_a_folder_that_is_not_one(self):
         answer = caller(self.claude_dir)("ledger", "cost_report", into=str(self.folder / "nope"))
