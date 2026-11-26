@@ -323,5 +323,24 @@ class ByReferenceDocsTest(unittest.TestCase):
                      "**A question keeps the child's work**"):
             self.assertIn(part, orchestrate)
 
+    def test_the_skills_name_the_cost_report_the_order_rounds_and_that_a_fill_tag_needs_no_hash(self):
+        """s1.docs.skills (plan 119): the work skill names cost_report and its publish calls behind the password gate;
+        the orchestrate skill says an order's words travel encoded and a child takes any round above its last; the
+        store skill says a fill tag needs no hash and copies go to the session's working folder."""
+        skills = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
+        work = " ".join(skills.get("work").text.split())
+        for part in ('run("ledger", "cost_report", {"slug": "<artifact>"})', "with no plan",
+                     "`get_artifact`, then `publish_files` of `index.html` only", "its password gate",
+                     '"97/copyfill"'):
+            self.assertIn(part, work)
+        orchestrate = " ".join(skills.get("orchestrate").text.split())
+        for part in ("its words travel encoded in its signed line", "any round above the last one it took",
+                     "an old or repeated round is still refused"):
+            self.assertIn(part, orchestrate)
+        store = " ".join(skills.get("store").text.split())
+        for part in ("A fill tag needs nothing else", "Never hash, read or name the file yourself",
+                     "the session's working folder", "the harness project's `sessions/`"):
+            self.assertIn(part, store)
+
 if __name__ == "__main__":
     unittest.main()

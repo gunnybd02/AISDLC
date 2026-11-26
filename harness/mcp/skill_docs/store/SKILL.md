@@ -50,6 +50,14 @@ One upload covers everything before it: at most one per checkpoint, never one pe
    in the store.
 4. `run("ledger", "store_status", {})` says the newest copy the store holds and the work that is in no copy yet.
 
+A fill tag needs nothing else: make the call with the tag as its only value, exactly as the answer gives it. Never
+hash, read or name the file yourself; the hook fills the reference (plan 119: a child that thought it had to hash the
+file first did not upload its stop copy).
+Copies and ticket files are written into the session's working folder, the folder the hooks report (`store.working`),
+also when the action runs from the harness's clone, so the Drive tool can read them; a folder it cannot read is
+refused, and `store_status` names the folder it used. A copy made from a folder with no repository goes to the harness
+project's `sessions/` (plan 119; before, a folder named `project`).
+
 ## Which session, and when
 A copy's name in Drive is short: `<scope>-<why>-<UTC date>-<time>-<number>.db.gz`, e.g.
 `child-stop-2026-11-22-1030-12.db.gz`. To read one, unzip it first: `gunzip <name>.db.gz` gives the SQLite file.
