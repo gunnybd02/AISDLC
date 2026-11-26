@@ -279,6 +279,21 @@ class CostsTest(unittest.TestCase):
         use = {"tokens": {OPUS: {"cache_write": 1000000, "cache_write_1h": 1000000}}, "toolCalls": 0}
         self.assertAlmostEqual(costs.totals(use)["usd"], 13.0)
 
+    def test_s1_costs_cachewrite_a_rows_cache_write_count_holds_its_one_hour_writes(self):
+        """s1.costs.cachewrite (plan 122): the page shows four token types, so a row's cache-write count holds its 1-hour
+        writes too, and its USD still prices them at 2 times the input price (5-minute writes at 1.25 times)."""
+        only_hour = costs.totals({"tokens": {OPUS: {"cache_write_1h": 1000000}}, "toolCalls": 2})
+        self.assertEqual(only_hour["tokens"], {"cache_write": 1000000})
+        self.assertAlmostEqual(only_hour["usd"], 8.0)  # opus 5.5: 4 per million in, 2 times for 1 hour
+        both = costs.totals({"tokens": {OPUS: {"cache_write": 1000000, "cache_write_1h": 1000000},
+                                        SONNET: {"cache_write_1h": 500000, "input": 10}}, "toolCalls": 0})
+        self.assertEqual(both["tokens"], {"cache_write": 2500000, "input": 10})
+        self.assertAlmostEqual(both["usd"], 5.0 + 8.0 + 2.0 + 0.00002)  # sonnet 5.5: 2 per million in, 1 hour 4
+        self.assertNotIn("cache_write_1h", both["tokens"])
+        cells = costpage.render([{"mr": "9", "title": "t", "mode": costs.SINGLE, "plan": 1, "child": "", "via": "",
+                                  "at": 0, "parent": only_hour, "kid": costs.totals(costs.empty()), "usd": 8.0}])
+        self.assertIn('<td data-n="1000000">1000000</td>', cells)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -78,13 +78,16 @@ def split(use: Any) -> dict[str, Any]:
 
 
 def totals(use: dict[str, Any]) -> dict[str, Any]:
-    """A usage as numbers for a row: {tokens: {type: n}, toolCalls, usd}, the list-price cost of every model."""
+    """A usage as numbers for a row: {tokens: {type: n}, toolCalls, usd}, the list-price cost of every model. Each type
+    is priced first; then the 1-hour cache writes join cache_write in the counts, since the page shows four types."""
     tokens: dict[str, int] = {}
     usd = 0.0
     for model, kinds in use["tokens"].items():
         for kind, n in kinds.items():
             tokens[kind] = tokens.get(kind, 0) + n
             usd += n * price(model, kind)
+    if "cache_write_1h" in tokens:  # after pricing: both lifetimes are the page's one cache-write column
+        tokens["cache_write"] = tokens.get("cache_write", 0) + tokens.pop("cache_write_1h")
     return {"tokens": tokens, "toolCalls": use["toolCalls"], "usd": round(usd, 6)}
 
 

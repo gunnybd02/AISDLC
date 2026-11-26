@@ -229,5 +229,22 @@ class HandoverTest(unittest.TestCase):
                      "republished behind its password"):
             self.assertIn(part, notes)
 
+    def test_plans_121_and_122_say_what_the_repair_and_the_records_showed_live(self):
+        """s1.docs.handover (plan 122): its row says the cache-write column now holds 1-hour writes; the live notes say
+        the repair left no double, the 15 child records, the page's total and why its tool calls read 0; next item 3
+        names keeping a handback comment at check and a restarted child's two sessions."""
+        text = read_handover()
+        self.assertIn("| #275 | Plan 122", text)
+        row = text[text.index("| #275 | Plan 122"):]
+        self.assertIn("adds `cache_write_1h` to `cache_write` in a row's counts", row[:row.index("\n")])
+        notes = " ".join(text[text.index("**Plans 121 and 122, live"):text.index("## What comes next")].split())
+        for part in ("no message holds a `cache_write` beside an equal `cache_write_1h`", "kept 15 records in all",
+                     "keeps one record, its first", "The page then read $885.62", "the USD does not change",
+                     "show 0 tool calls"):
+            self.assertIn(part, notes)
+        section = " ".join(what_comes_next(text).split())
+        for part in ("`check` keeps a child's handback comment", "its two sessions should add up"):
+            self.assertIn(part, section)
+
 if __name__ == "__main__":
     unittest.main()
