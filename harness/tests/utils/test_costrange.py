@@ -111,6 +111,12 @@ class CostRangeTest(unittest.TestCase):
         self.assertEqual(row["task"], "kid work kid")  # lower case: the page filter lowers what the user types
         self.assertEqual((costrange.day(D2), costrange.day(0)), ("2026-01-02", ""))
 
+    def test_s1_costrange_title_an_all_time_page_is_titled_up_to_its_end_day(self):
+        """s1.costrange.title: with start 0 the title is 'MR cost up to <end day>'; a range keeps 'MR cost <from day> to
+        <to day>' (plan 124: day(0) is empty, so the title read 'MR cost 0 to ...')."""
+        self.assertEqual(costrange.collect(self.port, 0, D2 + DAY - 1)["title"], "MR cost up to 2026-01-02")
+        self.assertEqual(costrange.collect(self.port, D1, D2 + DAY - 1)["title"], "MR cost 2026-01-01 to 2026-01-02")
+
 
 if __name__ == "__main__":
     unittest.main()

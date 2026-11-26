@@ -204,7 +204,7 @@ def collect(port: Any, start: int, end: int, memory: bool = False) -> dict[str, 
     parent_usd = round(sum(r["p_usd"] for r in out), 6)
     child_usd = round(sum(r["c_usd"] for r in out), 6)
     return {
-        "title": f"MR cost {day(start) or start} to {day(end) or end}",
+        "title": f"MR cost {day(start)} to {day(end)}" if day(start) else f"MR cost up to {day(end)}",  # all time: no from day
         "from": stamp(start), "to": stamp(end), "from_ms": start, "to_ms": end, "count": len(out), "parent_usd": parent_usd, "child_usd": child_usd,
         "usd": round(parent_usd + child_usd, 6), "rows": out,
         "days": [{"day": d, "parent_usd": round(v["parent_usd"], 6), "child_usd": round(v["child_usd"], 6),
