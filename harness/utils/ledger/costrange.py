@@ -15,10 +15,10 @@ Drive copies (docs/12-ledger.md). It asks no model: it reads rows and adds numbe
 from __future__ import annotations
 
 import sqlite3
+import time
 from typing import Any
 
 from harness.utils.ledger import childcost, costs
-from harness.utils.ledger.costpage import day
 from harness.utils.ledger.db import LedgerError
 from harness.utils.ledger.join import memory_of
 
@@ -40,6 +40,19 @@ class MemoryPort:
             return [dict(r) for r in con.execute(sql, tuple(args)).fetchall()]
         finally:
             con.close()
+
+
+def day(ms: Any) -> str:
+    """A time in ms as its UTC day (YYYY-MM-DD); empty for 0 or a bad value."""
+    try:
+        return time.strftime("%Y-%m-%d", time.gmtime(int(ms) / 1000)) if int(ms) > 0 else ""
+    except (ValueError, OverflowError, OSError):
+        return ""
+
+
+def stamp(ms: int) -> str:
+    """A time in ms as UTC text, YYYY-MM-DD HH:MM UTC."""
+    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(int(ms) / 1000))
 
 
 def merge(into: dict[str, Any], use: dict[str, Any]) -> None:
@@ -182,7 +195,7 @@ def collect(port: Any, start: int, end: int, memory: bool = False) -> dict[str, 
         p, c = parent["tokens"], kids["tokens"]
         out.append({
             "mr": r["mr"], "date": day(r["at"]), "title": r["title"], "mode": r["mode"], "plan": r["plan"],
-            "child": r["child"], "task": f"{r['title']} {r['child']}".strip(),
+            "child": r["child"], "task": f"{r['title']} {r['child']}".strip().lower(),
             "p_in": p.get("input", 0), "p_out": p.get("output", 0), "p_read": p.get("cache_read", 0),
             "p_write": p.get("cache_write", 0), "p_tools": parent["toolCalls"], "p_usd": parent["usd"],
             "c_in": c.get("input", 0), "c_out": c.get("output", 0), "c_read": c.get("cache_read", 0),
@@ -192,7 +205,7 @@ def collect(port: Any, start: int, end: int, memory: bool = False) -> dict[str, 
     child_usd = round(sum(r["c_usd"] for r in out), 6)
     return {
         "title": f"MR cost {day(start) or start} to {day(end) or end}",
-        "from": start, "to": end, "count": len(out), "parent_usd": parent_usd, "child_usd": child_usd,
+        "from": stamp(start), "to": stamp(end), "from_ms": start, "to_ms": end, "count": len(out), "parent_usd": parent_usd, "child_usd": child_usd,
         "usd": round(parent_usd + child_usd, 6), "rows": out,
         "days": [{"day": d, "parent_usd": round(v["parent_usd"], 6), "child_usd": round(v["child_usd"], 6),
                   "usd": round(v["parent_usd"] + v["child_usd"], 6)} for d, v in sorted(days.items())]}

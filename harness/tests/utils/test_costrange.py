@@ -20,8 +20,8 @@ def fill(con, rec, scale=1):
     con.execute("INSERT INTO pl_plan_events (plan_id, n, sid, event, rev, ref, mirrored, at) VALUES ('pd-a', 1, 's', 'approved', 1, 10, 0, ?)", (D1,))
     con.execute("INSERT INTO pl_children (uid, plan_id, name, unit, state, round, sid, model, goal, ac, at) "
                 "VALUES ('k', 10, 'kid', 'u', 'running', 0, '', '', '', '', ?)", (D2 + 1000,))
-    note(con, "mr.merged", "1", "m", json.dumps({"title": "the plan", "at": D1 + 5, "plan": 10}), None, D1 + 5)
-    note(con, "mr.merged", "2", "m", json.dumps({"title": "kid work", "at": D2 + 5, "plan": 10, "child": "kid"}), None, D2 + 5)
+    note(con, "mr.merged", "1", "m", json.dumps({"title": "The Plan", "at": D1 + 5, "plan": 10}), None, D1 + 5)
+    note(con, "mr.merged", "2", "m", json.dumps({"title": "Kid Work", "at": D2 + 5, "plan": 10, "child": "kid"}), None, D2 + 5)
     con.execute("INSERT INTO pl_turns (sid, n, plan_id, started_at) VALUES ('sp', 1, 10, ?)", (D1,))
     for i, (kind, n, at) in enumerate((("input", 1000000, D1 + 10), ("output", 100000, D1 + 20), ("input", 500000, D2 + 10))):
         con.execute("INSERT INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) VALUES ('sp', ?, ?, ?, ?, 'f', 1, ?)",
@@ -45,7 +45,8 @@ class CostRangeTest(unittest.TestCase):
         """p123.costrange.ac1: AC1: costrange.collect(port, start, end) gives the mr_cost data for UTC times start to end in
         ms, with no model."""
         data = costrange.collect(self.port, D1, D2 + DAY - 1)
-        self.assertEqual((data["from"], data["to"]), (D1, D2 + DAY - 1))
+        self.assertEqual((data["from_ms"], data["to_ms"]), (D1, D2 + DAY - 1))
+        self.assertEqual((data["from"], data["to"]), ("2026-01-01 00:00 UTC", "2026-01-02 23:59 UTC"))  # UTC text, not ms
         self.assertEqual(sorted(self.by_mr(data)), ["1", "2"])
         self.assertAlmostEqual(data["usd"], 4.0 + 2.0 + 2.0 + 3.5)  # opus 4/m in, 20/m out; kid's record cost 3.5
         self.assertEqual(costrange.collect(self.port, D2 + DAY, D2 + 2 * DAY)["rows"], [])
@@ -91,7 +92,7 @@ class CostRangeTest(unittest.TestCase):
         """p123.costrange.ac5: AC5: mr_cost data holds title, from, to, count, parent_usd, child_usd, usd, rows, days
         (day, parent_usd, child_usd, usd)."""
         data = costrange.collect(self.port, D1, D2 + DAY - 1)
-        self.assertEqual(set(data), {"title", "from", "to", "count", "parent_usd", "child_usd", "usd", "rows", "days"})
+        self.assertEqual(set(data), {"title", "from", "to", "from_ms", "to_ms", "count", "parent_usd", "child_usd", "usd", "rows", "days"})
         self.assertEqual(data["count"], len(data["rows"]))
         self.assertAlmostEqual(data["usd"], data["parent_usd"] + data["child_usd"])
         self.assertEqual([d["day"] for d in data["days"]], ["2026-01-01", "2026-01-02"])
@@ -107,6 +108,8 @@ class CostRangeTest(unittest.TestCase):
         self.assertEqual(set(row), set(ROW))
         self.assertEqual((row["date"], row["mode"], row["plan"], row["child"]), ("2026-01-02", "con", 10, "kid"))
         self.assertAlmostEqual(row["usd"], row["p_usd"] + row["c_usd"])
+        self.assertEqual(row["task"], "kid work kid")  # lower case: the page filter lowers what the user types
+        self.assertEqual((costrange.day(D2), costrange.day(0)), ("2026-01-02", ""))
 
 
 if __name__ == "__main__":
