@@ -207,6 +207,42 @@ def expected_after(repo: str, ticket: Any, expected: str) -> str:
     return expected
 
 
+def heard(event: Any) -> str:
+    """The words an order can arrive in, in a child: a prompt, or the answer of NOTIFICATIONS (doorbell.py); "".
+
+    Args:
+        event: the hook call.
+
+    Returns:
+        The text, flattened.
+    """
+    from harness.utils.orchestra.doorbell import NOTIFICATIONS, words
+    if event.kind == "UserPromptSubmit":
+        return str((event.input or {}).get("prompt") or "")
+    if event.kind == "PostToolUse" and event.tool == NOTIFICATIONS:
+        return "\n".join(words(event.response)).replace("\\n", "\n")  # a review event may carry its lines escaped
+    return ""
+
+
+def said_of(order: dict[str, Any]) -> str:
+    """What a valid order tells the child to do (a card line is not read out: the harness applies it).
+
+    Args:
+        order: a valid order.
+
+    Returns:
+        One line for the model.
+    """
+    from harness.utils.orchestra.cardsync import words
+    if order["kind"] == "stop":
+        return (f"The orchestrator's order stop (round {order['round']}) is valid: your work is over. Export your ledger "
+                "with run('ledger', 'export', {reason: 'stop'}), upload it as the answer says, then end; change nothing.")
+    said = words(order.get("body", ""))
+    return (f"The orchestrator's order {order['kind']} (round {order['round']}) is valid: your card plan is open for "
+            f"one more round.{f' Its words: {said}' if said else ''} The same words are a comment of the orchestrator "
+            "on your draft pull request. Do it inside your card, verify, push, and hand back again.")
+
+
 def drifted(role: Any, folder: str) -> list[str]:
     """The locked acceptance tests of a child that differ from their locked hash, or are missing, in its clone.
 

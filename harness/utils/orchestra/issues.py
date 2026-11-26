@@ -27,7 +27,7 @@ from harness.utils.git.run import git
 from harness.utils.ledger import layout, store
 from harness.utils.ledger.export import FOLDER
 from harness.utils.ledger.recorder import Recorder
-from harness.utils.orchestra import crew, locked
+from harness.utils.orchestra import cardsync, crew, locked
 from harness.utils.orchestra.brief import branch
 from harness.utils.orchestra.card import unit_spec
 from harness.utils.plan import tickets
@@ -295,8 +295,10 @@ def open_issues(port: PlanStore, sid: str, units: dict[str, Any], github: Callab
     plan = crew.delegated(ticket)
     if plan is None:
         raise IssueError("no delegated plan is in force in this session")
-    if ticket.get("crew"):
-        raise IssueError("a child has started: its issue is the one it started with")
+    held_all = (ticket.get(ISSUES) or {}).get("children") or {}
+    if ticket.get("crew") and any(c["name"] not in held_all for c in plan["children"]):
+        raise IssueError("a child has started: its issue is the one it started with (a revision's changed cards update "
+                         "the issues that exist; a card with no issue yet opens one before any child starts)")
     if any(c.get("acTests") for c in plan["children"]) and not ticket.get(locked.LOCK):
         raise IssueError("lock the acceptance tests first (run('orchestra', 'lock', {})): an issue names its child's "
                          "locked tests")
@@ -304,7 +306,7 @@ def open_issues(port: PlanStore, sid: str, units: dict[str, Any], github: Callab
     start, lines = "", []  # no plan branch: a child starts from its unit's base
     for card in plan["children"]:
         held = ((port.ticket(sid).get(ISSUES) or {}).get("children") or {}).get(card["name"])
-        if held:
+        if held and held.get("card", cardsync.digest(card)) == cardsync.digest(card):
             lines.append(f"{card['name']}: issue #{held['number']} ({held['url']}), opened before.")
             continue
         spec = unit_spec(card, units)
@@ -314,10 +316,16 @@ def open_issues(port: PlanStore, sid: str, units: dict[str, Any], github: Callab
         title, body, sha = issue_text(card, block_of(plan, ticket["draft"], card, url, start, spec.get("path", ".")),
                                       plan["id"])
         try:
-            made = github("POST", f"repos/{repo_of(url)}/issues", {"title": title, "body": body})
+            if held:  # the card changed in an approved revision: the issue says the new card, its sha changes
+                made = github("PATCH", f"repos/{held['repo']}/issues/{held['number']}", {"title": title, "body": body})
+            else:
+                made = github("POST", f"repos/{repo_of(url)}/issues", {"title": title, "body": body})
         except GitHubError as e:
-            raise IssueError(f"the issue of {card['name']} was not opened: {str(e)[-200:]}") from e
-        entry = {"repo": repo_of(url), "number": made.get("number"), "url": made.get("html_url"), "sha": sha}
+            raise IssueError(f"the issue of {card['name']} was not {'updated' if held else 'opened'}: "
+                             f"{str(e)[-200:]}") from e
+        entry = ({**held, "sha": sha} if held else
+                 {"repo": repo_of(url), "number": made.get("number"), "url": made.get("html_url"), "sha": sha})
+        entry["card"] = cardsync.digest(card)
 
         def keep(con: sqlite3.Connection, rec: Recorder, name: str = card["name"], kept: dict = entry) -> None:
             fresh = tickets.latest(con, sid)
@@ -325,5 +333,6 @@ def open_issues(port: PlanStore, sid: str, units: dict[str, Any], github: Callab
             held_now["children"] = {**(held_now.get("children") or {}), name: kept}
             tickets.save(con, {**fresh, ISSUES: held_now})
         port.write(keep)
-        lines.append(f"{card['name']}: issue #{entry['number']} ({entry['url']}) opened, block sha {sha[:12]}.")
+        lines.append(f"{card['name']}: issue #{entry['number']} ({entry['url']}) "
+                     f"{'updated for its revised card' if held else 'opened'}, block sha {sha[:12]}.")
     return lines

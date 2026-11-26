@@ -199,13 +199,13 @@ def start(con: sqlite3.Connection, sid: str, name: str, child_sid: str, cap: int
         raise ValueError(f"session {child_sid} is the child {taken[0]} already: one session is one child")
     old = (ticket.get("crew") or {}).get(name) or {}
     if old.get("fresh"):  # the same child in a fresh session: its rounds and history stay
-        again: CrewEntry = {**old, "sid": child_sid, "state": RUNNING, "at": now(), "model": model or old.get("model", ""),
+        again: CrewEntry = {**old, "card": dict(card), "sid": child_sid, "state": RUNNING, "at": now(), "model": model or old.get("model", ""),
                             "sessions": list(old.get("sessions", [])) + [old.get("sid")]}
         again.pop("fresh", None)
         story(con, delegated(ticket)["id"], card, RUNNING, again.get("backs", 0), sid=child_sid, model=again["model"])
         tickets.save(con, {**ticket, "crew": {**(ticket.get("crew") or {}), name: again}})
         return again
-    entry: CrewEntry = {"unit": card["unit"], "sid": child_sid, "state": RUNNING, "backs": 0, "checkedAt": None,
+    entry: CrewEntry = {"unit": card["unit"], "card": dict(card), "sid": child_sid, "state": RUNNING, "backs": 0, "checkedAt": None,
                         "adopted": False, "model": model, "reportSid": sid, "at": now(), "sentBackAt": None, "sent": []}
     plan = delegated(ticket)
     story(con, plan["id"], card, RUNNING, sid=child_sid, model=model)

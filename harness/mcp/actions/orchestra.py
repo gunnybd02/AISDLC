@@ -228,7 +228,7 @@ class Tickets(McpAction):
     summary = ("Lock the acceptance tests first when they are not locked yet (write them before), then open one GitHub "
                "issue per child of the delegated plan (before spawn), each with its card and a machine block with its "
                "hash, then write each child's ticket file (its CSV row) and give the Drive calls that upload it into "
-               "its subtask folder of the store; a second call opens no issue again")
+               "its subtask folder of the store; a second call opens none again, it updates each changed card's issue")
     args_schema = {"type": "object", "properties": {"into": {"type": "string"}}}
     needs = ("plans", "session", "units", "github")
 

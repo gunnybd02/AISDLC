@@ -22,6 +22,7 @@ from typing import Any
 
 from harness.utils.contracts import now
 from harness.utils.ledger.store import note
+from harness.utils.orchestra import cardsync
 from harness.utils.orchestra.crew import delegated
 from harness.utils.orchestra.issues import ISSUES
 from harness.utils.plan import tickets
@@ -117,7 +118,7 @@ def text(key: str, plan: int, name: str, issue: int, sha: str, n: int, kind: str
     """
     if kind not in KINDS:
         raise ValueError(f"an order is {', '.join(KINDS)}, not {kind}")
-    if len(body or "") > MOST:
+    if len(cardsync.words(body or "")) > MOST:  # the card line of a card update is no part of the words
         raise ValueError(f"the body of an order holds at most {MOST} characters")
     line = (f"orch {int(plan)} | child {name} | issue #{int(issue)} {sha[:12]} | round {int(n)} | kind {kind} | "
             f"mac {mac_of(key, plan, name, issue, sha, n, kind, body)}")
@@ -209,9 +210,14 @@ def give(port: PlanStore, sid: str, name: str, kind: str, body: str = "", github
     Returns:
         The sentence that says it was posted, or the one with the send_message call; "" when the child takes no orders.
     """
-    held = target_of(port.ticket(sid) or {}, name)
+    ticket = port.ticket(sid) or {}
+    held = target_of(ticket, name)
     if not held:
         return ""
+    if kind != "stop":  # a stop changes nothing; a fix or an answer carries a changed card
+        if why := cardsync.stale(ticket, name):
+            return f"No order to {name} was made: {why}."
+        body = "\n".join(x for x in (body, cardsync.payload(ticket, name)) if x)
     message = text(held["key"], held["plan"], name, held["issue"], held["sha"], held["round"], kind, body)
     posted = post(port, sid, name, held, message, kind, github)
     if posted:
@@ -256,6 +262,7 @@ def record(con: Any, sid: str, found: list[dict[str, Any]], to: Any) -> None:
     sent = dict(fresh.get(SENT) or {})
     for o in found:
         sent[o["name"]] = max(int(sent.get(o["name"], 0)), o["round"])
+        fresh = cardsync.sent(fresh, o["name"], cardsync.carried(o["body"]))  # the child holds the card it was sent
         note(con, "order.sent", o["name"], o["round"], json.dumps(
             {"kind": o["kind"], "to": to, "mac": o["mac"]}), sid, now())
     tickets.save(con, {**fresh, SENT: sent})
@@ -301,23 +308,6 @@ def stop_sent(port: PlanStore, sid: str, name: str) -> bool:
     return any(json.loads(row["text"] or "{}").get("kind") == "stop" for row in rows)
 
 
-def heard(event: Any) -> str:
-    """The words an order can arrive in, in a child: a prompt, or the answer of NOTIFICATIONS (doorbell.py); "".
-
-    Args:
-        event: the hook call.
-
-    Returns:
-        The text, flattened.
-    """
-    from harness.utils.orchestra.doorbell import NOTIFICATIONS, words
-    if event.kind == "UserPromptSubmit":
-        return str((event.input or {}).get("prompt") or "")
-    if event.kind == "PostToolUse" and event.tool == NOTIFICATIONS:
-        return "\n".join(words(event.response)).replace("\\n", "\n")  # a review event may carry its lines escaped
-    return ""
-
-
 def arrived(port: PlanStore, event: Any) -> list[str]:
     """In a child: check each order that arrived (its fields, the next round, its mac, and the parent's cloud session
     named in the same text), record it (order.received, valid or why not) and say what it unlocks: fix and answer one
@@ -330,7 +320,7 @@ def arrived(port: PlanStore, event: Any) -> list[str]:
     Returns:
         One line per order; [] when no order arrived or the session is no child.
     """
-    from harness.utils.orchestra.child import role_of
+    from harness.utils.orchestra.child import heard, role_of, said_of
     said = heard(event) if event.session else ""
     found = parse(said)
     role = role_of(port.ticket(event.session)) if found else None
@@ -343,8 +333,9 @@ def arrived(port: PlanStore, event: Any) -> list[str]:
     def write(con: Any, rec: Any) -> None:
         fresh = tickets.latest(con, event.session)
         last = int((fresh.get(TAKEN) or {}).get("round", 0))
-        for o in sorted(found, key=lambda o: o["round"]):
-            why = check(o, role["plan"], role["name"], number, sha, held.get("key", ""), last)
+        for o in sorted(found, key=lambda o: o["round"]):  # a card update names its own (new) issue: the mac covers it
+            why = check(o, role["plan"], role["name"], *cardsync.issue_of(o["body"], number, sha), held.get("key", ""),
+                        last) or cardsync.problem(fresh.get("child") or role, o["body"])
             if not why and held.get("cloud") and held["cloud"] not in said:
                 why = f"the text it came in does not name the parent's session {held['cloud']}"
             note(con, "order.received", role["name"], o["round"], json.dumps(
@@ -355,30 +346,16 @@ def arrived(port: PlanStore, event: Any) -> list[str]:
                 continue
             last = o["round"]
             fresh = {**fresh, TAKEN: {"round": last, "kind": o["kind"], "at": now()}}
+            fresh, now_role = cardsync.apply(fresh, o)  # a changed card: the child holds it, its plan is made again
+            if now_role:
+                revised.append(now_role)
             if o["kind"] != "stop" and fresh.get("phase") == "deliver" and tickets.approved_plan(fresh):
                 fresh = tickets.back_to_execute(fresh)
             lines.append(said_of(o))
         tickets.save(con, fresh)
+    revised: list[Any] = []
     port.write(write)
-    return lines
-
-
-def said_of(order: dict[str, Any]) -> str:
-    """What a valid order tells the child to do.
-
-    Args:
-        order: a valid order.
-
-    Returns:
-        One line for the model.
-    """
-    if order["kind"] == "stop":
-        return (f"The orchestrator's order stop (round {order['round']}) is valid: your work is over. Export your ledger "
-                "with run('ledger', 'export', {reason: 'stop'}), upload it as the answer says, then end; change nothing.")
-    words = f" Its words: {order['body']}" if order.get("body") else ""
-    return (f"The orchestrator's order {order['kind']} (round {order['round']}) is valid: your card plan is open for "
-            f"one more round.{words} The same words are a comment of the orchestrator on your draft pull request. Do "
-            "it inside your card, verify, push, and hand back again.")
+    return lines + [x for x in (cardsync.reopen(port, event.session, r) for r in revised) if x]
 
 
 def wait_of(ticket: Any) -> str:
