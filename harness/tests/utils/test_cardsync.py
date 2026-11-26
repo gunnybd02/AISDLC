@@ -5,6 +5,7 @@ changed card, so a new spawn registers (AC4)."""
 import csv
 import io
 import json
+import re
 import unittest
 
 from harness.assemble.engine.runner import Act
@@ -162,7 +163,8 @@ class Child(unittest.TestCase):
         """p116.cardsync.ac3: a card changed after signing, or signed with another key, is refused as a whole: the
         role, the card plan and its files stay as they were, and the refusal is recorded."""
         before = self.port.ticket("c1")
-        forged = self.message().replace("app/extra.py", "app/other.py")  # the card changed after it was signed
+        forged = re.sub(r"words (\S+)", lambda m: "words " + orders.wrap(
+            orders.unwrap(m[1]).replace("app/extra.py", "app/other.py")), self.message())  # the card changed after it was signed
         wrong_key = orders.text("f" * 32, 7, "api", orders.NO_ISSUE, orders.NO_SHA, 1, "fix",
                                 "x\n" + cardsync.CARD_TAG + json.dumps({"card": self.new, "issue": {}}))
         for said in (forged, wrong_key):
