@@ -11,10 +11,28 @@ This module only decides (steps, green, why_of); the doorbell action (mcp/action
 accept and reject, since harness code that posts and merges lives there."""
 from __future__ import annotations
 
+import os
 import re
+from pathlib import Path
 
 CHECK, CI_RED = "check", "ci-red"  # the steps the autopilot takes by itself
-SHELL_CALL = "python3 <core>/anchor.py cli tool run orchestra doorbell '{\"shell\": true}'"  # the shell door's call of it
+
+
+def anchor_path() -> str:
+    """The real path of anchor.py that runs this harness: the home is HARNESS_HOME, else the .claude folder beside the
+    code (as entry/cli.py resolves it); anchor.py sits beside that home's folder.
+
+    Returns:
+        The path, in posix form.
+    """
+    code = Path(__file__).resolve().parents[3]  # the code folder that holds harness/
+    beside = code / ".claude"
+    home = Path(os.environ.get("HARNESS_HOME") or (beside if beside.is_dir() else code))
+    return (home.resolve().parent / "anchor.py").as_posix()
+
+
+SHELL_CALL = f"python3 \"{anchor_path()}\" cli tool run orchestra doorbell '{{\"shell\": true}}'"  # the one owner of it:
+# the doorbell's line, its check-ins and the started answer all name this command (built from the real anchor path)
 LINE = re.compile(r"^(?P<name>[a-z0-9][a-z0-9-]*) \(draft #\d+\): (?P<step>.*)$")
 RED_CI = re.compile(r"^CI is RED on \w+: (?P<failed>.*)\. Send it back")
 MOST = 800  # characters of a reason the child is sent back with

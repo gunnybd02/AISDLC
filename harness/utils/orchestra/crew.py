@@ -21,6 +21,7 @@ from typing import Optional
 
 from harness.utils.contracts import Event, now
 from harness.utils.forge import fill, sessions
+from harness.utils.orchestra import autopilot
 from harness.utils.orchestra import card as cards
 from harness.utils.plan import tickets
 from harness.utils.shapes import ApprovedPlan, Card, CrewEntry, PlanStore, Ticket
@@ -240,10 +241,9 @@ def status(ticket: Optional[Ticket], cap: int) -> str:
 
 
 CHECKIN = (" This is the first child: set a check-in now, since no child messages you: "
-           "mcp__claude-code-remote__send_later {\"delay_minutes\": 30, \"message\": \"Orchestra check-in: "
-           "run('orchestra', 'doorbell', {}) (it reads each child's draft: a handback or a question comment; a "
-           "handback it checks, then merges or sends back), and set the next check-in while a child still "
-           "runs.\"}.")
+           "mcp__claude-code-remote__send_later with delay_minutes 30 and message \"Orchestra check-in: run `"
+           f"{autopilot.SHELL_CALL}` (it reads each child's draft: a handback or a question comment; a handback it "
+           "checks, then merges or sends back), and set the next check-in while a child still runs.\".")
 
 
 def checkin(ticket: Optional[Ticket]) -> str:
