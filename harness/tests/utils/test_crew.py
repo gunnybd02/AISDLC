@@ -10,7 +10,7 @@ from harness.mcp.actions.orchestra import Spawn, Started, Status, source_url
 from harness.mcp.actions.plan import PlanPresent
 from harness.utils.contracts import YES, ActionContext, ActionError, Event
 from harness.utils.forge import fill, merges, sessions
-from harness.utils.orchestra import brief, card, crew, draft
+from harness.utils.orchestra import autopilot, brief, card, crew, draft
 from harness.utils.plan import desk, tickets
 from harness.utils.plan.approval import approvals
 from harness.tests.e2e import copy_tree, git_repo
@@ -235,8 +235,8 @@ class CrewTest(unittest.TestCase):
         started = Started().run(self.ctx, {"name": "c1", "sid": "session_child0001"})
         self.assertIn("1 of 3 running", started)
         self.assertNotIn("digest", started)  # digest reads no branch
-        self.assertIn("To look at it, run('orchestra', 'doorbell', {})", started)
-        self.assertIn("Orchestra check-in: run('orchestra', 'doorbell', {})", started)  # the autopilot's call
+        self.assertIn("To look at it, run `" + autopilot.SHELL_CALL + "`: it reads its draft", started)
+        self.assertIn("Orchestra check-in: run `" + autopilot.SHELL_CALL, started)  # the autopilot's call
         self.assertNotIn("'check'", started)
         entry = self.port.ticket("s1")["crew"]["c1"]
         self.assertEqual((entry["state"], entry["sid"], entry["reportSid"]), ("running", "session_child0001", "s1"))
@@ -358,7 +358,7 @@ class AutostartTest(unittest.TestCase):
                                                                 draft.DRAFTS: {**(ticket.get(draft.DRAFTS) or {}), name: held}}))
             note = crew.autostart(self.port, self.answer(call, f"session_child000{name[1]}"))[0]
             if name == "c1":
-                self.assertIn("Orchestra check-in: run('orchestra', 'doorbell', {})", note)
+                self.assertIn("Orchestra check-in: run `" + autopilot.SHELL_CALL, note)
             else:
                 self.assertNotIn("check-in", note)  # a second child: no new check-in
             self.assertNotIn(draft.WATCH, note)  # watched or not, a draft is never asked for

@@ -30,6 +30,7 @@ from harness.utils.contracts import Event
 from harness.utils.git.github import GitHubError
 from harness.utils.ledger.mask import mask
 from harness.utils.ledger.store import note
+from harness.utils.orchestra import autopilot
 from harness.utils.orchestra import crew
 from harness.utils.orchestra import orders
 from harness.utils.orchestra import talk
@@ -213,9 +214,9 @@ def later(minutes: int = LATER) -> str:
     Returns:
         The sentence with the call.
     """
-    call = {"delay_minutes": minutes,
-            "message": "Orchestra: run('orchestra', 'doorbell', {}) (CI results wake the child, not you)."}
-    return f"CI results wake the child, not you: look again soon: mcp__claude-code-remote__send_later {json.dumps(call)}"
+    message = f"Orchestra: run `{autopilot.SHELL_CALL}` (CI results wake the child, not you)."
+    return (f"CI results wake the child, not you: look again soon: mcp__claude-code-remote__send_later with "
+            f"delay_minutes {minutes} and message \"{message}\"")
 
 
 def no_ci(port: PlanStore, sid: str, name: str) -> bool:
@@ -310,8 +311,8 @@ def rung(port: PlanStore, event: Event) -> list[str]:
         return []
     if not (port.ticket(event.session) or {}).get(DRAFTS):
         return []
-    return ["A GitHub event woke you: run('orchestra', 'doorbell', {}). The harness reads each child's CI result and "
-            "new comments on GitHub itself, records them, and names the next step."]
+    return [f"A GitHub event woke you: run the doorbell from the shell: `{autopilot.SHELL_CALL}`. The harness reads each "
+            "child's CI result and new comments on GitHub itself, records them, and names the next step."]
 
 
 def words(value: Any) -> list[str]:

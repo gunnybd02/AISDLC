@@ -35,7 +35,7 @@ from harness.utils.forge import fill, sessions
 from harness.utils.git.run import GitError, git
 from harness.utils.ledger import layout, store
 from harness.utils.orchestra import brief as briefs
-from harness.utils.orchestra import crew, issues, locked, orders, register, work
+from harness.utils.orchestra import autopilot, crew, issues, locked, orders, register, work
 from harness.utils.orchestra import draft as drafts  # draft is also the desk id of a plan here
 from harness.utils.orchestra.card import card_of, in_force, model_of, plan_units, unit_spec
 from harness.utils.plan import tickets
@@ -302,9 +302,9 @@ class Started(McpAction):
         checkin = crew.checkin(before)
         return (f"Child {args['name']} runs in session {entry['sid']} ({len(crew.running(ticket))} of {cap} "
                 "running). It talks by comments its harness posts on its draft (a question, or its handback with the "
-                "receipt), each with an empty commit that wakes you; it sends no message. To look at it, "
-                "run('orchestra', 'doorbell', {}): it reads its draft and branch, says whether the child handed back, "
-                f"asked a question, or is still working, and checks and merges a handback itself.{checkin}")
+                "receipt), each with an empty commit that wakes you; it sends no message. To look at it, run "
+                f"`{autopilot.SHELL_CALL}`: it reads its draft and branch, says whether the child handed back or "
+                f"asked a question, and checks and merges a handback itself.{checkin}")
 
 
 class Status(McpAction):

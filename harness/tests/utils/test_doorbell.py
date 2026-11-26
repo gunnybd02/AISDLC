@@ -161,7 +161,7 @@ class DoorbellTest(Drafts):
     def test_ac2_a_handback_waiting_on_ci_that_runs_or_has_not_started_gets_the_check_in(self):
         """AC2: while a handback waits on CI that runs or has not started, the doorbell still gives the 3-minute
         check-in; a wait with no handback on a running CI gives none."""
-        check = 'mcp__claude-code-remote__send_later {"delay_minutes": 3, "message": "Orchestra: run('
+        check = "mcp__claude-code-remote__send_later with delay_minutes 3 and message \"Orchestra: run `" + autopilot.SHELL_CALL
         for github in (FakeGitHub([run(status="queued", conclusion=None)], comments=[said(HANDBACK)]),
                        FakeGitHub(workflow=True, comments=[said(HANDBACK)])):
             self.assertIn(check, self.ring(github))
@@ -239,7 +239,7 @@ class DoorbellTest(Drafts):
             return Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": text}, sid, "/w"), {}, Verdict("allow"))
         wake = ('<wake reason="external-event"><event source="github" kind="check_run" pr="5">harness-ci completed: '
                 'failure</event></wake>')
-        line = "A GitHub event woke you: run('orchestra', 'doorbell', {})."
+        line = f"A GitHub event woke you: run the doorbell from the shell: `{autopilot.SHELL_CALL}`."
         self.assertTrue(any(n.startswith(line) for n in prompt(wake)))
         self.assertFalse(any(n.startswith(line) for n in prompt("go on with the plan")))
         self.assertFalse(any(n.startswith(line) for n in prompt(wake, sid="s9")))  # no draft in that session
@@ -249,7 +249,7 @@ class DoorbellTest(Drafts):
         as text or nested in an object."""
         from harness.assemble.engine.runner import Act
         from harness.utils.contracts import Event, Verdict
-        line = "A GitHub event woke you: run('orchestra', 'doorbell', {})."
+        line = f"A GitHub event woke you: run the doorbell from the shell: `{autopilot.SHELL_CALL}`."
         wake = ('<wake reason="external-event"><event source="github" kind="check_run.completed" pr="5">harness-ci '
                 'completed: success</event></wake>\n0 remaining')
         for answer in (wake, {"notifications": [{"body": wake}], "remaining": 0}):
