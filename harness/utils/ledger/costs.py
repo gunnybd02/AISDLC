@@ -29,7 +29,7 @@ from harness.utils.ledger.store import note
 
 MERGED, COMMENT, COPY = "mr.merged", "child.comment", "child.copy"
 SINGLE, PARENT, CHILD = "\u0111\u01a1n", "cha", "con"  # the first is "dan" in Vietnamese (single); cha is parent, con is child
-TYPES = ("input", "output", "cache_read", "cache_write")
+TYPES = ("input", "output", "cache_read", "cache_write")  # the page shows four; cache_write_1h is priced in price()
 BRANCH = re.compile(r"^orch/p(\d+)/([A-Za-z0-9_-]+)$")  # a child's branch: its plan and its name
 PAGES = 10  # pages of 100 closed pull requests read from GitHub
 TAG = re.compile(r"\[p(\d+)\]")
@@ -52,7 +52,8 @@ def price(model: str, kind: str) -> float:
     if not found:
         return 0.0
     p_in, p_out, p_read = found
-    return {"input": p_in, "output": p_out, "cache_read": p_read, "cache_write": p_in * 1.25}.get(kind, 0.0) / 1e6
+    return {"input": p_in, "output": p_out, "cache_read": p_read, "cache_write": p_in * 1.25,
+            "cache_write_1h": p_in * 2}.get(kind, 0.0) / 1e6
 
 
 def split(use: Any) -> dict[str, Any]:

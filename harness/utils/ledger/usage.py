@@ -24,9 +24,10 @@ from harness.utils.contracts import now
 
 TYPES = {"input_tokens": "input", "output_tokens": "output", "cache_creation_input_tokens": "cache_write",
          "cache_read_input_tokens": "cache_read"}
+WRITE, WRITE_1H, LONG_FROM = "cache_write", "cache_write_1h", 100_000  # 1-hour writes are their own type; a prompt over 100K is priced on a long card
 PRICED_FROM = "2025-01-01"
 # List prices in USD per million tokens (input, output, cache read), as published on 2026-11-03. A cache write is
-# 1.25 times the input price. Each pattern is one exact model id, so no usage row matches two prices.
+# 1.25 times the input price, a 1-hour cache write 2 times. Each pattern is one exact model id, so no usage row matches two prices.
 LIST_PRICES = {
     "claude-fable-5-2": (8.0, 40.0, 0.20), "claude-mythos-5-2": (8.0, 40.0, 0.20),
     "claude-fable-5-1": (10.0, 50.0, 1.0), "claude-mythos-5-1": (10.0, 50.0, 1.0), "claude-fable-5": (10.0, 50.0, 1.0),
@@ -34,7 +35,9 @@ LIST_PRICES = {
     "claude-opus-4-7": (5.0, 25.0, 0.5), "claude-opus-4-6": (5.0, 25.0, 0.5),
     "claude-sonnet-5-5": (2.0, 10.0, 0.10), "claude-sonnet-5": (2.0, 10.0, 0.2), "claude-sonnet-4-6": (3.0, 15.0, 0.3),
     "claude-haiku-5-5": (0.10, 0.50, 0.01), "claude-haiku-4-5": (1.0, 5.0, 0.1),
+    "claude-haiku-5-5:long": (0.50, 2.50, 0.05),  # the long card of Haiku 5.5: a prompt over 100K tokens
 }
+LONG_CARDS = {"claude-haiku-5-5": "claude-haiku-5-5:long"}  # model -> the model key of its long card
 
 
 def at_of(stamp: Any) -> int:
@@ -103,7 +106,16 @@ def messages(lines: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
             continue
         tokens = {kind: used[key] for key, kind in TYPES.items()
                   if isinstance(used.get(key), int) and not isinstance(used[key], bool) and used[key] > 0}
-        found[mid] = {"id": mid, "model": str(message.get("model") or ""), "effort": str(line.get("effort") or ""),
+        made = used.get("cache_creation")  # writes by lifetime; with no split, all stay cache_write
+        hour = min(made.get("ephemeral_1h_input_tokens") or 0, tokens.get(WRITE, 0)) if isinstance(made, dict) else 0
+        if isinstance(hour, int) and hour > 0:
+            tokens[WRITE_1H] = hour
+            tokens[WRITE] -= hour
+            tokens = {k: n for k, n in tokens.items() if n}
+        model = card = str(message.get("model") or "")
+        if model in LONG_CARDS and sum(n for k, n in tokens.items() if k != "output") > LONG_FROM:
+            card = LONG_CARDS[model]  # the whole message is priced on its long card
+        found[mid] = {"id": mid, "model": model, "card": card, "effort": str(line.get("effort") or ""),
                       "at": at_of(line.get("timestamp")), "tokens": tokens}
     yield from found.values()
 
@@ -184,7 +196,7 @@ def keep_message(con: sqlite3.Connection, sid: str, name: str, m: dict[str, Any]
         con.execute("INSERT INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(sid, message_id, token_type) "
                     "DO UPDATE SET tokens = excluded.tokens, model = excluded.model",
-                    (sid, m["id"], kind, tokens, m["model"], name, turn, m["at"]))
+                    (sid, m["id"], kind, tokens, m["card"], name, turn, m["at"]))
 
 
 def read_new(con: sqlite3.Connection, sid: str, path: str | Path, main: bool = True) -> int:
@@ -227,8 +239,32 @@ def read_new(con: sqlite3.Connection, sid: str, path: str | Path, main: bool = T
     return count
 
 
+def refill_1h(con: sqlite3.Connection, config_dir: Optional[str | Path] = None) -> int:
+    """Give kept messages written before the split by lifetime their 1-hour part, where their transcript still holds
+    it (cache_write takes the rest, cache_write_1h is added). Returns the number of messages changed."""
+    changed, sql = 0, "SELECT model, file, turn, at FROM pl_usage WHERE sid = ? AND message_id = ? AND token_type = ?"
+    for sid, path in transcripts(config_dir):
+        try:
+            lines, _ = new_lines(path, 0)
+        except OSError:
+            continue
+        for m in messages(lines):
+            hour, key = m["tokens"].get(WRITE_1H), (sid, m["id"])
+            row = con.execute(sql, (*key, WRITE)).fetchone() if hour and kept(con, *key) else None
+            if not row or con.execute(sql, (*key, WRITE_1H)).fetchone():
+                continue
+            con.execute("INSERT INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (*key, WRITE_1H, hour, *row))
+            con.execute("UPDATE pl_usage SET tokens = ? WHERE sid = ? AND message_id = ? AND token_type = ?",
+                        (m["tokens"].get(WRITE, 0), *key, WRITE))
+            con.execute("DELETE FROM pl_usage WHERE tokens = 0 AND sid = ? AND message_id = ?", key)
+            changed += 1
+    return changed
+
+
 def seed_prices(con: sqlite3.Connection) -> int:
-    """Put the list prices into pl_prices when it holds none; a table with prices is left as it is.
+    """Put the list prices into pl_prices when it holds none (a table with prices is left as it is), and give kept
+    messages their 1-hour cache part.
 
     Args:
         con: the connection of the transaction.
@@ -236,12 +272,13 @@ def seed_prices(con: sqlite3.Connection) -> int:
     Returns:
         The number of price rows written (0 when the table had prices).
     """
+    refill_1h(con)  # a write also gives kept messages their 1-hour part
     if con.execute("SELECT COUNT(*) FROM pl_prices").fetchone()[0]:
         return 0
     rows = []
     for model, (price_in, price_out, price_read) in LIST_PRICES.items():
-        rows += [(model, "input", price_in), (model, "output", price_out), (model, "cache_write", price_in * 1.25),
-                 (model, "cache_read", price_read)]
+        rows += [(model, "input", price_in), (model, "output", price_out), (model, WRITE, price_in * 1.25),
+                 (model, WRITE_1H, price_in * 2), (model, "cache_read", price_read)]
     con.executemany("INSERT INTO pl_prices (model_pattern, token_type, rate, per_tokens, from_date, at) VALUES "
                     f"(?, ?, ?, 1000000, '{PRICED_FROM}', {now()})", rows)
     return len(rows)
