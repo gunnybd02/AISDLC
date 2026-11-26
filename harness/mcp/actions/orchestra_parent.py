@@ -15,9 +15,10 @@ plan as delivered when every child is merged or forgotten.
 - remove: one checklist the user ticks, then the archive_session call of each ticked child.
 - digest: one line per child.
 - doorbell: after a CI result woke the parent, each child's CI result, failed rules and new comments, read on GitHub,
-  recorded, with its next step (utils/orchestra/doorbell.py); then the autopilot takes the mechanical steps itself: a
-  child that handed back is checked, then accepted when green or sent back with the check's reason; a handback with red
-  CI is sent back (utils/orchestra/autopilot.py). Questions stay with the model."""
+  recorded, with its next step (utils/orchestra/doorbell.py). Through MCP that is all: the answer names the shell call
+  (shell: true) that runs the autopilot, which takes the mechanical steps itself: a child that handed back is checked,
+  then accepted when green or sent back with the check's reason; a handback with red CI is sent back
+  (utils/orchestra/autopilot.py). Questions stay with the model."""
 from __future__ import annotations
 
 import os
@@ -236,21 +237,28 @@ class Digest(McpAction):
         return cleanup.digest(ctx.ports["plans"], session_of(ctx))
 
 
+SHELL = {"type": "boolean", "description": "true only when the shell door runs it (the call the answer names): the "
+                                           "autopilot then checks and accepts; through MCP it only reads and records"}
+
+
 class Doorbell(McpAction):
     """orchestra.doorbell: what a CI result that woke the parent means for each child, and the autopilot's steps."""
     block, name, effect = "orchestra", "doorbell", WRITE
     summary = ("After a GitHub event or a check-in woke you: each child's CI result, failed rules and new comments, "
-               "read on GitHub by the harness and recorded; then the autopilot checks a child that handed back and "
-               "accepts it (merged) when green or sends it back with the reason; you send the order it gives, and "
+               "read on GitHub by the harness and recorded, with its next step; the autopilot's checks and accepts "
+               "run from the shell (the call the answer gives), not through MCP; you send the order it gives, and "
                "answer questions")
-    args_schema = {"type": "object", "properties": {}}
+    args_schema = {"type": "object", "properties": {"shell": SHELL}}
     needs = ("plans", "session", "github", "units", "verify_command", "limits")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Read and record each child's draft (utils/orchestra/doorbell.ring), then take the autopilot's steps
-        (utils/orchestra/autopilot.steps) for each child, one child's refusal never stopping another's."""
+        """Read and record each child's draft (utils/orchestra/doorbell.ring). Through MCP that is all: the answer names
+        the shell call that runs the autopilot. From the shell (shell: true) the autopilot then takes each child's steps
+        (utils/orchestra/autopilot.steps), one child's refusal never stopping another's."""
         sid = session_of(ctx)
         rung = answered(PARENT_ERRORS, lambda: doorbell.ring(ctx.ports["plans"], sid, ctx.ports["github"]))
+        if not args.get("shell"):
+            return "\n".join([rung, autopilot.through_shell()])
         done = [self.drive(ctx, sid, name, step, rung) for name, step in autopilot.steps(rung)]
         return "\n".join([rung] + done)
 
