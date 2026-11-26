@@ -236,6 +236,20 @@ class UsageTest(unittest.TestCase):
                                      "token_type = ?", (t,)).fetchone()[0]
         self.assertEqual((rate("cache_write"), rate("cache_write_1h")), (5.0, 8.0))
 
+    def test_p120_ac2_an_old_ledger_gets_the_missing_price_rows_and_keeps_its_rates(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE pl_prices (model_pattern, token_type, rate, per_tokens, from_date, at)")
+        con.execute("INSERT INTO pl_prices VALUES ('claude-opus-5-5', 'input', 99.0, 1000000, ?, 1)", (usage.PRICED_FROM,))
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder / "none")}):
+            made = usage.seed_prices(con)
+            again = usage.seed_prices(con)
+        rate = lambda m, t: con.execute("SELECT rate FROM pl_prices WHERE model_pattern = ? AND token_type = ?",
+                                        (m, t)).fetchone()[0]
+        self.assertEqual((made, again), (5 * len(usage.LIST_PRICES) - 1, 0))
+        self.assertEqual(rate("claude-opus-5-5", "input"), 99.0)  # an old row keeps its rate
+        self.assertEqual(rate("claude-opus-5-5", "cache_write_1h"), 8.0)
+        self.assertEqual((rate("claude-haiku-5-5:long", "input"), rate("claude-haiku-5-5:long", "output")), (0.5, 2.5))
+
     def test_p120_ac3_haiku_long_prompt_is_priced_on_its_long_card(self):
         short = list(usage.messages([json.loads(reply("s", model="claude-haiku-5-5", input_tokens=100000))]))[0]
         long_ = list(usage.messages([json.loads(reply("l", model="claude-haiku-5-5", input_tokens=60000,

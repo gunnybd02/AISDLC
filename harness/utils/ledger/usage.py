@@ -263,25 +263,24 @@ def refill_1h(con: sqlite3.Connection, config_dir: Optional[str | Path] = None) 
 
 
 def seed_prices(con: sqlite3.Connection) -> int:
-    """Put the list prices into pl_prices when it holds none (a table with prices is left as it is), and give kept
-    messages their 1-hour cache part.
+    """Add each list price row pl_prices lacks (by model, token type and date; a row there keeps its rate), and give
+    kept messages their 1-hour cache part.
 
     Args:
         con: the connection of the transaction.
 
     Returns:
-        The number of price rows written (0 when the table had prices).
+        The number of price rows written.
     """
     refill_1h(con)  # a write also gives kept messages their 1-hour part
-    if con.execute("SELECT COUNT(*) FROM pl_prices").fetchone()[0]:
-        return 0
-    rows = []
+    before = con.total_changes
     for model, (price_in, price_out, price_read) in LIST_PRICES.items():
-        rows += [(model, "input", price_in), (model, "output", price_out), (model, WRITE, price_in * 1.25),
-                 (model, WRITE_1H, price_in * 2), (model, "cache_read", price_read)]
-    con.executemany("INSERT INTO pl_prices (model_pattern, token_type, rate, per_tokens, from_date, at) VALUES "
-                    f"(?, ?, ?, 1000000, '{PRICED_FROM}', {now()})", rows)
-    return len(rows)
+        for kind, rate in (("input", price_in), ("output", price_out), (WRITE, price_in * 1.25),
+                           (WRITE_1H, price_in * 2), ("cache_read", price_read)):
+            con.execute("INSERT INTO pl_prices (model_pattern, token_type, rate, per_tokens, from_date, at) SELECT ?, ?, ?, "
+                        "1000000, ?, ? WHERE NOT EXISTS (SELECT 1 FROM pl_prices WHERE model_pattern = ? AND "
+                        "token_type = ? AND from_date = ?)", (model, kind, rate, PRICED_FROM, now(), model, kind, PRICED_FROM))
+    return con.total_changes - before
 
 
 def projects_root(config_dir: Optional[str | Path] = None) -> Path:
