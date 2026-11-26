@@ -294,19 +294,43 @@ def read_session(con: sqlite3.Connection, sid: str, config_dir: Optional[str | P
 
 
 def summary_of(con: sqlite3.Connection, sid: str) -> dict[str, Any]:
-    """The session's tokens per model and its count of tool calls, as the ledger holds them now.
+    """The session's tokens per model and per token type, and its count of tool calls, as the ledger holds them now.
 
     Args:
         con: an open connection to the ledger.
         sid: the session id.
 
     Returns:
-        {"tokens": {model: tokens}, "toolCalls": the count of its tool-call rows}.
+        {"tokens": {model: {token type: tokens}}, "toolCalls": the count of its tool-call rows}; the token types are
+        input, output, cache_read and cache_write.
     """
-    tokens = {model or "": n for model, n in con.execute(
-        "SELECT model, SUM(tokens) FROM pl_usage WHERE sid = ? GROUP BY model ORDER BY model", (sid,))}
+    tokens: dict[str, dict[str, int]] = {}
+    for model, kind, n in con.execute("SELECT model, token_type, SUM(tokens) FROM pl_usage WHERE sid = ? "
+                                      "GROUP BY model, token_type ORDER BY model, token_type", (sid,)):
+        tokens.setdefault(model or "", {})[kind] = n
     calls = con.execute("SELECT COUNT(*) FROM act_tool_calls WHERE sid = ?", (sid,)).fetchone()[0]
     return {"tokens": tokens, "toolCalls": calls}
+
+
+def parse_line(text: str) -> Optional[dict[str, Any]]:
+    """The usage a handback's words hold: the last line that starts with "Usage: " and reads as a JSON object.
+
+    Args:
+        text: a handback comment's body.
+
+    Returns:
+        The object (tokens per model and token type, toolCalls); None when no line holds one.
+    """
+    found = None
+    for line in str(text or "").splitlines():
+        if line.startswith("Usage: "):
+            try:
+                value = json.loads(line[len("Usage: "):])
+            except ValueError:
+                continue
+            if isinstance(value, dict):
+                found = value
+    return found
 
 
 def handback_line(port: Any, sid: str) -> str:
@@ -318,7 +342,7 @@ def handback_line(port: Any, sid: str) -> str:
         sid: the session id.
 
     Returns:
-        "Usage: {json}" of {"tokens": {model: tokens}, "toolCalls": n}.
+        "Usage: {json}" of {"tokens": {model: {token type: tokens}}, "toolCalls": n}.
     """
     use = port.write(lambda con, rec: session_use(con, sid))
     return "Usage: " + json.dumps(use, ensure_ascii=False, sort_keys=True, separators=(",", ":"))

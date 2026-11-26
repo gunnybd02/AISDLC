@@ -143,7 +143,8 @@ class UsageTest(unittest.TestCase):
         """p113.childusage.ac3: AC3: tokens read at an export or a handback are not counted again at the turn's end."""
         with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder)}):
             use = self.port.write(lambda con, rec: usage.session_use(con, "s1"))  # the export's read, mid-turn
-            self.assertEqual(use["tokens"], {"claude-haiku-5-5": 1000000, "claude-opus-5-5": 130})
+            self.assertEqual(use["tokens"], {"claude-haiku-5-5": {"input": 1000000},
+                                             "claude-opus-5-5": {"cache_write": 100, "input": 10, "output": 20}})
             self.assertEqual(self.port.write(lambda con, rec: usage.read_session(con, "s1")), 0)  # read again: nothing new
         event = HookIO.read(json.dumps({"hook_event_name": "Stop", "session_id": "s1", "cwd": str(self.repo),
                                         "transcript_path": str(self.path)}))
@@ -186,8 +187,25 @@ class UsageTest(unittest.TestCase):
             work.handback(port, "c1", REPORT, lambda *a: ALLOW, lambda *a: ALLOW, github)
         words = github.posts[0]["body"].split("\n\n")
         self.assertTrue(words[-2].startswith("Usage: "), words[-2])  # the words end with it; the marker follows
-        self.assertEqual(json.loads(words[-2][len("Usage: "):]), {"tokens": {"claude-haiku-5-5": 1000000,
-                                                                              "claude-opus-5-5": 130}, "toolCalls": 2})
+        self.assertEqual(json.loads(words[-2][len("Usage: "):]), {
+            "tokens": {"claude-haiku-5-5": {"input": 1000000},
+                       "claude-opus-5-5": {"cache_write": 100, "input": 10, "output": 20}}, "toolCalls": 2})
+
+    def test_p116_ac5_the_usage_line_gives_tokens_per_model_and_per_token_type(self):
+        """p116.costreport.ac5: AC5: a handback's Usage line gives tokens per model and per token type (input, output,
+        cache read, cache write), and parse_line reads it back from a comment's words."""
+        self.read()
+        use = self.port.write(lambda con, rec: usage.summary_of(con, "s1"))
+        self.assertEqual(use["tokens"]["claude-opus-5-5"], {"cache_write": 100, "input": 10, "output": 20})
+        self.assertEqual(use["tokens"]["claude-haiku-5-5"], {"input": 1000000})
+        self.port.write(lambda con, rec: con.execute(
+            "INSERT INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) "
+            "VALUES ('s1', 'msg_9', 'cache_read', 7, 'claude-opus-5-5', 'f', 0, 1)"))
+        use = self.port.write(lambda con, rec: usage.summary_of(con, "s1"))
+        self.assertEqual(sorted(use["tokens"]["claude-opus-5-5"]), ["cache_read", "cache_write", "input", "output"])
+        line = "Usage: " + json.dumps(use)
+        self.assertEqual(usage.parse_line("report words\n\n" + line + "\n\n<!-- marker -->"), use)
+        self.assertIsNone(usage.parse_line("no usage here\nUsage: not json"))
 
     def test_with_write_the_backfill_reports_what_it_wrote(self):
         run = caller(self.claude_dir)
