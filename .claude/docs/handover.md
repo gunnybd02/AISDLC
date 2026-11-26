@@ -213,6 +213,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #232-#235 | Plan 110, three Haiku children, each merged on its first check with no CI (notes below). `refkeep` (#233): `fill.complete` checks that a referenced file still holds its hash and keeps `base64Content` as the `sha256:<hash>:<path>` reference, never the bytes; the store path of `parentId` is still filled. `sizecheck` (#234): `store.uploaded` records a copy only when Drive's `fileSize` equals the local file's size; another size is refused with both sizes ("export again"); no size in the answer is recorded as before. `sizefix` (#235): `store.local_size` measures the file the upload call names (its reference's path, relative to the working folder, or the length of its inline base64); an unknown size is recorded as before. #232, the parent's own: the store skill and the handover |
 | #240 | Plan 113, one Haiku child merged on its first check with no CI (AC 3 of 3; notes below). `childusage` (#240): `copies.make` reads the session's tokens up to now before it copies (`usage.read_session`), so a copy made mid-turn holds them, and a handback comment ends with `Usage: {json}` (`usage.handback_line`); each message is counted once. `costreport` and `mrrecord` were forgotten: their revised cards could not reach them. #239, the parent's own: the ledger doc and the handover |
 | #248-#251 | Plan 116, four children, each merged after its check and a read of its gate-touching code (notes below). `cardsync` (#248): an answer or fix order carries a card the user approved in a revision, signed with the order, and the child's harness opens its card plan again; `tickets` updates a changed card's issue and ticket row. `wipsave` (#251): a question commits the child's changed card files and its test files. `costreport` (#249): `ledger.cost_report` writes the MR cost page in one call with no plan, and the `Usage:` line splits tokens by type. `mrrecord` (#250): `plan.merge` and accept keep a `mr.merged` note. #247, the parent's own: the work and orchestrate skills and the handover |
+| #257-#260 | Plan 119, four children, each merged after its check and a read of its gate-touching code (notes below). `costpage` (Sonnet, #257): the page of `ledger.cost_report` (`utils/ledger/costpage.py`) loads `assets/gate.js` in its head again, so a republish keeps the user's password gate; merged pull requests are read from GitHub (each kept once as a `mr.merged` note), turns tied to no plan get their own row, and the table has a total, a filter and sorting. `orderfix` (Sonnet, #258): an order's words travel encoded (`\| words <base64url>`) in its signed line and are decoded before the mac, so any character is safe; a child takes any round above the last one it took, and an old or repeated round is still refused. `storefix` (Sonnet, #259): `utils/ledger/places.py`: a copy from a folder with no repository goes to the harness project's `sessions/`, never to `project`; tickets, exports and the plan-close copy are written in the session's working folder (`store.working`), also when run from the clone, and a folder the Drive tool cannot read is refused; a child keeps the folder ids its own Drive answers give (`places.keep_path`). `doorguard` (Haiku, #260, sent back twice): through the MCP door the doorbell runs no check and names the shell command that does; the shell guard no longer reads `git` in a grep pattern or in the JSON of a harness CLI call as a command. #256, the parent's own: the work, orchestrate and store skills and the handover |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -458,6 +459,22 @@ fix that first in the next plan. Also seen: mrrecord's child thought its stop co
 upload it; `tickets` and a plan-close export run from the harness's clone write into its folder, which the Drive tool
 cannot read (export again into the working folder).
 
+**Plan 119, live: the debt paid** (2026-11-26, `costpage`, `orderfix` and `storefix` Sonnet, `doorguard` Haiku): three
+children ran at once and the fourth started when one was accepted. costpage, orderfix and storefix merged on their first
+check; the parent read the code of each before accepting it, and ran each check and accept from the shell door (through
+the MCP door they pass its 60 s). doorguard was sent back twice. Its first fix judged `git` only after a few known
+runners (`find -exec`, `xargs`, a shell or a `-c` flag), so a commit run through awk, flock, setsid, script, su, tmux or
+ssh would have passed: the old rule came back, with two exemptions only (a grep pattern, the JSON of a harness CLI
+call). Then `rg --pre` names a program that runs on each file, so an rg call with it exempts nothing. Both send-backs
+reached the child as signed reviews and it took them in the same session (their words were plain, as the release before
+orderfix needs). The parent stayed on its control branch, so the plan's base held. This plan's work skill names
+`ledger.cost_report`: plan 116's control branch could not, since a control branch cannot document what its children add.
+Why the first mrrecord made a second `AISDLC` folder is still not traced. Not checked by the children: storefix ran no
+live Drive call; `git_cli.py` may still judge a quoted `git` for the git rules; the wake-up line and the check-in still
+name the MCP doorbell. Left for after this merge, outside the repository: `cli live update`, the store tidy (each move
+and removal with the user's Allow) and the user's cost page, made by one `cost_report` call and republished behind its
+password.
+
 ## What comes next, in this order
 
 1. **Publish main right after the children merge**: run `cli live update` (on main) once the children are merged, so
@@ -469,16 +486,12 @@ cannot read (export again into the working folder).
 2. **Autopilot: what is left** (part 3a works end to end since plan 109): see in the next plan with children that
    uploads by file reference (plan 110) land whole (Drive's size equals the local file's) and are no longer refused
    as exfiltration; and see a `plan.merge` that waits for GitHub (plan 109) when GitHub is slow after a push.
-3. **The plan after 116** (debt, the user asked to handle all of it, 2026-11-26): the cost page loads `assets/gate.js`
-   again, so a republish keeps the password gate; an order's mac holds whatever its words are (angle brackets and
-   braces), and a child spawned again takes the round its parent will send next; the check compares a child's changed
-   files with the card the user approved; a copy from a folder with no repository goes to the project's `sessions/`; why
-   a child made a second `AISDLC` folder; the doorbell within the MCP door's 60 s; the shell guard reading `git` inside
-   a harness command; `tickets` and a plan-close export from the harness's clone write into the working folder; a
-   child's brief says a fill tag needs no hash. Removing the stray `project` and duplicate `AISDLC` store folders asks
-   the user (`drive.remove`). The work skill's section on `ledger.cost_report` (plan 116's control branch was cut before
-   the children merged and takes no merge of main, so the doctor refused a skill naming the action: a control branch
-   cannot document what its children add). Then the live cost report for the user's artifact.
+3. **The plan after 119** (what is left of the debt): the check compares a child's changed files with the card the
+   user approved (a child holds the same order key, so it could sign its own order); the wake-up line and the check-in
+   name the shell doorbell, not the MCP one; `git_cli.py` reads a quoted `git` as text, as the shell guard now does. See
+   live: a copy from a folder with no repository lands in the harness project's `sessions/`; a child makes no second
+   `AISDLC` folder; a child started on the plan 119 release takes an order whose words hold angle brackets (a child on
+   an older release still wants the very next round and its words plain).
 4. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 5. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until

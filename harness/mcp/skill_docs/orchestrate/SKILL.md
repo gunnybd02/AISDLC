@@ -128,8 +128,10 @@ soon, or ask the user.
 that changes a started child's card, run `run("orchestra", "tickets", {})`: it updates that child's issue and ticket
 row. Then an answer or fix order to the running child carries the new card, signed with the order, and the child's
 harness opens its card plan again for it; a child spawned again registers against the updated issue. An order is
-checked by its mac and its round, which must be the next one the child took: write an order's words with no angle
-brackets or braces (plan 116: such an order failed its mac, and every later round was refused by that child).
+checked by its mac and its round. Since plan 119 its words travel encoded in its signed line (any character is safe)
+and a child takes any round above the last one it took, so a refused or skipped order no longer blocks the next; an
+old or repeated round is still refused. A child started on an older release still wants the very next round and its
+words plain: write those with no angle brackets or braces (plan 116: such an order failed its mac).
 **A question keeps the child's work** (plan 116): a child's question commits its changed card files and its test
 files in its signal commit, so a new session of the child continues from its branch; any other changed file is named.
 

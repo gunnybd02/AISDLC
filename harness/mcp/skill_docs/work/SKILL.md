@@ -192,6 +192,17 @@ pushed, git with `-c`/`--git-dir`/`--work-tree`. To run one:
 the answer is a form question; ask it exactly as given, then run exactly the same command again. Prefer a branch of
 the plan and a merge request.
 
+## The cost report
+`run("ledger", "cost_report", {"slug": "<artifact>"})` writes the MR cost page in one call, with no plan: one row per
+merged MR (read once from GitHub and kept in the ledger), a row for the work tied to no plan, the mode of each row
+(single, parent or child, in the user's Vietnamese headers), parent and child tokens by type, tool calls and USD at the
+harness list prices; a plan's parent cost counts once, on its last MR. It writes
+`.harness-export/report/index.html` of the working folder and answers the calls that publish it: with a slug,
+`get_artifact`, then `publish_files` of `index.html` only (the slug is an argument, never kept in a file); with none,
+`publish_files` for a new artifact. The page loads the artifact's own `assets/gate.js`, its password gate, which a
+republish keeps. A child's tokens come from the `Usage:` line of its last handback; for an older child, give its
+copy's totals once with `{"copies": {"97/copyfill": {...}}}` (plan and name: names repeat across plans).
+
 ## 5. Close
 1. A plan in the harness's own repository stays open in Deliver after its last `step_done`: push its branch
    (`run("git", "run", {"repo", "args": ["push", "-u", "origin", "<branch>"]})`), open its pull request into the

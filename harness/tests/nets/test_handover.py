@@ -160,18 +160,35 @@ class HandoverTest(unittest.TestCase):
         self.assertNotIn("The plan after 113", what_comes_next(text))  # done in plan 116
     def test_plan_116_says_how_the_debt_was_paid_and_what_comes_next(self):
         """s1.docs.handover (plan 116): its row names the four children (#248-#251); its notes say which code the
-        parent read, why costreport was sent back and restarted, and that its page no longer loads the gate; next item
-        3 is the plan after 116, the gate tag first."""
+        parent read, why costreport was sent back and restarted, and that its page no longer loads the gate; the plan
+        after 116 is done in plan 119."""
         text = read_handover()
         self.assertIn("| #248-#251 | Plan 116", text)
         notes = " ".join(text[text.index("**Plan 116, live"):text.index("## What comes next")].split())
         for part in ("the debt of plan 113", "wrote its own `assets/gate.js`", "keyed a child by name only",
                      "failed its mac", "round count then ran ahead", "no longer loads `assets/gate.js`"):
             self.assertIn(part, notes)
+        self.assertNotIn("The plan after 116", what_comes_next(text))  # done in plan 119
+
+    def test_plan_119_says_how_the_debt_was_paid_and_what_is_left(self):
+        """s1.docs.handover (plan 119): its row names the four children (#257-#260) and the gate tag; its notes say
+        why doorguard was sent back twice, that the orders arrived, that a control branch cannot document what its
+        children add, and what runs live after the merge; next item 3 is the plan after 119, the card check first."""
+        text = read_handover()
+        self.assertIn("| #257-#260 | Plan 119", text)
+        row = text[text.index("| #257-#260 | Plan 119"):]
+        row = row[:row.index("\n")]
+        for part in ("loads `assets/gate.js` in its head again", "`| words <base64url>`", "any round above the last",
+                     "the harness project's `sessions/`", "`store.working`", "sent back twice"):
+            self.assertIn(part, row.replace("\\|", "|"))
+        notes = " ".join(text[text.index("**Plan 119, live"):text.index("## What comes next")].split())
+        for part in ("awk, flock, setsid, script, su, tmux or ssh", "`rg --pre`", "reached the child as signed reviews",
+                     "a control branch cannot document what its children add", "second `AISDLC` folder is still not",
+                     "the user's Allow", "republished behind its password"):
+            self.assertIn(part, notes)
         section = " ".join(what_comes_next(text).split())
-        for part in ("3. **The plan after 116**", "loads `assets/gate.js` again", "angle brackets",
-                     "the round its parent will send next", "`drive.remove`", "the live cost report",
-                     "a control branch cannot document what its children add"):
+        for part in ("3. **The plan after 119**", "changed files with the card the user approved",
+                     "name the shell doorbell", "`git_cli.py`", "no second `AISDLC` folder", "angle brackets"):
             self.assertIn(part, section)
 
 if __name__ == "__main__":
