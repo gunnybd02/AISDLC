@@ -104,8 +104,11 @@ handback as a comment on its draft pull request, then one short review on your c
 (`<kind> of <name> at <sha12>`): that review wakes you at once (a review wakes a watching session; a plain comment does
 not). While a handback waits for CI, the doorbell gives a 3-minute check-in (its CI result wakes the child, not you).
 A child with no CI and no handback yet gets no check-in: its handback's review wakes you (plan 108).
-Then run `run("orchestra", "doorbell", {})`: the harness reads each child's pull request on GitHub itself (every check run
-and status of the project's CI, new comments, the head), records them, and names the next step:
+Then ring the doorbell: the harness reads each child's pull request on GitHub itself (every check run
+and status of the project's CI, new comments, the head), records them, and names the next step. A check runs the
+child's tests, past the MCP door's 60 seconds, so through MCP (`run("orchestra", "doorbell", {})`) it only reads and
+names its shell command (plan 119); that command, `python3 <core>/anchor.py cli tool run orchestra doorbell
+'{"shell": true}'`, also checks and accepts. Since plan 120 the wake-up line and the check-ins name it themselves:
 
 | The doorbell says | Do |
 |---|---|
@@ -122,7 +125,9 @@ itself, as a review on the child's draft (`orders.give`): the child watches its 
 harness checks the order's mac, round and your session named in it. You send nothing. Only when that post fails (or
 with an older child that does not watch its draft) the answer gives the `send_message` call to make instead. A
 question stays yours to `answer`. A check that cannot go yet, or a send-back the rounds refuse, is said: ring again
-soon, or ask the user.
+soon, or ask the user. A child whose card touches a gate (the shell guard, the order key, a hook, a price): ring through
+MCP (it only reads), run its `check` alone, read its changed code, then `accept` or `reject`: the autopilot would merge
+a green check unread (plans 116 and 119 sent such children back for holes their tests did not show).
 
 **A revision reaches started children** (plan 116, from the release after it). After the user approves a revision
 that changes a started child's card, run `run("orchestra", "tickets", {})`: it updates that child's issue and ticket
@@ -153,7 +158,12 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    ticket's `proof`); every older test file the child changed is named; the unit's command runs (a `{test}` command
    runs each AC's tests apart, and the older changed tests too). Green only when every AC has a green test; an AC
    with none is named. For a card with `acTests` (the old way): **your own copy** of the locked tests is written over
-   the branch (a child's changed copy is named and red) and runs with the unit's command.
+   the branch (a child's changed copy is named and red) and runs with the unit's command. **The card is the limit**
+   (plan 120): every file the branch's own commits added, changed or deleted since its fork from the newest base is
+   compared with the card: a file outside its `change` list that is not a test file of its unit is named
+   `outside its card: <path>` and the check is red. A child holds the same order key as you, so its code is judged
+   against the card the user approved, not against an order. A child whose card misses a file asks a question; a
+   revision then adds the file.
 2. Not green: `run("orchestra", "reject", {"name", "why"})` with the check's words. It posts the words as a comment on
    the child's draft and posts the signed order (fix, its round) as a review there; only when that post fails does the
    answer give the `send_message` call to make. Only if the child's session ended, spawn opens a fresh one. `answer` works the same. Three rounds at
@@ -191,6 +201,9 @@ archive call. Else, when every child is merged or forgotten: `run("orchestra", "
   form.
 - Then the plan is delivered: make the archive calls it gives, delete the check-in, and upload your plan-close copy
   (the harness made it in your working folder; the answer gives the exact call).
+- **A child's cost** (plan 120): the answer of `archive_session` (or of `get_session`) is the platform's record of the
+  child's whole session; the hook keeps its tokens by type and its cost in your ledger, a newer record over an older
+  one. `ledger.cost_report` takes it before the `Usage:` line of the child's handback, which stops at the handback.
 
 ## 6. Remove the sessions, then report
 Accept gave each merged child's archive call. For a forgotten or released child:

@@ -173,7 +173,7 @@ class HandoverTest(unittest.TestCase):
     def test_plan_119_says_how_the_debt_was_paid_and_what_is_left(self):
         """s1.docs.handover (plan 119): its row names the four children (#257-#260) and the gate tag; its notes say
         why doorguard was sent back twice, that the orders arrived, that a control branch cannot document what its
-        children add, and what runs live after the merge; next item 3 is the plan after 119, the card check first."""
+        children add, and what runs live after the merge; the plan after 119 is done in plan 120."""
         text = read_handover()
         self.assertIn("| #257-#260 | Plan 119", text)
         row = text[text.index("| #257-#260 | Plan 119"):]
@@ -186,9 +186,29 @@ class HandoverTest(unittest.TestCase):
                      "a control branch cannot document what its children add", "second `AISDLC` folder is still not",
                      "the user's Allow", "republished behind its password"):
             self.assertIn(part, notes)
+        self.assertNotIn("The plan after 119", what_comes_next(text))  # done in plan 120
+
+    def test_plan_120_says_why_three_children_were_sent_back_and_what_is_left(self):
+        """s1.docs.handover (plan 120): its row names the four children (#266-#269) and what each does; its notes say
+        why cardscope, childcost and pricecard were sent back, the published prices, the gap of plan 119's children and
+        what runs live after the merge; next item 3 is the plan after 120, the gate a card names first."""
+        text = read_handover()
+        self.assertIn("| #266-#269 | Plan 120", text)
+        row = text[text.index("| #266-#269 | Plan 120"):]
+        row = row[:row.index("\n")]
+        for part in ("`outside its card: <path>`", "fails closed", "`archive_session`", "`cost_usd`",
+                     "`cache_write_1h` priced 2 times", "`claude-haiku-5-5:long`", "`autopilot.SHELL_CALL`"):
+            self.assertIn(part, row)
+        notes = " ".join(text[text.index("**Plan 120, live"):text.index("## What comes next")].split())
+        for part in ("a gate fails closed", "`cache_read_tokens`, `cache_write_tokens` and `last_served_model`",
+                     "the ledger only grows", "filled `pl_prices` only when it was empty",
+                     "showed $3.34 where the platform's records of their sessions say $6.44",
+                     "whose JSON held the word `git`", "ring through MCP and read its code first",
+                     "republished behind its password"):
+            self.assertIn(part, notes)
         section = " ".join(what_comes_next(text).split())
-        for part in ("3. **The plan after 119**", "changed files with the card the user approved",
-                     "name the shell doorbell", "`git_cli.py`", "no second `AISDLC` folder", "angle brackets"):
+        for part in ("3. **The plan after 120**", "a card that touches a gate says so", "a key per child",
+                     "a heredoc holding the word `git`", "a real `archive_session` answer"):
             self.assertIn(part, section)
 
 if __name__ == "__main__":

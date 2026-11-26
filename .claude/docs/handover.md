@@ -214,6 +214,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #240 | Plan 113, one Haiku child merged on its first check with no CI (AC 3 of 3; notes below). `childusage` (#240): `copies.make` reads the session's tokens up to now before it copies (`usage.read_session`), so a copy made mid-turn holds them, and a handback comment ends with `Usage: {json}` (`usage.handback_line`); each message is counted once. `costreport` and `mrrecord` were forgotten: their revised cards could not reach them. #239, the parent's own: the ledger doc and the handover |
 | #248-#251 | Plan 116, four children, each merged after its check and a read of its gate-touching code (notes below). `cardsync` (#248): an answer or fix order carries a card the user approved in a revision, signed with the order, and the child's harness opens its card plan again; `tickets` updates a changed card's issue and ticket row. `wipsave` (#251): a question commits the child's changed card files and its test files. `costreport` (#249): `ledger.cost_report` writes the MR cost page in one call with no plan, and the `Usage:` line splits tokens by type. `mrrecord` (#250): `plan.merge` and accept keep a `mr.merged` note. #247, the parent's own: the work and orchestrate skills and the handover |
 | #257-#260 | Plan 119, four children, each merged after its check and a read of its gate-touching code (notes below). `costpage` (Sonnet, #257): the page of `ledger.cost_report` (`utils/ledger/costpage.py`) loads `assets/gate.js` in its head again, so a republish keeps the user's password gate; merged pull requests are read from GitHub (each kept once as a `mr.merged` note), turns tied to no plan get their own row, and the table has a total, a filter and sorting. `orderfix` (Sonnet, #258): an order's words travel encoded (`\| words <base64url>`) in its signed line and are decoded before the mac, so any character is safe; a child takes any round above the last one it took, and an old or repeated round is still refused. `storefix` (Sonnet, #259): `utils/ledger/places.py`: a copy from a folder with no repository goes to the harness project's `sessions/`, never to `project`; tickets, exports and the plan-close copy are written in the session's working folder (`store.working`), also when run from the clone, and a folder the Drive tool cannot read is refused; a child keeps the folder ids its own Drive answers give (`places.keep_path`). `doorguard` (Haiku, #260, sent back twice): through the MCP door the doorbell runs no check and names the shell command that does; the shell guard no longer reads `git` in a grep pattern or in the JSON of a harness CLI call as a command. #256, the parent's own: the work, orchestrate and store skills and the handover |
+| #266-#269 | Plan 120, four children, each merged after its check and a read of its code; three were sent back once (notes below). `cardscope` (Sonnet, #266): `check` compares every file the branch's own commits added, changed or deleted since its fork from the newest base with the card (`proof.outside`): a file outside its `change` list that is not a test file of its unit is named `outside its card: <path>` and the check is red; when git cannot list the files it fails closed. `childcost` (Sonnet, #267): the hook keeps a child's whole-session record from the answer of `get_session` or `archive_session` (`utils/ledger/childcost.py`, `pl_notes` of kind `child.cost`, a new row each time, the newest read): tokens by type under the served model and the platform's `cost_usd`; `ledger.cost_report` takes it first, with the tool calls of the handback's `Usage:` line. `pricecard` (Sonnet, #269): a message's cache writes are kept by lifetime (`cache_write_1h` priced 2 times the input price, `cache_write` 1.25 times); a Haiku 5.5 message whose prompt is over 100K tokens is kept under its long card (`claude-haiku-5-5:long`, $0.50 and $2.50); `usage_backfill` with write true gives kept messages their 1-hour part and adds each missing price row. `bellcall` (Haiku, #268): the wake-up line, the check-ins and the started answer name the doorbell's shell command with the real path of `anchor.py` (`autopilot.SHELL_CALL`, its one owner). #265, the parent's own: the orchestrate and work skills and the handover |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -475,6 +476,27 @@ name the MCP doorbell. Left for after this merge, outside the repository: `cli l
 and removal with the user's Allow) and the user's cost page, made by one `cost_report` call and republished behind its
 password.
 
+**Plan 120, live: the card guarded, true costs** (2026-11-26, `cardscope`, `childcost` and `pricecard` Sonnet,
+`bellcall` Haiku): three children ran at once; pricecard started when childcost was accepted, from the newer main, since
+both change `costs.py`, and merged with no conflict. The parent ran every check alone from the shell door and read the
+code before accepting. Three were sent back once, each taking its fix order in the same session. cardscope failed open:
+when git could not list the branch's files it named none, so the check stayed green; a gate fails closed. childcost's
+tests fed a made-up answer: the platform's real record names `cache_read_tokens`, `cache_write_tokens` and
+`last_served_model`, so cache tokens and the model were lost; it also set the tool calls to 0 and deleted older
+`pl_notes` rows (the ledger only grows). pricecard's `seed_prices` filled `pl_prices` only when it was empty, so this
+ledger would never get the 1-hour and long-card prices. The prices come from the API reference (cached 2026-11-03):
+Sonnet 5.5 $2 and $10, cache read $0.10; Opus 5.5 $4 and $20, cache read $0.20; Haiku 5.5 $0.10 and $0.50 up to a
+100K-token prompt, $0.50 and $2.50 above; a cache write costs 1.25 times the input price for 5 minutes and 2 times for 1
+hour. The harness priced every cache write at the 5-minute rate and Haiku always on its short card: plan 119's four
+children showed $3.34 where the platform's records of their sessions say $6.44. Seen live on release 114c5abea47d:
+the shell door took an `orchestra reject` whose JSON held the word `git` (doorguard). The wake-up line now names the
+shell doorbell, whose autopilot accepts a green child unread: for a child whose card touches a gate, ring through MCP
+and read its code first (the orchestrate skill says so). Not checked by the children: a check red on a real change
+outside a card; a record kept from a real archive answer; the anchor path from a release folder; the 1-hour refill
+on this machine's transcripts. Left for after this merge, outside the repository: `cli live update`, `get_session` of
+the plan 116, 119 and 120 children, `usage_backfill` with write true, and the user's cost page republished behind its
+password.
+
 ## What comes next, in this order
 
 1. **Publish main right after the children merge**: run `cli live update` (on main) once the children are merged, so
@@ -486,12 +508,13 @@ password.
 2. **Autopilot: what is left** (part 3a works end to end since plan 109): see in the next plan with children that
    uploads by file reference (plan 110) land whole (Drive's size equals the local file's) and are no longer refused
    as exfiltration; and see a `plan.merge` that waits for GitHub (plan 109) when GitHub is slow after a push.
-3. **The plan after 119** (what is left of the debt): the check compares a child's changed files with the card the
-   user approved (a child holds the same order key, so it could sign its own order); the wake-up line and the check-in
-   name the shell doorbell, not the MCP one; `git_cli.py` reads a quoted `git` as text, as the shell guard now does. See
-   live: a copy from a folder with no repository lands in the harness project's `sessions/`; a child makes no second
-   `AISDLC` folder; a child started on the plan 119 release takes an order whose words hold angle brackets (a child on
-   an older release still wants the very next round and its words plain).
+3. **The plan after 120**: a card that touches a gate says so, and the shell doorbell's autopilot then checks it but
+   leaves the accept to the parent, who reads its code; a child still holds the order key (since plan 120 its code is
+   judged against the card, so an order it signs cannot widen its files: a key per child would close it); a heredoc
+   holding the word `git` stays refused as unread (plan 120 left it: it touches a security guard). See live: a check
+   red on a change outside a card; a child's record kept from a real `archive_session` answer; a copy from a folder
+   with no repository in the harness project's `sessions/`; no second `AISDLC` folder. A nit: `AC_WORD =re.compile` in
+   `utils/orchestra/proof.py` lacks a space.
 4. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 5. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
