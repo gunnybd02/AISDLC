@@ -42,6 +42,7 @@ class ChildCostTest(unittest.TestCase):
         """p120.childcost.ac1: AC1: a get_session or archive_session answer for a child's session keeps its whole-session
         tokens by type and cost_usd."""
         for tool in (GET, ARCHIVE):
+            self.port.write(lambda con, rec: con.execute("DELETE FROM pl_notes WHERE kind = ?", (childcost.KIND,)))
             self.see(tool, KID, answer(KID))
             self.assertEqual(self.kept(), [{"target": "20/kid1", "cost_usd": 1.5, "tokens": {SONNET: {
                 "input": 1000, "output": 200, "cache_read": 5000, "cache_write": 300}}}])
@@ -51,11 +52,13 @@ class ChildCostTest(unittest.TestCase):
         answer with no usage, keeps nothing."""
         self.see(GET, KID, answer(KID, cost=1.0))
         self.see(GET, KID, answer(KID, cost=2.5))
-        self.assertEqual([k["cost_usd"] for k in self.kept()], [2.5])
+        self.assertEqual(childcost.record(self.port, 20, "kid1")["cost_usd"], 2.5)  # the newest row is read
+        self.assertEqual(len(self.kept()), 2)  # the ledger only grows: the older row stays
         self.see(GET, OTHER, answer(OTHER, cost=9.0))
         self.see(GET, KID, json.dumps({"session_id": KID, "title": "no usage"}))
         self.see("mcp__claude-code-remote__list_sessions", KID, answer(KID, cost=7.0))
-        self.assertEqual([k["cost_usd"] for k in self.kept()], [2.5])
+        self.assertEqual(len(self.kept()), 2)
+        self.assertEqual(childcost.record(self.port, 20, "kid1")["cost_usd"], 2.5)
 
     def test_p120_ac3_only_numbers_and_the_model_id_are_read_and_the_answer_may_sit_in_other_text(self):
         """p120.childcost.ac3: AC3: only numbers and the model id are read from the answer, which may sit inside other
@@ -81,6 +84,35 @@ class ChildCostTest(unittest.TestCase):
         self.assertEqual(kid["usd"], 4.75)  # the record's cost_usd, not the list price of its tokens
         self.assertEqual(kid["tokens"], {"input": 1000, "output": 200, "cache_read": 5000, "cache_write": 300})
         self.assertAlmostEqual(self.row()["usd"], 4.75)
+
+    def test_p120_ac1_the_real_answer_shape_gives_tokens_by_type_model_cost_and_the_handbacks_tool_calls(self):
+        """p120.childcost.ac1: AC1: the platform's real answer (ccr: id, configured_model, session_context,
+        external_metadata with last_served_model and usage), bare or inside other text, keeps tokens by type, the
+        model and cost_usd; the page keeps the tool calls of the handback."""
+        real = {"ccr": {"id": KID, "title": "words", "configured_model": "sonnet",
+                        "session_context": {"model": "claude-opus-5-5"},
+                        "external_metadata": {"last_served_model": SONNET, "usage": {
+                            "input_tokens": 612, "output_tokens": 29664, "cache_read_tokens": 7336751,
+                            "cache_write_tokens": 110925, "cost_usd": 1.78469094}}}}
+        self.port.write(lambda con, rec: con.execute(
+            "INSERT INTO pl_notes (uid, kind, target, key, text, why, sid, at) VALUES ('h', 'child.comment', 'c', 'kid1', ?, '', '', 6000)",
+            (json.dumps({"from": "kid1", "body": "Usage: " + json.dumps({"tokens": {SONNET: {"input": 1}}, "toolCalls": 42})}),)))
+        for text in (json.dumps(real), "Session read:\n" + json.dumps(real, indent=2) + "\nDone."):
+            self.see(ARCHIVE, KID, text)
+            kept = childcost.record(self.port, 20, "kid1")
+            self.assertEqual(kept["tokens"], {SONNET: {"input": 612, "output": 29664, "cache_read": 7336751,
+                                                       "cache_write": 110925}})
+            self.assertEqual(kept["cost_usd"], 1.78469094)
+            kid = self.row()["kid"]
+            self.assertEqual(kid["tokens"], {"input": 612, "output": 29664, "cache_read": 7336751, "cache_write": 110925})
+            self.assertEqual((kid["usd"], kid["toolCalls"]), (1.784691, 42))
+        # without last_served_model the configured model, then the session context's, is the model
+        del real["ccr"]["external_metadata"]["last_served_model"]
+        self.see(GET, KID, json.dumps(real))
+        self.assertEqual(list(childcost.record(self.port, 20, "kid1")["tokens"]), ["sonnet"])
+        del real["ccr"]["configured_model"]
+        self.see(GET, KID, json.dumps(real))
+        self.assertEqual(list(childcost.record(self.port, 20, "kid1")["tokens"]), ["claude-opus-5-5"])
 
     def row(self):
         return next(r for r in costs.report(self.port) if r["child"] == "kid1")

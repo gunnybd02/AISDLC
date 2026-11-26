@@ -2,7 +2,7 @@
 
 The answer of either tool for a child's session holds the session's tokens by type and its cost_usd. The harness keeps
 one record per child (pl_notes kind child.cost, target "plan/name", text JSON {tokens: {model: {type: n}}, cost_usd});
-a newer answer replaces the older. A session that is no child's, or an answer with no usage, keeps nothing.
+a newer answer is a new row and the newest is read (the ledger only grows). A session that is no child's, or an answer with no usage, keeps nothing.
 Only numbers and the model id are read from the answer (which may sit inside other text); none of its words are kept.
 costs.report takes this record first, and the child's USD on the cost page is its cost_usd."""
 from __future__ import annotations
@@ -18,7 +18,8 @@ KIND = "child.cost"
 TOOLS = ("__get_session", "__archive_session")
 KINDS = {"input_tokens": "input", "output_tokens": "output", "cache_creation_input_tokens": "cache_write",
          "cache_read_input_tokens": "cache_read", "input": "input", "output": "output", "cache_write": "cache_write",
-         "cache_read": "cache_read", "cache_creation": "cache_write"}
+         "cache_read": "cache_read", "cache_creation": "cache_write", "cache_read_tokens": "cache_read",
+         "cache_write_tokens": "cache_write"}
 SESSION = re.compile(r"^session_[0-9A-Za-z]{8,}$")
 MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,63}$")
 
@@ -60,22 +61,28 @@ def walk(value: Any) -> list[dict[str, Any]]:
 
 
 def read(response: Any) -> list[dict[str, Any]]:
-    """The records an answer holds: [{sid, model, tokens: {type: n}, cost_usd}], numbers and the model id only."""
+    """The records an answer holds: [{sid, model, tokens: {type: n}, cost_usd}], numbers and the model id only.
+
+    The platform's answer is {id, configured_model, session_context: {model}, external_metadata: {last_served_model,
+    usage: {input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd}}}, maybe inside other text."""
     text = response if isinstance(response, str) else json.dumps(response)
     out = []
     for top in objects(text):
         for d in walk(top):
-            usage = d.get("usage")
+            meta = d.get("external_metadata") if isinstance(d.get("external_metadata"), dict) else d
+            usage = meta.get("usage")
             if not isinstance(usage, dict):
                 continue
             tokens = {KINDS[k]: int(n) for k, v in usage.items() if k in KINDS and (n := number(v)) and n > 0}
-            cost = number(d.get("cost_usd"))
+            cost = number(usage.get("cost_usd"))
             if cost is None:
-                cost = number(usage.get("cost_usd"))
+                cost = number(d.get("cost_usd"))
             if not tokens and not cost:
                 continue
             sid = next((v for v in (d.get("session_id"), d.get("id")) if isinstance(v, str) and SESSION.match(v)), "")
-            model = next((v for v in (d.get("model"), usage.get("model")) if isinstance(v, str) and MODEL.match(v)), "")
+            context = d.get("session_context") if isinstance(d.get("session_context"), dict) else {}
+            model = next((v for v in (meta.get("last_served_model"), d.get("configured_model"), context.get("model"),
+                                      d.get("model"), usage.get("model")) if isinstance(v, str) and MODEL.match(v)), "")
             out.append({"sid": sid, "model": model, "tokens": tokens, "cost_usd": cost or 0.0})
     return out
 
@@ -90,7 +97,7 @@ def owner(port: Any, sid: str) -> Optional[str]:
 
 
 def keep(port: Any, event: Any) -> list[str]:
-    """After a get_session or archive_session of a child's session: keep its record, replacing the older.
+    """After a get_session or archive_session of a child's session: keep its record as a new row; the newest is the child's record.
 
     Args:
         port: the ledger port.
@@ -110,7 +117,6 @@ def keep(port: Any, event: Any) -> list[str]:
         at = int(time.time() * 1000)
 
         def write(con: Any, _rec: Any, target: str = target, body: dict = body, at: int = at) -> None:
-            con.execute("DELETE FROM pl_notes WHERE kind = ? AND target = ?", (KIND, target))
             note(con, KIND, target, "cost", json.dumps(body, sort_keys=True), None, at)
         port.write(write)
         break

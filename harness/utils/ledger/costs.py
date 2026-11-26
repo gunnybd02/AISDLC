@@ -348,7 +348,8 @@ def report(port: Any) -> list[dict[str, Any]]:
     for r in rows:
         kept = childcost.record(port, r["plan"], r["child"]) if r["child"] else None
         if kept:  # the platform's record of the whole session comes first; its cost_usd is the child's USD
-            r["kid"] = split(kept)
+            handed = child_use(port, r["plan"], r["child"]) or empty()  # the record has no tool calls: the handback's or copy's
+            r["kid"] = {**split(kept), "toolCalls": handed["toolCalls"]}
         elif r["child"]:
             r["kid"] = child_use(port, r["plan"], r["child"]) or empty()
         r["parent"], r["kid"] = totals(r.pop("use")), totals(r["kid"])
