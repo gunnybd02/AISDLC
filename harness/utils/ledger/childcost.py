@@ -13,6 +13,7 @@ import time
 from typing import Any, Optional
 
 from harness.utils.ledger.store import note
+from harness.utils.orchestra import doorbell
 
 KIND = "child.cost"
 TOOLS = ("__get_session", "__archive_session")
@@ -65,9 +66,12 @@ def read(response: Any) -> list[dict[str, Any]]:
 
     The platform's answer is {id, configured_model, session_context: {model}, external_metadata: {last_served_model,
     usage: {input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd}}}, maybe inside other text."""
-    text = response if isinstance(response, str) else json.dumps(response)
+    # The answer as it is (a dict, a list of MCP text blocks) plus the JSON found in each of its texts (doorbell.words
+    # reads every text of the answer, however nested); childcost keeps none of those texts, only what it reads from them.
+    tops = [] if isinstance(response, str) else [response]
+    tops += [top for text in doorbell.words(response) for top in objects(text)]
     out = []
-    for top in objects(text):
+    for top in tops:
         for d in walk(top):
             meta = d.get("external_metadata") if isinstance(d.get("external_metadata"), dict) else d
             usage = meta.get("usage")
