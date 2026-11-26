@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Optional, Protocol
 
 from harness.utils.contracts import RULE_ACTIONS, Detector, Event, Finding, Port, Translator, Verdict, waived
 from harness.utils.git.asks import accepts
-from harness.utils.ledger import layout, store
+from harness.utils.ledger import childcost, layout, store
 from harness.utils.plan import stop
 from harness.utils.plan.files import allows, relative
 from harness.utils.plan.approval import approvals
@@ -188,6 +188,7 @@ class Act:
             notes += merges.used(self.port, event)  # a merge ran: its pass is used
             notes += sessions.accepts(self.port, facts.get("answers") or {})  # the user allows one costly session
             notes += sessions.used(self.port, event)  # a session opened: its pass is used
+            notes += childcost.keep(self.port, event)  # a child's whole session as the platform records it
             notes += crew.autostart(self.port, event)  # the child spawn's call opened runs from the answer
             notes += orders.sent_seen(self.port, event)  # a parent sent a child its signed order
             notes += orders.arrived(self.port, event)  # a child read its notifications: an order may be in them
