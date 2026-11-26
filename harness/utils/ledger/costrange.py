@@ -5,9 +5,11 @@ Drive copies (docs/12-ledger.md). It asks no model: it reads rows and adds numbe
   end are UTC times in ms, both inside the range.
 - A parent's tokens and tool calls count only when spent in the range (each message's own time, each call's own time).
   A row is listed when it has cost in the range.
-- A child counts with its whole platform record (childcost.record) when its session began in the range, with its tool
-  calls as costs.report gives (its handback's or kept copy's); with no record, the handback's or copy's usage as
-  costs.report gives.
+- A child's cost is its whole platform record (childcost.record), with its tool calls as costs.report gives (its
+  handback's or kept copy's); with no record, the handback's or copy's usage as costs.report gives. It is spread over
+  the time the child worked: from each running, rejected or answered row of its story to the next row (worked), cut at
+  midnight UTC and at the range's ends (shares). Each day and the range take their part, and the parts of all time add
+  up to the whole. A child with no working time counts whole on the day its story began.
 - A plan's own cost lands on the same row as in costs.report: its last MR that is not a child's.
 - With memory true the rows are read, read only, from the memory beside the ledger (join.memory_of), never the ledger.
 - A row: mr, date, title, mode, plan, child, task, p_in, p_out, p_read, p_write, p_tools, p_usd, c_in, c_out, c_read,
@@ -23,6 +25,8 @@ from harness.utils.ledger.db import LedgerError
 from harness.utils.ledger.join import memory_of
 
 DAY = "strftime('%Y-%m-%d', {at} / 1000, 'unixepoch')"
+DAY_MS = 86400000
+WORKING = ("running", "rejected", "answered")  # a child works from these rows to its story's next row
 
 
 class MemoryPort:
@@ -101,10 +105,45 @@ def loose_spent(port: Any, start: int, end: int) -> dict[str, dict[str, Any]]:
     return spent(port, "{col} IS NULL OR {col} = 0", (), start, end, loose=True)
 
 
-def began(port: Any, plan: Any, child: str) -> int:
-    """When a child's session began: the first time the story kept it (0 when it never did)."""
-    r = port.rows("SELECT MIN(at) AS at FROM pl_children WHERE plan_id = ? AND name = ?", (plan, child))
-    return int(r[0]["at"] or 0) if r and r[0]["at"] is not None else 0
+def worked(port: Any, plan: Any, child: str) -> list[tuple[int, int]]:
+    """A child's working stretches in ms: from each running, rejected or answered row of its story to the next row; a
+    stretch with no next row ends where it starts. A story with no such row gives its first row as one moment; a child
+    with no story gives none."""
+    story = port.rows("SELECT state, at FROM pl_children WHERE plan_id = ? AND name = ? ORDER BY at", (plan, child))
+    times = [int(r["at"] or 0) for r in story]
+    out = [(at, times[i + 1] if i + 1 < len(times) else at) for i, at in enumerate(times) if story[i]["state"] in WORKING]
+    if not out and times:
+        out = [(times[0], times[0])]
+    return out
+
+
+def shares(stretches: list[tuple[int, int]], start: int, end: int) -> dict[str, float]:
+    """{UTC day: part of the whole} for the work inside the range start to end (ms, both inside).
+
+    Each stretch is cut at midnight UTC and at the range's ends; a day's part is its working time over all the working
+    time, so the parts of all time add up to 1. With no working time, the whole lies on the day of the first moment
+    when that moment is in the range.
+    """
+    if not stretches:
+        return {}
+    total = sum(b - a for a, b in stretches)
+    if total <= 0:
+        at = stretches[0][0]
+        return {day(at): 1.0} if start <= at <= end else {}
+    out: dict[str, float] = {}
+    for a, b in stretches:
+        a, b = max(a, start), min(b, end + 1)  # end is the range's last ms
+        while a < b:
+            cut = min(b, (a // DAY_MS + 1) * DAY_MS)  # the next midnight UTC, or the stretch's end
+            out[day(a)] = out.get(day(a), 0.0) + (cut - a) / total
+            a = cut
+    return out
+
+
+def scaled(whole: dict[str, Any], part: float) -> dict[str, Any]:
+    """A child's totals ({tokens, toolCalls, usd}) times its part in the range: counts rounded, USD to 6 places."""
+    return {"tokens": {k: round(n * part) for k, n in whole["tokens"].items()}, "toolCalls": round(whole["toolCalls"] * part),
+            "usd": round(whole["usd"] * part, 6)}
 
 
 def kid_cost(port: Any, plan: Any, child: str) -> tuple[dict[str, Any], float | None]:
@@ -179,19 +218,20 @@ def collect(port: Any, start: int, end: int, memory: bool = False) -> dict[str, 
             for u in by_day.values():
                 merge(use, u)
         kid, cost = costs.empty(), None
-        child_day = ""
-        if r["child"] and start <= began(port, r["plan"], r["child"]) <= end:
+        part = shares(worked(port, r["plan"], r["child"]), start, end) if r["child"] else {}
+        if part:
             kid, cost = kid_cost(port, r["plan"], r["child"])
-            child_day = day(began(port, r["plan"], r["child"]))
-        parent, kids = costs.totals(use), costs.totals(kid)
+        parent, whole = costs.totals(use), costs.totals(kid)
         if cost is not None:
-            kids["usd"] = cost
+            whole["usd"] = cost
+        kids = scaled(whole, sum(part.values())) if part else whole
         if not (parent["tokens"] or parent["toolCalls"] or kids["tokens"] or kids["toolCalls"] or kids["usd"]):
             continue  # no cost in the range: not listed
         for d, u in by_day.items():
             bucket(d)["parent_usd"] += costs.totals(u)["usd"]
-        if child_day:
-            bucket(child_day)["child_usd"] += kids["usd"]
+        for d, f in part.items():
+            if d:
+                bucket(d)["child_usd"] += whole["usd"] * f
         p, c = parent["tokens"], kids["tokens"]
         out.append({
             "mr": r["mr"], "date": day(r["at"]), "title": r["title"], "mode": r["mode"], "plan": r["plan"],

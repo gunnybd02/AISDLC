@@ -20,8 +20,10 @@ data. The answer gives the totals and the calls that publish the page.
 ## What it reads
 - **GitHub first.** With the live ledger it reads the repository's merged pull requests from GitHub and keeps each once
   in the ledger. A GitHub that cannot be read is said in the answer, and the page is made from the ledger.
-- **Parent and child.** A parent's tokens and tool calls count only when spent in the range. A child counts with its whole
-  platform record when its session began in the range. A plan's own cost counts once, on its last MR.
+- **Parent and child.** A parent's tokens and tool calls count only when spent in the range. A child's platform record
+  is spread over the time it worked (from each running, rejected or answered row of its story to the next row), cut at
+  midnight UTC: each day and the range take their part, so a child working across midnight counts on both days. A
+  child with no working time counts whole on the day its story began. A plan's own cost counts once, on its last MR.
 
 ## Joining Drive copies in a new session
 A new session's ledger is empty. To report on the work of older sessions, join their copies first:

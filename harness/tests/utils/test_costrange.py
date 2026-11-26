@@ -1,5 +1,5 @@
-"""The mr_cost data for a time range (utils/ledger/costrange.py): a parent's cost in range, a child's whole record when it
-began in range, the memory joined from Drive copies, and the shape of the data."""
+"""The mr_cost data for a time range (utils/ledger/costrange.py): a parent's cost in range, a child's record spread over
+the time it worked, the memory joined from Drive copies, and the shape of the data."""
 import json
 import unittest
 
@@ -40,6 +40,15 @@ class CostRangeTest(unittest.TestCase):
 
     def by_mr(self, data):
         return {r["mr"] or r["title"]: r for r in data["rows"]}
+
+    def story(self, *rows):
+        """Give kid this story instead: rows of (state, at)."""
+        def write(con, rec):
+            con.execute("DELETE FROM pl_children WHERE name = 'kid'")
+            for i, (state, at) in enumerate(rows):
+                con.execute("INSERT INTO pl_children (uid, plan_id, name, unit, state, round, sid, model, goal, ac, at) "
+                            "VALUES (?, 10, 'kid', 'u', ?, 0, '', '', '', '', ?)", (f"k{i}", state, at))
+        self.port.write(write)
 
     def test_p123_ac1_collect_gives_the_data_for_the_utc_range(self):
         """p123.costrange.ac1: AC1: costrange.collect(port, start, end) gives the mr_cost data for UTC times start to end in
@@ -116,6 +125,38 @@ class CostRangeTest(unittest.TestCase):
         <to day>' (plan 124: day(0) is empty, so the title read 'MR cost 0 to ...')."""
         self.assertEqual(costrange.collect(self.port, 0, D2 + DAY - 1)["title"], "MR cost up to 2026-01-02")
         self.assertEqual(costrange.collect(self.port, D1, D2 + DAY - 1)["title"], "MR cost 2026-01-01 to 2026-01-02")
+
+    def test_s1_costrange_spread_a_childs_cost_splits_at_midnight_over_the_time_it_worked(self):
+        """s1.costrange.spread: a child's cost is spread over its working stretches, cut at midnight UTC: each day and a
+        range take their share, a wait between rounds takes none, and the shares add up to the whole (plan 125)."""
+        hour = 3600000
+        # works 23:00 to 01:00 across midnight (1 h each day), waits 01:00 to 03:00, works again 03:00 to 05:00 on day 2
+        self.story(("pending", D2 - 3 * hour), ("running", D2 - hour), ("checked", D2 + hour), ("rejected", D2 + 3 * hour),
+                   ("checked", D2 + 5 * hour), ("accepted", D2 + 6 * hour))
+        self.assertEqual(costrange.worked(self.port, 10, "kid"), [(D2 - hour, D2 + hour), (D2 + 3 * hour, D2 + 5 * hour)])
+        day1 = self.by_mr(costrange.collect(self.port, D1, D1 + DAY - 1))["2"]
+        self.assertEqual((day1["c_in"], day1["c_out"], day1["c_tools"]), (250000, 25000, 2))  # a quarter of the work
+        self.assertAlmostEqual(day1["c_usd"], 3.5 / 4)
+        day2 = self.by_mr(costrange.collect(self.port, D2, D2 + DAY - 1))["2"]
+        self.assertEqual((day2["c_in"], day2["c_out"], day2["c_tools"]), (750000, 75000, 5))
+        self.assertAlmostEqual(day2["c_usd"], 3.5 * 3 / 4)
+        both = costrange.collect(self.port, D1, D2 + DAY - 1)
+        self.assertAlmostEqual(self.by_mr(both)["2"]["c_usd"], 3.5)  # the record, whole
+        self.assertEqual([round(d["child_usd"], 6) for d in both["days"]], [0.875, 2.625])
+        self.assertNotIn("2", self.by_mr(costrange.collect(self.port, D2 + hour, D2 + 3 * hour - 1)))  # the wait: no work
+        self.assertEqual(costrange.shares([(D2 - hour, D2 + hour)], D2 - hour, D2 + hour - 1),
+                         {"2026-01-01": 0.5, "2026-01-02": 0.5})
+
+    def test_s1_costrange_instant_a_child_with_no_working_time_counts_whole_on_the_day_its_story_began(self):
+        """s1.costrange.instant: a child with no working time keeps its whole cost on the day its story began, as before
+        (plan 125); a child with no story has none."""
+        self.story(("pending", D2 + 1000))
+        self.assertEqual(costrange.worked(self.port, 10, "kid"), [(D2 + 1000, D2 + 1000)])
+        self.assertEqual(costrange.worked(self.port, 10, "nobody"), [])
+        self.assertAlmostEqual(self.by_mr(costrange.collect(self.port, D2, D2 + DAY - 1))["2"]["c_usd"], 3.5)
+        self.assertEqual(costrange.collect(self.port, D1, D1 + DAY - 1)["child_usd"], 0)
+        self.story(("running", D2 + 1000))  # still running: its stretch ends where it starts
+        self.assertEqual(costrange.shares(costrange.worked(self.port, 10, "kid"), D2, D2 + DAY - 1), {"2026-01-02": 1.0})
 
 
 if __name__ == "__main__":

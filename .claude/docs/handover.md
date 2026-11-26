@@ -219,6 +219,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #275 | Plan 122, the parent's own, no children: `costs.totals` prices each token type first, then adds `cache_write_1h` to `cache_write` in a row's counts, since the page shows four token types; before it, the parent cache-write column read 0 once every write was kept as 1 hour (the USD was right) |
 | #280-#282 | Plan 123, the report block, three children (notes below). `pagefill` (Haiku, #280): `utils/report/page.py` fills a predefined template file with a data dict, with no model, in one pass (`{{key}}` escaped, `{{usd:key}}`, `{{int:key}}`, `<!--each key-->` blocks; a missing key raises `PageError`); `utils/report/templates/mr_cost.html` is the user's cost page; `page.write` puts `<name>.html` and `<name>.json` in `.harness-export/report/`. `costrange` (Sonnet, #281): `utils/ledger/costrange.collect(port, start, end, memory)` gives the mr_cost data of a UTC range: a parent's tokens and tool calls by the time they were spent, a child with its whole platform record when its session began in the range, read from the live ledger or, with memory true, from the memory `ledger.join` made of Drive copies. `reportblock` (Sonnet, #282): the `report` block, `run("report", "mr_cost", {from, to, slug})` writes the page in one call and answers the totals and the publish calls (`index.html` only); the `report` skill; `ledger.cost_report` and `utils/ledger/costpage.py` are gone. #279, the parent's own: the handover |
 | #283 | Plan 124, the parent's own, no children: an all-time `report.mr_cost` page (no `from`) is titled `MR cost up to <end day>`, since `day(0)` is empty and the title read `MR cost 0 to 2026-11-26`; a range keeps `MR cost <from day> to <to day>` |
+| #284 | Plan 125, the parent's own, no children: a range report spreads a child's cost over the time it worked, `costrange.worked` (from each running, rejected or answered row of its story to the next row) cut at midnight UTC by `costrange.shares`; each day and the range take their part of its platform record, so a child working across midnight counts on both days. A child with no working time counts whole on the day its story began, as before. 0 of the 76 children so far crossed midnight UTC, so the pages did not change |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -559,8 +560,9 @@ platform records (pagefill $0.84, costrange $1.36, reportblock $1.33). The all-t
    `utils/orchestra/proof.py` lacks a space. From plans 121 and 122: `check` keeps a child's handback comment, so the
    tool calls of its `Usage:` line reach the page without the doorbell; a child restarted in a second session keeps
    one record, so its two sessions should add up. From plan 123: more report tools, each one data function beside its
-   owner and one template in `utils/report/templates/`, joined in the `report` block; a range report cuts a child by
-   its session's start, so a child that ran across midnight counts on one day only.
+   owner and one template in `utils/report/templates/`, joined in the `report` block. From plan 125: a child that
+   worked across midnight UTC is split as if it spent evenly over its working time (an estimate), and its stretch ends
+   at the parent's check, not its handback: a handback row in its story would end it there.
 4. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 5. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
