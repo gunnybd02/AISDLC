@@ -226,25 +226,25 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
         proof.keep(port, sid, name, root, by_ac) if by_ac else None  # no locked test: keep what proved each AC
         base_sha, bad = merged_with(folder, into), {}
         older = [] if card.get("acTests") else proof.older(folder, base_sha, said["sha"], str(unit.get("path", ".")))
+        out = proof.outside(folder, base_sha, said["sha"], card, str(unit.get("path", ".")))  # locked or not
         if card.get("acTests"):  # the parent's own copy judges it, whatever the branch holds
             for test in card["acTests"]:
                 (Path(root) / test).write_text(own[test], encoding="utf-8")
-            missing = []
-            ok, tail = rerun(root, command, list(card["acTests"]), int(timeout_min) * 60)
+            missing, (ok, tail) = [], rerun(root, command, list(card["acTests"]), int(timeout_min) * 60)
         else:
             missing = covered(receipt, card)
             ok, bad, tail = proof.judge(root, command, by_ac, older, int(timeout_min) * 60)
-    green = ok and not missing and not dirty and not touched and receipt.get("verify") == "ok"
+    green = ok and not missing and not dirty and not touched and not out and receipt.get("verify") == "ok"
     place = f"in the {unit.get('path', '.')} folder of {ref} merged with the newest {into}: {'green' if ok else 'RED'}."
     if card.get("acTests"):
-        state = "CHANGED on the branch (red; the parent's own copy ran): " + ", ".join(touched) if touched else \
-            "unchanged"
+        state = "CHANGED on the branch (red; the parent's own copy ran): " + ", ".join(touched) if touched else "unchanged"
         how = "they run alone" if any("{test}" in w for w in command) else "the unit's suite, which holds them, runs"
         lines = [f"The locked acceptance tests are {state}; {how} {place}"]
     else:
         lines = [f"AC {len(card['ac']) - len(missing)} of {len(card['ac'])} covered by a registered behaviour; the "
                  f"tests run again {place}"] + proof.lines(bad, older, command)
     lines += [f"missing: AC{n}" for n in missing] + [f"uncommitted at handback: {f}" for f in dirty]
+    lines += [f"outside its card: {p}" for p in out]
     lines += [] if receipt.get("verify") == "ok" else [f"the child's own verify was {receipt.get('verify')}"]
     lines += [f"refused (nobody could answer): {r}" for r in receipt.get("refused", [])]
     if not ok:
