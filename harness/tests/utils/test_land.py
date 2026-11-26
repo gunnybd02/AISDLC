@@ -1,5 +1,6 @@
 """orchestra part 3: accept merges each green child into its base at the tested commit (a fake GitHub that merges
 on the real origin); close ends the delegated plan when every child is merged or forgotten, with no form 2."""
+import json
 import unittest
 
 from harness.utils.contracts import Event
@@ -103,6 +104,37 @@ class LockedLandTest(LockedScenario):
 
 
 class LandTest(Scenario):
+    def notes(self):
+        return [json.loads(r["text"]) for r in self.port.rows(
+            "SELECT text FROM pl_notes WHERE kind = 'mr.merged' ORDER BY at, rowid")]
+
+    def test_ac2_accept_keeps_an_mr_merged_note_with_the_desk_id_and_the_child(self):
+        """AC2: orchestra accept keeps a mr.merged note for the child's MR, with the desk id and the child's name."""
+        github = OrderGitHub(self.repo, comments=self.said)
+        self.hand_back()
+        self.assertIn("Green", self.check())
+        desk = self.port.ticket("s1")["draft"]
+        land.accept(self.port, "s1", "hello", UNITS, github)
+        (note,) = self.notes()
+        self.assertEqual((note["number"], note["repo"], note["child"]), (5, "o/r", "hello"))
+        self.assertEqual(note["desk"], desk)
+        self.assertIsInstance(note["mergedAt"], int)
+
+    def test_ac3_accept_that_github_refuses_keeps_no_note(self):
+        """AC3: a child's merge that GitHub refuses keeps no mr.merged note and the child is not accepted."""
+        github = OrderGitHub(self.repo, comments=self.said)
+        self.hand_back()
+        self.assertIn("Green", self.check())
+
+        def refusing(method, path, fields=None):
+            if method == "PUT":
+                raise GitHubError("gh api PUT: Method Not Allowed (HTTP 405)")
+            return github(method, path, fields)
+        with self.assertRaises(review.ReviewError):
+            land.accept(self.port, "s1", "hello", UNITS, refusing)
+        self.assertEqual(self.notes(), [])
+        self.assertNotEqual(self.port.ticket("s1")["crew"]["hello"].get("state"), "accepted")
+
     def test_accept_merges_at_the_tested_commit_and_tells_the_child_to_stop(self):
         """s4.accept.merge: a moved head or another base is refused; the merge names the tested sha; the merge tool
         on that pull request still needs the user's Allow."""

@@ -254,6 +254,7 @@ def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any]
     except GitHubError as e:
         raise ShipError(f"merge-github: #{number} was not merged ({str(e)[-200:]}): nothing is merged") from e
     merged = str(done.get("sha") or "")
+    land.merged_note(port, sid, ticket, number, found.get("title"), slug)  # the merge is kept: number, plan, desk
     ci = "no CI ran on it: each step's green verify was the check" if state == NONE else "CI green"
     audit(port, sid, ticket, "merge", repo, current(repo) if repo else "", head, remote_ref=f"{slug}#{number}")
     line = f"Merged #{number} into {base} at {head[:12]} ({ci}); merge commit {merged[:12]}."
