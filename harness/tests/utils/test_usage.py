@@ -1,8 +1,10 @@
 """Tokens and cost are recorded from a session's transcript (docs/12-ledger.md): one usage row per message and token
 type, once; the offset moves; the session's model and effort; an llm span per message; the retro views give tokens
 and cost from list prices."""
+import gzip
 import json
 import os
+import sqlite3
 import unittest
 from unittest import mock
 
@@ -10,7 +12,7 @@ from harness.assemble.engine.build import build_runner
 from harness.assemble.engine.ports import LedgerPort
 from harness.hooks.io import HookIO
 from harness.utils.contracts import Event
-from harness.utils.ledger import usage
+from harness.utils.ledger import copies, store, usage
 from harness.tests import tree
 from harness.tests.e2e import copy_tree, git_repo
 from harness.tests.mcp import caller
@@ -109,6 +111,72 @@ class UsageTest(unittest.TestCase):
         expected = (10 * 4.0 + 20 * 20.0 + 100 * 5.0 + 1000000 * 0.10) / 1000000  # tokens x list price, not a bill
         self.assertAlmostEqual(cost, expected, places=9)
 
+    def test_p113_ac1_a_copy_made_mid_turn_holds_the_tokens_up_to_the_export(self):
+        """p113.childusage.ac1: AC1: a copy made mid-turn by ledger export holds the session's tokens up to the export."""
+        self.port.touch_session("s1")
+        into = self.folder / "work"
+        into.mkdir()
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder), store.ENV: "folder-id-123"}):
+            copies.make(self.port, "s1", "turn-end", into)  # mid-turn: no Stop hook has read the transcript yet
+        copy, = (into / ".harness-export").glob("*.db.gz")
+        plain = self.folder / "copy.db"
+        plain.write_bytes(gzip.decompress(copy.read_bytes()))
+        con = sqlite3.connect(plain)
+        try:
+            self.assertEqual(con.execute("SELECT COUNT(DISTINCT message_id), SUM(tokens) FROM pl_usage WHERE sid = 's1'")
+                             .fetchone(), (2, 1000130))
+        finally:
+            con.close()
+
+    def test_p113_ac3_tokens_read_at_an_export_are_not_counted_again_at_the_turn_end(self):
+        """p113.childusage.ac3: AC3: tokens read at an export or a handback are not counted again at the turn's end."""
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder)}):
+            use = self.port.write(lambda con, rec: usage.session_use(con, "s1"))  # the export's read, mid-turn
+            self.assertEqual(use["tokens"], {"claude-haiku-5-5": 1000000, "claude-opus-5-5": 130})
+            self.assertEqual(self.port.write(lambda con, rec: usage.read_session(con, "s1")), 0)  # read again: nothing new
+        event = HookIO.read(json.dumps({"hook_event_name": "Stop", "session_id": "s1", "cwd": str(self.repo),
+                                        "transcript_path": str(self.path)}))
+        build_runner(self.claude_dir).run(event)  # the turn's end reads the same transcript
+        self.assertEqual(self.rows("SELECT COUNT(*), SUM(tokens) FROM pl_usage WHERE sid = 's1'"), [(4, 1000130)])
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM pl_spans WHERE sid = 's1' AND kind = 'llm'"), [(2,)])
+
+    def test_a_reply_written_in_parts_counts_once_at_its_final_tokens(self):
+        """A reply whose later lines are written after a read: its rows take the final counts, once."""
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder)}):
+            self.port.write(lambda con, rec: usage.session_use(con, "s1"))
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(reply("msg_5", at="2026-11-16T10:07:00.000Z", input_tokens=7, output_tokens=3) + "\n")
+            self.assertEqual(self.port.write(lambda con, rec: usage.read_session(con, "s1")), 1)
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(reply("msg_5", at="2026-11-16T10:07:00.000Z", input_tokens=7, output_tokens=9) + "\n")
+            self.assertEqual(self.port.write(lambda con, rec: usage.read_session(con, "s1")), 0)  # not a second message
+        self.assertEqual(self.rows("SELECT token_type, tokens FROM pl_usage WHERE message_id = 'msg_5' ORDER BY token_type"),
+                         [("input", 7), ("output", 9)])
+
+    def test_p113_ac2_the_handback_ends_with_the_usage_line(self):
+        """p113.childusage.ac2: AC2: a handback comment ends with a line Usage: {json} of tokens per model and the count
+        of tool calls."""
+        from harness.tests.utils.test_work import ALLOW, CARD, PR, REPORT, Talk, git
+        from harness.utils.orchestra import brief, work
+        from harness.tests.utils.watching import bound
+        port, github = self.port, Talk()
+        origin = tree(self, {})
+        git(origin, "init", "-q", "--bare")
+        git(self.repo, "remote", "add", "origin", str(origin))
+        bound(port, Event("UserPromptSubmit", "", {"prompt": brief.brief(7, "pd-x", CARD, "session_p1", rounds=3,
+                                                                         pr=PR)}, "c1", str(self.repo)), {}, ALLOW)
+        work.take(port, "c1", str(self.repo))
+        self.path.rename(self.path.with_name("c1.jsonl"))  # the child's transcript, read at its handback
+        self.path = self.path.with_name("c1.jsonl")
+        port.write(lambda con, rec: [con.execute(
+            "INSERT INTO act_tool_calls (sid, agent, tool, service, at, plan_id, uid) VALUES ('c1', '', 'Bash', '', 1, 0, ?)",
+            (uid,)) for uid in ("u1", "u2")])
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder)}):
+            work.handback(port, "c1", REPORT, lambda *a: ALLOW, lambda *a: ALLOW, github)
+        words = github.posts[0]["body"].split("\n\n")
+        self.assertTrue(words[-2].startswith("Usage: "), words[-2])  # the words end with it; the marker follows
+        self.assertEqual(json.loads(words[-2][len("Usage: "):]), {"tokens": {"claude-haiku-5-5": 1000000,
+                                                                              "claude-opus-5-5": 130}, "toolCalls": 2})
 
     def test_with_write_the_backfill_reports_what_it_wrote(self):
         run = caller(self.claude_dir)
