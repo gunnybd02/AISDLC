@@ -24,7 +24,8 @@ from harness.utils.git.facts import top
 from harness.utils.git.github import GitHubError, repo_of
 from harness.utils.forge import fill
 from harness.utils.git.run import git
-from harness.utils.ledger import layout, store
+from harness.utils.ledger import layout, places, store
+from harness.utils.ledger.db import LedgerError
 from harness.utils.ledger.export import FOLDER
 from harness.utils.ledger.recorder import Recorder
 from harness.utils.orchestra import cardsync, crew, locked
@@ -225,7 +226,10 @@ def write_ticket(port: PlanStore, sid: str, into: str) -> dict[str, dict[str, st
     rows = port.rows("SELECT at FROM pl_plan_events WHERE plan_id = ? AND event = 'approved' ORDER BY at DESC LIMIT 1",
                      (ticket["draft"],))
     approved_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(rows[0]["at"] / 1000)) if rows else ""
-    folder = Path(into) / FOLDER
+    try:  # the Drive tool reads only from the session's working folder, also when this runs from the clone
+        folder = places.working_folder(port, sid, into) / FOLDER
+    except LedgerError as e:
+        raise IssueError(str(e)) from e
     folder.mkdir(parents=True, exist_ok=True)
     if not (folder / ".gitignore").exists():
         (folder / ".gitignore").write_text("*\n", encoding="utf-8")

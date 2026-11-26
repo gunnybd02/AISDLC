@@ -10,7 +10,7 @@ from pathlib import Path
 
 from harness.utils.git.branches import current
 from harness.utils.git.facts import top
-from harness.utils.ledger import layout, store, usage
+from harness.utils.ledger import layout, places, store, usage
 from harness.utils.forge import fill
 from harness.utils.ledger.export import FOLDER, kept_call, snapshot, upload_call
 from harness.utils.orchestra import crew
@@ -52,6 +52,7 @@ def make(port: PlanStore, sid: str, reason: str, into: str | Path, folder: str =
         LedgerError: the copy cannot be made.
     """
     folder = folder or store.folder()
+    into = places.working_folder(port, sid, into)  # the Drive tool reads only from the session's working folder
     ticket = port.ticket(sid) if sid else None
     at = where(into)
     scope, path = layout.scope_path(ticket, reason, at.get("repo", ""))
@@ -87,4 +88,5 @@ def turn_end(port: PlanStore, sid: str, into: str) -> str:
     Raises:
         LedgerError: the copy cannot be made.
     """
+    places.keep_working(port, sid, into)
     return make(port, sid, "turn-end", into) if into and os.path.isdir(into) else ""

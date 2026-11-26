@@ -14,7 +14,7 @@ from typing import Any, Callable
 
 from harness.utils.contracts import now
 from harness.utils.git.github import GitHubError
-from harness.utils.ledger import copies
+from harness.utils.ledger import copies, places
 from harness.utils.ledger.db import LedgerError
 from harness.utils.orchestra import crew, orders, synced
 from harness.utils.orchestra.card import unit_spec
@@ -263,6 +263,7 @@ def close_when_done(port: PlanStore, sid: str, folder: str, into: str) -> list[s
     Returns:
         ["Autopilot: <the close>"] when it closed the plan; [] when it is not ready or close refused.
     """
+    places.keep_working(port, sid, into)  # the hook saw the session's own folder: the plan-close copy is written there
     if not ready_to_close(port, sid, folder):
         return []
     try:

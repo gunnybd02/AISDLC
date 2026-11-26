@@ -18,6 +18,7 @@ import re
 import time
 from typing import TYPE_CHECKING, Optional
 
+from harness.utils.ledger import places
 from harness.utils.ledger.store import EXPORT, FOLDER, FOLDER_MIME, UPLOADED, folder, folder_entries, note
 from harness.utils.plan import tickets
 from harness.utils.shapes import PlanStore, Ticket
@@ -51,10 +52,10 @@ def project_of(repo_url: str) -> str:
         repo_url: the repository's URL (https or ssh).
 
     Returns:
-        Its last part, e.g. AISDLC; "project" for none.
+        Its last part, e.g. AISDLC; the harness project's name for none (places.harness_project).
     """
     name = str(repo_url).strip().rstrip("/").replace(":", "/").split("/")[-1]
-    return (name[:-4] if name.endswith(".git") else name) or "project"
+    return (name[:-4] if name.endswith(".git") else name) or places.harness_project()
 
 
 def plan_path(repo_url: str, plan: int | str, title: str, child: str = "") -> list[str]:
@@ -295,6 +296,8 @@ def placed(port: PlanStore, event: Event) -> list[str]:
     root = folder()
     if not root or not str(event.tool or "").startswith("mcp__") or event.kind != "PostToolUse":
         return []
+    if event.session and event.cwd:
+        places.keep_working(port, event.session, event.cwd)  # the folder the Drive tool reads from
     wanted = asked_names(port)
     if not wanted:
         return []
