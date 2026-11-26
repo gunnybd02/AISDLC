@@ -185,10 +185,12 @@ class CostReport(McpAction):
     """ledger.cost_report: the MR cost page and the calls that publish it (utils/ledger/costs.py)."""
     block, name, effect = "ledger", "cost_report", WRITE
     summary = ("Write the MR cost page (one row per merged MR: mode, parent and child tokens, tool calls, USD at list "
-               "prices) into .harness-export/report/ of the working folder (or of into) with assets/gate.js, and say "
-               "the calls that publish it; copies: {child: {tokens, toolCalls}} gives a child's usage once, kept in "
-               "the ledger, for a child whose handback has no Usage line; needs no plan")
-    args_schema = {"type": "object", "properties": {"into": {"type": "string"}, "copies": {"type": "object"}},
+               "prices) into .harness-export/report/index.html of the working folder (or of into), and say the calls "
+               "that publish it (slug: an artifact to update, never kept in a file); copies: {plan/child: {tokens, "
+               "toolCalls}} (97/copyfill) gives a child's usage once, kept in the ledger, for a child whose handback "
+               "has no Usage line; needs no plan")
+    args_schema = {"type": "object", "properties": {"into": {"type": "string"}, "copies": {"type": "object"},
+                                  "slug": {"type": "string"}},
                    "required": []}
     needs = ("ledger",)
 
@@ -203,8 +205,12 @@ class CostReport(McpAction):
             raise ActionError("there is no ledger yet: nothing to report")
         kept = costs.keep_copies(port, args.get("copies"))
         rows = costs.report(port)
-        page, gate = costs.write_page(rows, into)
-        return costs.publish_words(page, gate, rows) + (f"\nCopies kept for: {', '.join(kept)}." if kept else "")
+        page = costs.write_page(rows, into)
+        given = args.get("copies")
+        lost = [str(k) for k in (given if isinstance(given, dict) else []) if costs.copy_key(port, k) is None]
+        return (costs.publish_words(page, rows, str(args.get("slug") or ""))
+                + (f"\nCopies kept for: {', '.join(kept)}." if kept else "")
+                + (f"\nNot kept (name the plan, like 97/name): {', '.join(lost)}." if lost else ""))
 
 
 class StoreStatus(McpAction):

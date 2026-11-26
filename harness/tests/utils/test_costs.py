@@ -108,12 +108,12 @@ class CostsTest(unittest.TestCase):
     def test_p116_ac4_child_tokens_come_from_the_last_handback_else_a_copy_given_once(self):
         """p116.costreport.ac4: AC4: child tokens come from its last handback's Usage line, else from copies given once
         and kept in the ledger."""
-        self.assertEqual(costs.child_use(self.port, "kid2"), None)
+        self.assertEqual(costs.child_use(self.port, 20, "kid2"), None)
         copy = {"tokens": {SONNET: {"input": 500000}}, "toolCalls": 4}
-        self.assertEqual(costs.keep_copies(self.port, {"kid2": copy, "kid1": copy}), ["kid2", "kid1"])
-        self.assertEqual(costs.keep_copies(self.port, {"kid2": {"tokens": {SONNET: {"input": 1}}}}), [])  # given once
-        self.assertEqual(costs.child_use(self.port, "kid2"), copy)
-        self.assertEqual(costs.child_use(self.port, "kid1")["toolCalls"], 7)  # the handback wins over a copy
+        self.assertEqual(costs.keep_copies(self.port, {"20/kid2": copy, "kid1": copy}), ["20/kid2", "20/kid1"])
+        self.assertEqual(costs.keep_copies(self.port, {"20/kid2": {"tokens": {SONNET: {"input": 1}}}}), [])  # given once
+        self.assertEqual(costs.child_use(self.port, 20, "kid2"), copy)
+        self.assertEqual(costs.child_use(self.port, 20, "kid1")["toolCalls"], 7)  # the handback wins over a copy
         self.assertEqual({r["title"]: r for r in costs.report(self.port)}["kid2 (no MR)"]["kid"]["tokens"], {"input": 500000})
         # a Usage line from before the type split counts its tokens at no price
         old = costs.split({"tokens": {SONNET: 5}, "toolCalls": 1})
@@ -123,19 +123,53 @@ class CostsTest(unittest.TestCase):
         """p116.costreport.ac6: AC6: the page goes to .harness-export/report/ with no plan, loads assets/gate.js, the
         answer gives the publish calls."""
         answer = caller(self.claude_dir)("ledger", "cost_report", into=str(self.folder),
-                                         copies={"kid2": {"tokens": {SONNET: {"input": 500000}}, "toolCalls": 4}})
+                                         copies={"20/kid2": {"tokens": {SONNET: {"input": 500000}}, "toolCalls": 4}})
         self.assertFalse(answer.is_error, answer.text)
         page = self.folder / ".harness-export" / "report" / "index.html"
         self.assertTrue(page.is_file())
-        self.assertTrue((page.parent / "assets" / "gate.js").is_file())
+        self.assertFalse((page.parent / "assets").exists())  # no gate.js: the artifact's own is the password gate
         text = page.read_text(encoding="utf-8")
-        self.assertIn('<script src="assets/gate.js"></script>', text)
+        self.assertNotIn("gate.js", text)
+        self.assertIn("data-show", text)
         self.assertIn("kid2 (no MR)", text)
         self.assertEqual(text.count("<tr data-mode="), 7)  # five MRs, plan 30 and kid2
         self.assertIn("mcp__claude-artifacts__publish_files", answer.text)
         self.assertIn(str(page), answer.text)
-        self.assertIn('"as": "assets/gate.js"', answer.text)
-        self.assertIn("Copies kept for: kid2", answer.text)
+        self.assertNotIn('"as": "assets/gate.js"', answer.text)
+        self.assertIn('"as": "index.html"', answer.text)
+        self.assertIn("no password gate until its own assets/gate.js", answer.text)  # no slug: a new artifact
+        self.assertIn("Copies kept for: 20/kid2", answer.text)
+        again = caller(self.claude_dir)("ledger", "cost_report", into=str(self.folder), slug="abc-123")
+        self.assertFalse(again.is_error, again.text)
+        self.assertLess(again.text.index("get_artifact"), again.text.index("publish_files"))
+        self.assertIn('"slug": "abc-123"', again.text)
+        self.assertIn("base_version", again.text)
+        self.assertNotIn("assets/gate.js\"", again.text.split("publish_files")[1])
+
+    def test_p116_ac4_one_child_name_in_two_plans_gives_two_rows_each_with_its_own_usage(self):
+        """p116.costreport.ac4: AC4: a child is keyed by plan and name (Usage line, kept copy): one child name in two
+        plans gives two rows."""
+        def more(con, rec):
+            event = ("INSERT INTO pl_plan_events (plan_id, n, sid, event, rev, ref, mirrored, at) "
+                     "VALUES ('pd-d', 1, 's', 'approved', 1, 40, 0, 9000)")
+            con.execute(event)
+            con.execute("INSERT INTO pl_children (uid, plan_id, name, unit, state, round, sid, model, goal, ac, at) "
+                        "VALUES ('k40', 40, 'kid1', 'u', 'running', 0, '', '', '', '', 9100)")
+            note(con, "mr.merged", "6", "m", json.dumps({"title": "kid1: again", "at": 9500, "plan": 40, "child": "kid1"}), None, 9500)
+            handback = {"from": "kid1", "body": line({"tokens": {SONNET: {"input": 3000000}}, "toolCalls": 2})}
+            note(con, "child.comment", "c3", "kid1", json.dumps(handback), None, 9600)
+        self.port.write(more)
+        by = {r["mr"]: r for r in costs.report(self.port) if r["mr"]}
+        self.assertEqual((by["3"]["plan"], by["3"]["child"]), (20, "kid1"))
+        self.assertEqual((by["6"]["plan"], by["6"]["child"]), (40, "kid1"))
+        self.assertEqual(by["3"]["kid"]["tokens"], {"input": 1000000, "output": 100000})  # not plan 40's line
+        self.assertEqual(by["6"]["kid"]["tokens"], {"input": 3000000})
+        self.assertEqual(costs.child_use(self.port, 20, "kid1")["toolCalls"], 7)
+        # a copy is kept per plan and name; a bare name that two plans have is not taken
+        copy = {"tokens": {SONNET: {"input": 7}}, "toolCalls": 1}
+        self.assertEqual(costs.keep_copies(self.port, {"40/kid2": copy, "kid1": copy}), ["40/kid2"])
+        self.assertEqual(costs.child_use(self.port, 40, "kid2"), copy)
+        self.assertIsNone(costs.child_use(self.port, 20, "kid2"))
 
     def test_the_action_refuses_a_folder_that_is_not_one(self):
         answer = caller(self.claude_dir)("ledger", "cost_report", into=str(self.folder / "nope"))

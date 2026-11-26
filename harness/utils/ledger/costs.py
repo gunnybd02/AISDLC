@@ -9,8 +9,10 @@
   child's; a plan with no such MR gets a row of its own, and so does a child with no MR (mr is "").
 - A child's tokens are those of the Usage line of its last handback comment (pl_notes child.comment); else of a copy
   given once to cost_report and kept (pl_notes child.copy). USD is tokens times list prices (usage.LIST_PRICES).
-- The page goes to <into>/.harness-export/report/index.html and loads assets/gate.js beside it; publish_words says the
-  one call that publishes both."""
+- A child is one child of one plan: names repeat across plans, so its Usage line and its kept copy (key "97/copyfill")
+  are keyed by plan and name.
+- The page is one index.html in <into>/.harness-export/report/ with its mode filter inline; no assets/gate.js is
+  written (the artifact's own is its password gate); publish_words says the calls that publish it."""
 from __future__ import annotations
 
 import html
@@ -29,16 +31,17 @@ TYPES = ("input", "output", "cache_read", "cache_write")
 FOLDER = Path(".harness-export") / "report"
 TAG = re.compile(r"\[p(\d+)\]")
 LEAD = re.compile(r"^\s*(?:\[p\d+\]\s*)?(?:#\d+\s+)?([A-Za-z0-9_-]+):")
-GATE_JS = """// gate.js: the report's one control, a filter of the rows by mode (con, cha, single).
+FILTER_JS = """<script>
 (function () {
   var rows = document.querySelectorAll("tbody tr[data-mode]");
-  var buttons = document.querySelectorAll("[data-show]");
-  function show(mode) {
-    rows.forEach(function (r) { r.hidden = mode !== "all" && r.getAttribute("data-mode") !== mode; });
-  }
-  buttons.forEach(function (b) { b.addEventListener("click", function () { show(b.getAttribute("data-show")); }); });
+  document.querySelectorAll("[data-show]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var mode = b.getAttribute("data-show");
+      rows.forEach(function (r) { r.hidden = mode !== "all" && r.getAttribute("data-mode") !== mode; });
+    });
+  });
 })();
-"""
+</script>"""
 
 
 def empty() -> dict[str, Any]:
@@ -172,14 +175,42 @@ def plan_use(port: Any, info: dict[str, Any]) -> dict[str, Any]:
     return use
 
 
-def child_use(port: Any, child: str) -> Optional[dict[str, Any]]:
-    """A child's usage: its last handback comment's Usage line, else the copy kept for it; None when neither.
+def holders(port: Any, child: str) -> list[int]:
+    """The plans that have a child of this name, oldest first (a name repeats across plans)."""
+    return [r["plan_id"] for r in port.rows(
+        "SELECT plan_id, MIN(at) AS at FROM pl_children WHERE name = ? GROUP BY plan_id ORDER BY at, plan_id", (child,))]
+
+
+def comment_plan(port: Any, child: str, at: int) -> Optional[int]:
+    """The plan a comment of a child belongs to: of the plans that have a child of this name, the last one approved
+    by the time the comment was kept (the first when it was kept before all of them)."""
+    known, have = plans(port), holders(port, child)
+    before = [(known[p]["at"], p) for p in have if p in known and known[p]["at"] <= at]
+    return max(before)[1] if before else have[0] if have else None
+
+
+def copy_key(port: Any, key: Any) -> Optional[str]:
+    """A copy's key as "plan/name": a key with its plan as it is; a bare name only when one plan has that child."""
+    text = str(key)
+    if "/" in text:
+        plan, name = text.split("/", 1)
+        return f"{int(plan)}/{name}" if plan.isdigit() and name else None
+    have = holders(port, text)
+    return f"{have[0]}/{text}" if len(have) == 1 else None
+
+
+def child_use(port: Any, plan: Any, child: str) -> Optional[dict[str, Any]]:
+    """A child's usage: its last handback comment's Usage line, else the copy kept for it; None when neither. A child is
+    one child of one plan: another plan's child of the same name is not it.
 
     Args:
         port: the ledger port.
+        plan: the child's plan number.
         child: the child's name.
     """
-    for r in reversed(port.rows("SELECT text FROM pl_notes WHERE kind = ? AND key = ? ORDER BY at, rowid", (COMMENT, child))):
+    for r in reversed(port.rows("SELECT text, at FROM pl_notes WHERE kind = ? AND key = ? ORDER BY at, rowid", (COMMENT, child))):
+        if comment_plan(port, child, int(r["at"] or 0)) != plan:
+            continue
         try:
             body = json.loads(r["text"] or "{}")
         except ValueError:
@@ -188,7 +219,7 @@ def child_use(port: Any, child: str) -> Optional[dict[str, Any]]:
             found = usage.parse_line(str(body.get("body") or ""))
             if found is not None:
                 return split(found)
-    for r in reversed(port.rows("SELECT text FROM pl_notes WHERE kind = ? AND target = ? ORDER BY at, rowid", (COPY, child))):
+    for r in reversed(port.rows("SELECT text FROM pl_notes WHERE kind = ? AND target = ? ORDER BY at, rowid", (COPY, f"{plan}/{child}"))):
         try:
             return split(json.loads(r["text"]))
         except ValueError:
@@ -197,21 +228,25 @@ def child_use(port: Any, child: str) -> Optional[dict[str, Any]]:
 
 
 def keep_copies(port: Any, given: Any) -> list[str]:
-    """Keep the usage copies given for children, once each: a child that has a copy kept already is left as it is.
+    """Keep the usage copies given for children, once each: a copy kept already for a child of a plan is left as it is.
 
     Args:
         port: the ledger port.
-        given: {child name: {tokens, toolCalls}}.
+        given: {"plan/name" (97/copyfill): {tokens, toolCalls}}; a bare name is taken when only one plan has that child.
 
     Returns:
-        The names newly kept.
+        The keys newly kept, as "plan/name".
     """
-    new = [name for name, use in (given.items() if isinstance(given, dict) else [])
-           if isinstance(use, dict) and not port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ? AND target = ? LIMIT 1", (COPY, name))]
+    new: dict[str, Any] = {}
+    for key, use in (given.items() if isinstance(given, dict) else []):
+        full = copy_key(port, key)
+        if full and isinstance(use, dict) and full not in new and not port.rows(
+                "SELECT 1 AS x FROM pl_notes WHERE kind = ? AND target = ? LIMIT 1", (COPY, full)):
+            new[full] = use
     if new:
-        port.write(lambda con, rec: [note(con, COPY, name, "usage", json.dumps(split(given[name]), ensure_ascii=False),
-                                          None, int(time.time() * 1000)) for name in new])
-    return new
+        port.write(lambda con, rec: [note(con, COPY, full, "usage", json.dumps(split(use), ensure_ascii=False),
+                                          None, int(time.time() * 1000)) for full, use in new.items()])
+    return list(new)
 
 
 def report(port: Any) -> list[dict[str, Any]]:
@@ -244,7 +279,7 @@ def report(port: Any) -> list[dict[str, Any]]:
                              "at": info["at"], "use": empty(), "kid": empty()})
     for r in rows:
         if r["child"]:
-            r["kid"] = child_use(port, r["child"]) or empty()
+            r["kid"] = child_use(port, r["plan"], r["child"]) or empty()
         r["parent"], r["kid"] = totals(r.pop("use")), totals(r["kid"])
         r["usd"] = round(r["parent"]["usd"] + r["kid"]["usd"], 6)
     return rows
@@ -259,7 +294,7 @@ def cells(t: dict[str, Any]) -> str:
 
 def render(rows: list[dict[str, Any]]) -> str:
     """The page: a table of the rows with the parent's and the child's tokens, tool calls and USD, a total, and the
-    filter by mode that assets/gate.js drives.
+    filter by mode, inline.
     """
     head = "".join(f"<th>{k}</th>" for k in (*TYPES, "calls", "USD"))
     body = "".join(
@@ -274,33 +309,39 @@ def render(rows: list[dict[str, Any]]) -> str:
             f"<p>{buttons}</p>\n<table><thead><tr><th>MR</th><th>title</th><th>mode</th><th>plan</th><th>child</th>"
             f"<th colspan=\"6\">parent</th><th colspan=\"6\">child</th><th>USD</th></tr>\n"
             f"<tr><th></th><th></th><th></th><th></th><th></th>{head}{head}<th></th></tr></thead>\n<tbody>{body}</tbody></table>\n"
-            f"<p>Total: ${total:.4f} over {len(rows)} row(s).</p>\n<script src=\"assets/gate.js\"></script>\n</body></html>\n")
+            f"<p>Total: ${total:.4f} over {len(rows)} row(s).</p>\n{FILTER_JS}\n</body></html>\n")
 
 
-def write_page(rows: list[dict[str, Any]], into: str | Path) -> tuple[Path, Path]:
-    """Write the page and its gate.js into <into>/.harness-export/report/.
+def write_page(rows: list[dict[str, Any]], into: str | Path) -> Path:
+    """Write the page, one index.html with its mode filter inline, into <into>/.harness-export/report/ (no assets).
 
     Returns:
-        (index.html, assets/gate.js), absolute.
+        The index.html written, absolute.
     """
     folder = Path(into).resolve() / FOLDER
-    (folder / "assets").mkdir(parents=True, exist_ok=True)
-    page, gate = folder / "index.html", folder / "assets" / "gate.js"
+    folder.mkdir(parents=True, exist_ok=True)
+    page = folder / "index.html"
     page.write_text(render(rows), encoding="utf-8")
-    gate.write_text(GATE_JS, encoding="utf-8")
-    return page, gate
+    return page
 
 
-def publish_words(page: Path, gate: Path, rows: list[dict[str, Any]]) -> str:
-    """The answer: what was written and the calls that publish it (the artifact tool reads the files from disk).
+def publish_words(page: Path, rows: list[dict[str, Any]], slug: str = "") -> str:
+    """The answer: what was written and the calls that publish it (the artifact tool reads the file from disk). Only
+    index.html is published: the artifact's own assets/gate.js, the password gate, is never written here and a patch
+    republish keeps it.
 
     Args:
         page: the index.html written.
-        gate: the assets/gate.js written.
         rows: the report's rows.
+        slug: the artifact to update (given to the call, never kept in a file); empty for a new artifact.
     """
-    files = json.dumps([{"as": "index.html", "path": str(page)}, {"as": "assets/gate.js", "path": str(gate)}])
-    return (f"MR cost report: {len(rows)} row(s), ${sum(r['usd'] for r in rows):.4f} at list prices, written to {page}.\n"
-            "Publish it (create the artifact; to update, give its slug and base_version from get_artifact):\n"
-            "1. mcp__claude-artifacts__guide {\"topic\": \"pages\"}\n"
-            f"2. mcp__claude-artifacts__publish_files {{\"title\": \"MR cost report\", \"files\": {files}}}")
+    head = f"MR cost report: {len(rows)} row(s), ${sum(r['usd'] for r in rows):.4f} at list prices, written to {page}.\n"
+    files = json.dumps([{"as": "index.html", "path": str(page)}])
+    if slug:
+        return (head + "Update the artifact (its own assets/gate.js stays):\n"
+                f"1. mcp__claude-artifacts__get_artifact {json.dumps({'slug': slug})}\n"
+                f"2. mcp__claude-artifacts__publish_files {{\"slug\": {json.dumps(slug)}, \"base_version\": "
+                f"\"<the version get_artifact gave>\", \"files\": {files}}}")
+    return (head + "Publish it as a new artifact:\n1. mcp__claude-artifacts__guide {\"topic\": \"pages\"}\n"
+            f"2. mcp__claude-artifacts__publish_files {{\"title\": \"MR cost report\", \"files\": {files}}}\n"
+            "That page has no password gate until its own assets/gate.js is added.")
