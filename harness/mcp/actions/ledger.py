@@ -9,9 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.utils.contracts import READ, WRITE, ActionContext, ActionError, McpAction
-from harness.utils.git.github import GitHubError, repo_of
-from harness.utils.ledger import copies, costpage, costs, store
-from harness.utils.plan.home import origin_of
+from harness.utils.ledger import copies, store
 from harness.utils.ledger.export import FOLDER_ID
 from harness.utils.plan.life import settle
 from harness.utils.ledger.db import LedgerError, query
@@ -19,7 +17,7 @@ from harness.utils.ledger.join import join, memory_of
 
 ACTIONS = [("ledger.db_query", "DbQuery"), ("ledger.join", "Join"), ("ledger.plans_settle", "PlansSettle"), ("ledger.export", "Export"),
            ("ledger.store_status", "StoreStatus"), ("ledger.usage_backfill", "UsageBackfill"),
-           ("ledger.annotate", "Annotate"), ("ledger.chain_check", "ChainCheck"), ("ledger.cost_report", "CostReport")]
+           ("ledger.annotate", "Annotate"), ("ledger.chain_check", "ChainCheck")]
 STORE_NOTE = ("\nStore: run('ledger', 'export', {reason: 'push'}) and upload the copy as its answer says "
               "(guide('store', 'skills')).")
 
@@ -181,52 +179,6 @@ class Export(McpAction):
             return copies.make(port, ctx.ports["session"](), reason, into, folder)
         except LedgerError as e:
             raise ActionError(str(e)) from e
-
-
-class CostReport(McpAction):
-    """ledger.cost_report: the MR cost page and the calls that publish it (utils/ledger/costs.py)."""
-    block, name, effect = "ledger", "cost_report", WRITE
-    summary = ("Read the repository's merged pull requests from GitHub (kept once each as mr.merged notes; repo: owner/name, "
-               "else the origin of into) and write the MR cost page (one row per merged MR, and one for turns tied to no "
-               "plan: mode, parent and child tokens, tool calls, USD at list prices; filter, sort, total; behind the "
-               "artifact's password gate, assets/gate.js) into .harness-export/report/index.html of the working folder (or of into), and say the calls "
-               "that publish it (slug: an artifact to update, never kept in a file); copies: {plan/child: {tokens, "
-               "toolCalls}} (97/copyfill) gives a child's usage once, kept in the ledger, for a child whose handback "
-               "has no Usage line; needs no plan")
-    args_schema = {"type": "object", "properties": {"into": {"type": "string"}, "copies": {"type": "object"},
-                                  "slug": {"type": "string"}, "repo": {"type": "string"}},
-                   "required": []}
-    needs = ("ledger", "github")
-
-    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Keep the copies given, read the repository's merged pull requests from GitHub (kept once each as mr.merged
-        notes; repo names it, else the origin of into), read the rows from the ledger, write the page and answer the
-        publish calls. A GitHub that cannot be read is said, and the page is made from the ledger.
-        ActionError when into is not a folder or there is no ledger yet."""
-        into = Path(str(args.get("into") or os.getcwd()))
-        if not into.is_dir():
-            raise ActionError(f"into is a folder of this session's working folder; {into} is not a folder")
-        port = ctx.ports["ledger"]
-        if not port.path.is_file():
-            raise ActionError("there is no ledger yet: nothing to report")
-        kept = costs.keep_copies(port, args.get("copies"))
-        imported: list[str] = []
-        try:
-            repo = str(args.get("repo") or "").strip() or repo_of(origin_of(str(into)))
-            imported = costs.import_merged(port, repo, ctx.ports["github"])
-        except GitHubError as e:
-            problem = f"GitHub's merged pull requests were not read ({e}); the page has the ledger's."
-        else:
-            problem = ""
-        rows = costs.report(port)
-        page = costpage.write_page(rows, into)
-        given = args.get("copies")
-        lost = [str(k) for k in (given if isinstance(given, dict) else []) if costs.copy_key(port, k) is None]
-        return (costpage.publish_words(page, rows, str(args.get("slug") or ""))
-                + (f"\nMerged pull requests kept from GitHub: {', '.join('#' + n for n in imported)}." if imported else "")
-                + (f"\n{problem}" if problem else "")
-                + (f"\nCopies kept for: {', '.join(kept)}." if kept else "")
-                + (f"\nNot kept (name the plan, like 97/name): {', '.join(lost)}." if lost else ""))
 
 
 class StoreStatus(McpAction):

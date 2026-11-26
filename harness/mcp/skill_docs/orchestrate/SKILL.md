@@ -203,7 +203,7 @@ archive call. Else, when every child is merged or forgotten: `run("orchestra", "
   (the harness made it in your working folder; the answer gives the exact call).
 - **A child's cost** (plan 120): the answer of `archive_session` (or of `get_session`) is the platform's record of the
   child's whole session; the hook keeps its tokens by type and its cost in your ledger, a newer record over an older
-  one. `ledger.cost_report` takes it before the `Usage:` line of the child's handback, which stops at the handback.
+  one. `report.mr_cost` takes it before the `Usage:` line of the child's handback, which stops at the handback.
 
 ## 6. Remove the sessions, then report
 Accept gave each merged child's archive call. For a forgotten or released child:

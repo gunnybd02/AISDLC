@@ -1,0 +1,40 @@
+---
+name: report
+description: Write the MR cost page of a time range in one call, run report mr_cost with from and to, read GitHub's merged pull requests or the memory joined from Drive copies, and publish the page to the artifact with get_artifact and publish_files of index.html only.
+---
+# Report
+One call writes the MR cost page: `run("report", "mr_cost", {"from": "2026-11-01", "to": "2026-11-26"})`. It needs no
+plan and asks no model: it reads rows and adds numbers, fills the page from the template, and writes the page and its
+data. The answer gives the totals and the calls that publish the page.
+
+## Inputs
+| Input | Meaning |
+|---|---|
+| `from`, `to` | A UTC day (`2026-11-26`) or an ISO time (`2026-11-26T08:30:00Z`). `to` as a day takes its whole day. None of them means all time. A reversed range (`from` after `to`) is refused. |
+| `memory` | `true` reads, read only, the memory that `ledger.join` made from Drive copies, never the live ledger. Default: the live ledger. |
+| `slug` | The artifact to update. Give it to the call; never keep it in a file. None: the answer says how to publish a new artifact. |
+| `repo` | `owner/name` of the repository whose merged pull requests are read; else the origin of `into`. |
+| `into` | The folder to write into; default the working folder. |
+| `copies` | `{"97/copyfill": {tokens, toolCalls}}`: a child's usage, given once and kept, for a child whose handback has no `Usage:` line. |
+
+## What it reads
+- **GitHub first.** With the live ledger it reads the repository's merged pull requests from GitHub and keeps each once
+  in the ledger. A GitHub that cannot be read is said in the answer, and the page is made from the ledger.
+- **Parent and child.** A parent's tokens and tool calls count only when spent in the range. A child counts with its whole
+  platform record when its session began in the range. A plan's own cost counts once, on its last MR.
+
+## Joining Drive copies in a new session
+A new session's ledger is empty. To report on the work of older sessions, join their copies first:
+1. Download the ledger copies from the store folder with the Drive tool (`guide('store', 'skills')` says how).
+2. `run("ledger", "join", {"files": [...]})` adds their rows to the memory beside the ledger.
+3. `run("report", "mr_cost", {"from": ..., "to": ..., "memory": true})` reads that memory. With no memory yet it is
+   refused and says to join first.
+
+## Publish
+The answer holds the two calls. Make them as given:
+1. `mcp__claude-artifacts__get_artifact` with the `slug` (to learn the live version).
+2. `mcp__claude-artifacts__publish_files` with the `slug`, that `base_version` and `files` of **`index.html` only**.
+
+Send `index.html` and nothing else: the artifact keeps its own `assets/gate.js`, the password gate the page loads, and
+a republish that names only `index.html` leaves it in place. With no slug a new artifact has no password gate until its
+own `assets/gate.js` is added.

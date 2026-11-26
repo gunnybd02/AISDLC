@@ -68,7 +68,7 @@ class SkillsTest(unittest.TestCase):
     def test_the_skills_of_the_harness_are_whole_workflows(self):
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         self.assertEqual(lib.problems(), [])
-        self.assertEqual([s.name for s in lib.all()], ["harness-dev", "orchestrate", "refused", "secret", "store", "work"])
+        self.assertEqual([s.name for s in lib.all()], ["harness-dev", "orchestrate", "refused", "report", "secret", "store", "work"])
         work, dev = lib.get("work").text, lib.get("harness-dev").text
         for part in ("## 1. Gather context", "## 2. Plan", "## 3. Build each step", "## 4. Ship", "## 5. Close",
                      'guide("refused", "skills")', 'guide("harness-dev", "skills")', 'guide("store", "skills")'):
@@ -324,12 +324,12 @@ class ByReferenceDocsTest(unittest.TestCase):
             self.assertIn(part, orchestrate)
 
     def test_the_skills_name_the_cost_report_the_order_rounds_and_that_a_fill_tag_needs_no_hash(self):
-        """s1.docs.skills (plan 119): the work skill names cost_report and its publish calls behind the password gate;
+        """s1.docs.skills (plan 119): the work skill names report.mr_cost and its publish calls behind the password gate;
         the orchestrate skill says an order's words travel encoded and a child takes any round above its last; the
         store skill says a fill tag needs no hash and copies go to the session's working folder."""
         skills = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         work = " ".join(skills.get("work").text.split())
-        for part in ('run("ledger", "cost_report", {"slug": "<artifact>"})', "with no plan",
+        for part in ('run("report", "mr_cost"', "with no plan",
                      "`get_artifact`, then `publish_files` of `index.html` only", "its password gate",
                      '"97/copyfill"'):
             self.assertIn(part, work)
