@@ -116,7 +116,8 @@ class MergeTest(unittest.TestCase):
         verify(self.port, [], self.plan_id)
         step_done(self.port, "s1", "Set X")
         self.sha = git(self.repo, "rev-parse", "HEAD").strip()
-        self.pr = {"state": "open", "merged": False, "draft": False, "head": {"sha": self.sha}, "base": {"ref": "main"}}
+        self.pr = {"state": "open", "merged": False, "draft": False, "head": {"sha": self.sha}, "base": {"ref": "main"},
+                   "title": "Set the value"}
         self.workflow = False
         self.runs, self.calls = [{"name": "tests", "status": "completed", "conclusion": "success"}], []
         patch = mock.patch.object(ship.home, "origin_of", return_value="https://github.com/o/r")
@@ -146,12 +147,39 @@ class MergeTest(unittest.TestCase):
     def merged(self):
         return any(c[0] == "PUT" for c in self.calls)
 
+    def notes(self):
+        return [json.loads(r["text"]) for r in self.port.rows(
+            "SELECT text FROM pl_notes WHERE kind = 'mr.merged' ORDER BY at, rowid")]
+
     def refused(self, why):
         with self.assertRaises(ShipError) as caught:
             self.merge()
         self.assertIn(why, str(caught.exception))
         self.assertFalse(self.merged())  # nothing is merged
+        self.assertEqual(self.notes(), [])  # and no mr.merged note is kept (AC3)
         self.assertEqual(self.port.ticket("s1")["state"], "open")  # and the plan stays open
+
+    def test_ac1_a_merged_plan_pull_request_keeps_an_mr_merged_note(self):
+        """AC1: plan.merge keeps a mr.merged note: number, title, merge time, repo and the plan's desk id."""
+        desk = self.port.ticket("s1")["draft"]
+        self.merge()
+        (note,) = self.notes()
+        self.assertEqual((note["number"], note["title"], note["repo"]), (7, "Set the value", "o/r"))
+        self.assertEqual((note["desk"], note["child"]), (desk, ""))
+        self.assertIsInstance(note["mergedAt"], int)
+        self.assertEqual(self.port.rows("SELECT key FROM pl_notes WHERE kind = 'mr.merged'")[0]["key"], "7")
+
+    def test_ac3_a_merge_github_refuses_keeps_no_note(self):
+        """AC3: a merge GitHub refuses is refused with nothing merged and no mr.merged note kept."""
+        def refusing(method, path, fields=None):
+            if method == "PUT":
+                raise GitHubError("gh api PUT: Method Not Allowed (HTTP 405)")
+            return self.github(method, path, fields)
+        with self.assertRaises(ShipError) as caught:
+            ship.plan_merge(self.port, "s1", 7, refusing, "", str(self.into))
+        self.assertIn("merge-github", str(caught.exception))
+        self.assertEqual(self.notes(), [])
+        self.assertEqual(self.port.ticket("s1")["state"], "open")
 
     def test_ac2_green_ci_merges_at_the_last_commit_and_closes_the_plan(self):
         """AC2: head = the plan's last commit, base = the plan's base, CI green: merged at that sha, closed delivered."""

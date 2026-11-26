@@ -9,6 +9,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import os
+import uuid
 from typing import Any, Callable
 
 from harness.utils.contracts import now
@@ -107,6 +108,7 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
         raise ReviewError(f"#{held['number']} of {name} was not merged ({str(e)[-200:]}): check it again, or send it "
                           f"back.{told}") from e
     sha = str(done.get("sha") or "")
+    merged_note(port, sid, ticket, held["number"], pr.get("title"), held["repo"], name)
     set_entry(port, sid, name, card, {"state": crew.ACCEPTED, MERGED: {"sha": sha, "at": now()},
                                       "pr": {"number": held["number"], "url": held.get("url"), "repo": held["repo"],
                                              "base": into}}, crew.ACCEPTED)
@@ -114,6 +116,30 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
                f"{json.dumps({'session_id': entry.get('sid')})}" if entry.get("sid") else "")
     return " ".join(x for x in (f"{name} accepted and merged: #{held['number']} into {into} at {tested[:12]} "
                                 f"({sha[:12]}).", stop, archive) if x)
+
+
+MR_MERGED = "mr.merged"  # pl_notes: target = the repository, key = the pull request's number, text = the merge as JSON
+
+
+def merged_note(port: PlanStore, sid: str, ticket: Ticket, number: int, title: Any, repo: str, child: str = "") -> None:
+    """Keep a merged pull request as a mr.merged note in the ledger: its number, title, merge time, repository, the
+    plan's desk id and the child's name ("" for the plan's own pull request). Written only after GitHub merged it.
+
+    Args:
+        port: the ledger port.
+        sid: the session that merged it.
+        ticket: the ticket of the plan the merge belongs to.
+        number: the pull request's number.
+        title: the pull request's title as GitHub gave it.
+        repo: the repository's slug (owner/name).
+        child: the child's name; "" for the plan's own pull request.
+    """
+    text = json.dumps({"number": int(number), "title": str(title or ""), "mergedAt": now(), "repo": repo,
+                       "desk": ticket.get("draft", ""), "plan": (ticket.get("plan") or {}).get("id"), "child": child},
+                      sort_keys=True)
+    port.write(lambda con, rec: con.execute(
+        "INSERT INTO pl_notes (uid, kind, target, key, text, why, sid, at) VALUES (?, ?, ?, ?, ?, '', ?, ?)",
+        (uuid.uuid4().hex, MR_MERGED, repo, str(int(number)), text, sid, now())))
 
 
 def posted(stop: str) -> bool:
