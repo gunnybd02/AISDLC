@@ -193,14 +193,15 @@ the answer is a form question; ask it exactly as given, then run exactly the sam
 the plan and a merge request.
 
 ## The cost report
-`run("ledger", "cost_report", {"slug": "<artifact>"})` writes the MR cost page in one call, with no plan: one row per
-merged MR (read once from GitHub and kept in the ledger), a row for the work tied to no plan, the mode of each row
-(single, parent or child, in the user's Vietnamese headers), parent and child tokens by type, tool calls and USD at the
-harness list prices; a plan's parent cost counts once, on its last MR. It writes
-`.harness-export/report/index.html` of the working folder and answers the calls that publish it: with a slug,
-`get_artifact`, then `publish_files` of `index.html` only (the slug is an argument, never kept in a file); with none,
-`publish_files` for a new artifact. The page loads the artifact's own `assets/gate.js`, its password gate, which a
-republish keeps. From a folder with no repository, name it: `{"repo": "owner/name"}` (else GitHub is not read).
+`run("report", "mr_cost", {"from": "2026-11-01", "to": "2026-11-26", "slug": "<artifact>"})` writes the MR cost page of a
+UTC time range in one call, with no plan (guide `report` for all of it): one row per merged MR (read once from GitHub
+and kept in the ledger), a row for the work tied to no plan, the mode of each row (single, parent or child, in the
+user's Vietnamese headers), parent and child tokens by type, tool calls and USD at the harness list prices; a plan's
+parent cost counts once, on its last MR. It writes `.harness-export/report/mr_cost.html` and its data `mr_cost.json` of
+the working folder and answers the totals and the calls that publish it: with a slug, `get_artifact`, then
+`publish_files` of `index.html` only (the slug is an argument, never kept in a file); with none, `publish_files` for a
+new artifact. The page loads the artifact's own `assets/gate.js`, its password gate, which a republish keeps. From a
+folder with no repository, name it: `{"repo": "owner/name"}` (else GitHub is not read).
 A child's cost comes first from the platform's record of its whole session (plan 120), which the hook keeps from the
 answer of `archive_session` or `get_session`: its USD on the page is the platform's own figure. For an archived child
 with no record, call `get_session` with its session id once. Next comes the `Usage:` line of its last handback, which

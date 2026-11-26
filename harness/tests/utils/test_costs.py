@@ -1,5 +1,5 @@
 """The MR cost report (utils/ledger/costs.py): one row per merged MR, a plan's own cost once, the links of an MR to its
-plan, a child's tokens from its handback or a kept copy, and the page the ledger.cost_report action writes."""
+plan, a child's tokens from its handback or a kept copy, and the rows the report.mr_cost page is made from."""
 import json
 import unittest
 
@@ -7,7 +7,7 @@ from harness.assemble.engine.ports import LedgerPort
 from harness.tests import tree
 from harness.tests.e2e import copy_tree
 from harness.tests.mcp import caller
-from harness.utils.ledger import costpage, costs, usage
+from harness.utils.ledger import costs, usage
 from harness.utils.ledger.store import note
 
 OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
@@ -119,33 +119,6 @@ class CostsTest(unittest.TestCase):
         old = costs.split({"tokens": {SONNET: 5}, "toolCalls": 1})
         self.assertEqual(costs.totals(old), {"tokens": {"total": 5}, "toolCalls": 1, "usd": 0.0})
 
-    def test_p116_ac6_the_page_goes_to_the_report_folder_with_no_plan_and_the_answer_gives_the_publish_calls(self):
-        """p116.costreport.ac6: AC6: the page goes to .harness-export/report/ with no plan, loads assets/gate.js, the
-        answer gives the publish calls."""
-        answer = caller(self.claude_dir)("ledger", "cost_report", into=str(self.folder),
-                                         copies={"20/kid2": {"tokens": {SONNET: {"input": 500000}}, "toolCalls": 4}})
-        self.assertFalse(answer.is_error, answer.text)
-        page = self.folder / ".harness-export" / "report" / "index.html"
-        self.assertTrue(page.is_file())
-        self.assertFalse((page.parent / "assets").exists())  # no gate.js: the artifact's own is the password gate
-        text = page.read_text(encoding="utf-8")
-        self.assertIn("assets/gate.js", text)
-        self.assertIn("data-show", text)
-        self.assertIn("kid2 (no MR)", text)
-        self.assertEqual(text.count("<tr data-mode="), 7)  # five MRs, plan 30 and kid2
-        self.assertIn("mcp__claude-artifacts__publish_files", answer.text)
-        self.assertIn(str(page), answer.text)
-        self.assertNotIn('"as": "assets/gate.js"', answer.text)
-        self.assertIn('"as": "index.html"', answer.text)
-        self.assertIn("no password gate until its own assets/gate.js", answer.text)  # no slug: a new artifact
-        self.assertIn("Copies kept for: 20/kid2", answer.text)
-        again = caller(self.claude_dir)("ledger", "cost_report", into=str(self.folder), slug="abc-123")
-        self.assertFalse(again.is_error, again.text)
-        self.assertLess(again.text.index("get_artifact"), again.text.index("publish_files"))
-        self.assertIn('"slug": "abc-123"', again.text)
-        self.assertIn("base_version", again.text)
-        self.assertNotIn("assets/gate.js\"", again.text.split("publish_files")[1])
-
     def test_p116_ac4_one_child_name_in_two_plans_gives_two_rows_each_with_its_own_usage(self):
         """p116.costreport.ac4: AC4: a child is keyed by plan and name (Usage line, kept copy): one child name in two
         plans gives two rows."""
@@ -171,15 +144,6 @@ class CostsTest(unittest.TestCase):
         self.assertEqual(costs.child_use(self.port, 40, "kid2"), copy)
         self.assertIsNone(costs.child_use(self.port, 20, "kid2"))
 
-    def test_p119_ac1_the_page_head_loads_the_password_gate(self):
-        """p119.costpage.ac1: AC1: the page head loads assets/gate.js, so the artifact's password gate guards the
-        republished page."""
-        text = costpage.render(costs.report(self.port))
-        head = text.split("</head>")[0]
-        self.assertIn('<script src="assets/gate.js"></script>', head)
-        page = costpage.write_page(costs.report(self.port), self.folder)
-        self.assertFalse((page.parent / "assets").exists())  # the gate is the artifact's own: never written here
-
     def test_p119_ac2_merged_pull_requests_are_read_from_github_and_kept_once_each(self):
         """p119.costpage.ac2: AC2: cost_report reads the repository's merged pull requests from GitHub and keeps each
         once as a mr.merged note."""
@@ -201,12 +165,6 @@ class CostsTest(unittest.TestCase):
         self.assertEqual(by["3"]["child"], "kid1")  # the number already noted is left as it was
         self.assertNotIn("51", by)
 
-    def test_p119_ac2_the_action_says_a_github_it_cannot_read_and_still_writes_the_page(self):
-        """p119.costpage.ac2: AC2: cost_report goes on with the ledger when GitHub cannot be read."""
-        answer = caller(self.claude_dir)("ledger", "cost_report", into=str(self.folder))
-        self.assertFalse(answer.is_error, answer.text)
-        self.assertIn("were not read", answer.text)
-
     def test_p119_ac3_a_row_holds_the_tokens_and_calls_of_turns_tied_to_no_plan(self):
         """p119.costpage.ac3: AC3: a row holds the parent tokens and tool calls of turns tied to no plan."""
         def more(con, rec):
@@ -222,49 +180,6 @@ class CostsTest(unittest.TestCase):
         self.assertEqual(loose[0]["parent"]["tokens"], {"input": 250000})
         self.assertEqual(loose[0]["parent"]["toolCalls"], 2)
         self.assertAlmostEqual(loose[0]["usd"], 1.0)
-
-    def test_p119_ac4_the_page_has_the_columns_with_six_parent_and_six_child_cells(self):
-        """p119.costpage.ac4: AC4: the page has the columns MR, date, task, mode, plan, children, six parent and six
-        child cells and total USD."""
-        rows = costs.report(self.port)
-        self.assertEqual(len(costpage.HEADERS), 6 + 6 + 6 + 1)
-        text = costpage.render(rows)
-        head = text.split("<thead>")[1].split("</thead>")[0]
-        self.assertEqual(head.count("<th>"), 19)
-        self.assertTrue(head.startswith("<tr><th>MR</th><th>Ng\u00e0y</th>"))
-        first = text.split("<tbody>")[1].split("</tr>")[0]
-        self.assertEqual(first.count("<td"), 19)
-        self.assertIn("<td>1970-01-01</td>", first)  # the date of the first MR (merged at 2000 ms)
-
-    def test_p119_ac5_a_total_row_sums_every_shown_row_once_and_the_filters_update_it(self):
-        """p119.costpage.ac5: AC5: a total row sums every shown row with no double count, a filter by the task text and
-        by mode updates it."""
-        rows = costs.report(self.port)
-        sums = costpage.sums(rows)
-        self.assertAlmostEqual(sums[-1], sum(r["usd"] for r in rows))
-        self.assertAlmostEqual(sums[5] + sums[11], sums[-1])  # parent plus child: nothing counted twice
-        self.assertEqual(sums[0], 1000000 + 500000)  # parent input tokens: plan 10's, plan 20's; plan 30 has cache reads
-        text = costpage.render(rows)
-        self.assertIn('id="total"', text)
-        self.assertIn('id="find"', text)
-        self.assertIn("data-task=", text)
-        self.assertIn("data-show=", text)
-        self.assertIn("data-n=", text)
-
-    def test_p119_ac6_a_header_click_sorts_and_the_vietnamese_headers_are_escapes_in_the_code(self):
-        """p119.costpage.ac6: AC6: a header click sorts by that column, the page keeps the user's Vietnamese headers,
-        written as escapes in the code."""
-        text = costpage.render(costs.report(self.port))
-        self.assertIn('addEventListener("click"', text.split("thead th")[1])
-        self.assertIn("localeCompare", text)
-        self.assertIn("<th>Ch\u1ebf \u0111\u1ed9</th>", text)  # the real characters on the page
-        source = open(costpage.__file__, encoding="utf-8").read()
-        self.assertIn("\\u1ebf", source)  # written as an escape
-        self.assertTrue(source.isascii())  # no raw Vietnamese letter in the code
-
-    def test_the_action_refuses_a_folder_that_is_not_one(self):
-        answer = caller(self.claude_dir)("ledger", "cost_report", into=str(self.folder / "nope"))
-        self.assertTrue(answer.is_error)
 
     def test_list_prices_split_by_token_type(self):
         self.assertAlmostEqual(costs.price(OPUS, "cache_write") * 1e6, 4.0 * 1.25)
@@ -290,9 +205,6 @@ class CostsTest(unittest.TestCase):
         self.assertEqual(both["tokens"], {"cache_write": 2500000, "input": 10})
         self.assertAlmostEqual(both["usd"], 5.0 + 8.0 + 2.0 + 0.00002)  # sonnet 5.5: 2 per million in, 1 hour 4
         self.assertNotIn("cache_write_1h", both["tokens"])
-        cells = costpage.render([{"mr": "9", "title": "t", "mode": costs.SINGLE, "plan": 1, "child": "", "via": "",
-                                  "at": 0, "parent": only_hour, "kid": costs.totals(costs.empty()), "usd": 8.0}])
-        self.assertIn('<td data-n="1000000">1000000</td>', cells)
 
 
 if __name__ == "__main__":
