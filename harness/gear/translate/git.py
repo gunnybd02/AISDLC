@@ -8,8 +8,8 @@ Everything else that can make a commit is unsafe ({"unsafe": why}):
 - a line holding git (quotes and backslashes taken out, so g""it counts) that the reader cannot see whole: $( ),
   backticks, a group or a subshell, a quote left open...;
 - a first word that is git spelled another way (g\\it in PowerShell) or a git-<subcommand> program (git-commit);
-- git run by another program: named after find -exec, among the words of xargs, or in the code of a shell or an
-  interpreter (python -c); a quoted word that is only an argument (a grep pattern, a JSON argument) is no command;
+- git named in the words of another program (awk, setsid, script, su, ssh...): refused, except the pattern words of
+  grep, egrep, fgrep and rg, and the JSON argument of a harness CLI call (python3 anchor.py cli tool), which cannot run;
 - a commit run by a wrapper (env, sudo, xargs, bash -c, eval...), with environment variables, or with a word the
   shell makes when it runs ($ { } * ? [ ~);
 - git with a subcommand that is not a known builtin (an alias may be a commit) or one that commits by another way
@@ -43,10 +43,8 @@ SAFE_LONG = {"--quiet", "--signoff", "--verbose", "--allow-empty"}
 FF_SAFE = {"--ff-only", "-q", "--quiet", "-v", "--verbose", "--no-rebase"}  # the options of a fast-forward merge or pull
 VALUE_LONG = {"--message", "--file"}
 SHELL_TOOLS = {"Bash": "bash", "PowerShell": "powershell", "HarnessGit": "bash"}  # HarnessGit: the git block's own
-EXEC_FLAGS = {"-exec", "-execdir", "-ok", "-okdir"}  # find: the words after one of these run as a command
-CODE_FLAGS = {"-c", "-e", "-command", "/c", "/k"}  # the flag before the code a shell or an interpreter runs
-CODE_RUNNERS = {"python", "python3", "node", "perl", "ruby", "bash", "sh", "zsh", "dash", "cmd", "powershell", "pwsh"}
-KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "("}  # a shell word: the next word is a command
+GREP_PROGRAMS = {"grep", "egrep", "fgrep", "rg"}  # their pattern words cannot run: only a pattern is exempt
+PYTHONS = {"python", "python3"}  # the harness CLI runs as python3 anchor.py cli tool ...
 
 
 def commit_flags(args: list[str]) -> str:
@@ -97,30 +95,62 @@ def fast_forward(args: list[str]) -> bool:
     return "--ff-only" in options and all(a in FF_SAFE for a in options)
 
 
+def grep_patterns(args: list[str]) -> set[int]:
+    """The positions of the pattern words of a grep call: the -e or --regexp values, else the first word that is no
+    option (the pattern). Every other word is a file or an option, so it is judged as before.
+
+    Args:
+        args: the words after grep, quotes taken off.
+
+    Returns:
+        The positions of the pattern words.
+    """
+    out, next_is_pattern, has_pattern = set(), False, False
+    for i, a in enumerate(args):
+        if next_is_pattern:
+            out.add(i)
+            next_is_pattern = has_pattern = False
+            continue
+        if a in ("-e", "--regexp"):
+            next_is_pattern = True
+        elif not a.startswith("-") and not has_pattern:
+            out.add(i)
+            has_pattern = True
+    return out
+
+
+def harness_cli(args: list[str]) -> bool:
+    """Whether the words are a call of the harness's CLI: anchor.py, then cli tool.
+
+    Args:
+        args: the words after python3, quotes taken off.
+
+    Returns:
+        True when anchor.py is followed by cli and tool.
+    """
+    lower = [a.lower() for a in args]
+    return any(a.endswith("anchor.py") and lower[i + 1:i + 3] == ["cli", "tool"] for i, a in enumerate(lower))
+
+
 def runs_git(program: str, args: list[str]) -> bool:
-    """Whether a program that is not git runs git: find -exec runs the words after its -exec, xargs runs its words, a
-    shell keyword (then, do...) runs the word after it, a shell or an interpreter runs the code after its -c (or /c,
-    -Command). A word that is only an argument (a grep pattern, the JSON of a harness CLI call) is no command, so it
-    is not judged.
+    """Whether a program that is not git may run git: git anywhere in its words is refused, except the words that
+    cannot run: the pattern words of grep, egrep, fgrep and rg, and the JSON argument of a harness CLI call (python3
+    anchor.py cli tool ...).
 
     Args:
         program: the program's name (the first word, without its folder).
         args: the words after it, quotes taken off.
 
     Returns:
-        True when git is among the words the program runs.
+        True when a word that may run is git (or holds git).
     """
-    lower = [a.lower() for a in args]
-    if program in KEYWORDS:  # if, then, do...: the word after it is the command, so git there is run
-        return bool(lower) and lower[0] in ("git", "git.exe")
-    if program == "xargs":
-        return any(GIT.search(a) for a in args)
-    if program == "find":
-        cut = next((i for i, a in enumerate(lower) if a in EXEC_FLAGS), None)
-        return cut is not None and any(GIT.search(a) for a in args[cut + 1:])
-    if program in CODE_RUNNERS:
-        return any(GIT.search(args[i + 1]) for i, flag in enumerate(lower[:-1]) if flag in CODE_FLAGS)
-    return False
+    if program in GREP_PROGRAMS:
+        exempt = grep_patterns(args)
+    elif program in PYTHONS and harness_cli(args):
+        exempt = {i for i, a in enumerate(args) if a.startswith("{")}  # the JSON argument of the call
+    else:
+        exempt = set()
+    return any(GIT.search(a) for i, a in enumerate(args) if i not in exempt)
 
 
 def git_command(words: list[str], cwd: str) -> Optional[tuple[str, str]]:
