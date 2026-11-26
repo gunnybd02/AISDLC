@@ -314,5 +314,14 @@ class ByReferenceDocsTest(unittest.TestCase):
         self.assertNotIn("the folder's recorded Drive id and the file's content", store)
 
 
+    def test_the_orchestrate_skill_says_a_revision_reaches_started_children_and_a_question_keeps_work(self):
+        """s1.docs.skills (plan 116): the orchestrate skill says a revision reaches started children (tickets, the
+        signed order), how an order's words are written, and that a question keeps a child's work."""
+        orchestrate = " ".join(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("orchestrate").text.split())
+        for part in ("**A revision reaches started children**", "updates that child's issue and ticket row",
+                     "carries the new card, signed with the order", "no angle brackets or braces",
+                     "**A question keeps the child's work**"):
+            self.assertIn(part, orchestrate)
+
 if __name__ == "__main__":
     unittest.main()

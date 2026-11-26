@@ -124,6 +124,15 @@ with an older child that does not watch its draft) the answer gives the `send_me
 question stays yours to `answer`. A check that cannot go yet, or a send-back the rounds refuse, is said: ring again
 soon, or ask the user.
 
+**A revision reaches started children** (plan 116, from the release after it). After the user approves a revision
+that changes a started child's card, run `run("orchestra", "tickets", {})`: it updates that child's issue and ticket
+row. Then an answer or fix order to the running child carries the new card, signed with the order, and the child's
+harness opens its card plan again for it; a child spawned again registers against the updated issue. An order is
+checked by its mac and its round, which must be the next one the child took: write an order's words with no angle
+brackets or braces (plan 116: such an order failed its mac, and every later round was refused by that child).
+**A question keeps the child's work** (plan 116): a child's question commits its changed card files and its test
+files in its signal commit, so a new session of the child continues from its branch; any other changed file is named.
+
 A repository with no CI skips the CI phase. The harness's own repository has none since plan 106: each step's full
 verify in the session is the check, and the check reruns each AC's tests. When only the user can decide, ask the user
 first.
