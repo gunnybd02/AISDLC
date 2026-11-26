@@ -217,6 +217,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #266-#269 | Plan 120, four children, each merged after its check and a read of its code; three were sent back once (notes below). `cardscope` (Sonnet, #266): `check` compares every file the branch's own commits added, changed or deleted since its fork from the newest base with the card (`proof.outside`): a file outside its `change` list that is not a test file of its unit is named `outside its card: <path>` and the check is red; when git cannot list the files it fails closed. `childcost` (Sonnet, #267): the hook keeps a child's whole-session record from the answer of `get_session` or `archive_session` (`utils/ledger/childcost.py`, `pl_notes` of kind `child.cost`, a new row each time, the newest read): tokens by type under the served model and the platform's `cost_usd`; `ledger.cost_report` takes it first, with the tool calls of the handback's `Usage:` line. `pricecard` (Sonnet, #269): a message's cache writes are kept by lifetime (`cache_write_1h` priced 2 times the input price, `cache_write` 1.25 times); a Haiku 5.5 message whose prompt is over 100K tokens is kept under its long card (`claude-haiku-5-5:long`, $0.50 and $2.50); `usage_backfill` with write true gives kept messages their 1-hour part and adds each missing price row. `bellcall` (Haiku, #268): the wake-up line, the check-ins and the started answer name the doorbell's shell command with the real path of `anchor.py` (`autopilot.SHELL_CALL`, its one owner). #265, the parent's own: the orchestrate and work skills and the handover |
 | #273-#274 | Plan 121, two children, each merged on its first check after a read of its code (notes below). `answertext` (Haiku, #273): `childcost.read` reads every text of the answer however nested (`doorbell.words`, its one owner), so an `archive_session` or `get_session` answer that reaches the hook as MCP text blocks keeps the child's record. `usagefix` (Sonnet, #274): `keep_message` sets a message's rows to its final counts, removing a token type the newest reading lacks; `usage_backfill` with write true settles each message its transcript still holds, so a `cache_write` row left beside an equal `cache_write_1h` is gone. #272, the parent's own: the handover |
 | #275 | Plan 122, the parent's own, no children: `costs.totals` prices each token type first, then adds `cache_write_1h` to `cache_write` in a row's counts, since the page shows four token types; before it, the parent cache-write column read 0 once every write was kept as 1 hour (the USD was right) |
+| #280-#282 | Plan 123, the report block, three children (notes below). `pagefill` (Haiku, #280): `utils/report/page.py` fills a predefined template file with a data dict, with no model, in one pass (`{{key}}` escaped, `{{usd:key}}`, `{{int:key}}`, `<!--each key-->` blocks; a missing key raises `PageError`); `utils/report/templates/mr_cost.html` is the user's cost page; `page.write` puts `<name>.html` and `<name>.json` in `.harness-export/report/`. `costrange` (Sonnet, #281): `utils/ledger/costrange.collect(port, start, end, memory)` gives the mr_cost data of a UTC range: a parent's tokens and tool calls by the time they were spent, a child with its whole platform record when its session began in the range, read from the live ledger or, with memory true, from the memory `ledger.join` made of Drive copies. `reportblock` (Sonnet, #282): the `report` block, `run("report", "mr_cost", {from, to, slug})` writes the page in one call and answers the totals and the publish calls (`index.html` only); the `report` skill; `ledger.cost_report` and `utils/ledger/costpage.py` are gone. #279, the parent's own: the handover |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -522,6 +523,18 @@ cache-write column read 0, since every write is 1 hour and the page shows four t
 the USD does not change. The children of plans 120 and 121 show 0 tool calls: their handback comments were not kept,
 since the parent ran `check` without the doorbell.
 
+**Plan 123, the report block** (2026-11-26, `pagefill` Haiku, `costrange` and `reportblock` Sonnet): the user asked
+for one short call that turns a time range into a page filled by code from a predefined HTML file, never by the model.
+The parts: data stays with its owner (`utils/ledger/costrange.py`), the generic filler and the template files live in
+`utils/report/`, and the block `mcp/actions/report.py` joins them; one template per tool. pagefill and costrange ran at
+once on a contract written into both cards (the same data keys); reportblock started when both were merged, since its
+action calls their code. Two were sent back once: pagefill filled row values a second time (a title holding `{{x}}`
+would change or fail: now one pass) and added its own data converter that imported `costpage.py`, which reportblock
+deletes; costrange imported `costpage.py` too, did not lower the filter words, and showed the range in milliseconds.
+reportblock merged on its first check. Left for after this merge, outside the repository: `cli live update`, the range
+page of 2026-11-25 to 2026-11-26 checked against the ledger's spend per day, and the all-time page republished to the
+user's artifact behind its password.
+
 ## What comes next, in this order
 
 1. **Publish main right after the children merge**: run `cli live update` (on main) once the children are merged, so
@@ -541,7 +554,9 @@ since the parent ran `check` without the doorbell.
    with no repository in the harness project's `sessions/`; no second `AISDLC` folder. A nit: `AC_WORD =re.compile` in
    `utils/orchestra/proof.py` lacks a space. From plans 121 and 122: `check` keeps a child's handback comment, so the
    tool calls of its `Usage:` line reach the page without the doorbell; a child restarted in a second session keeps
-   one record, so its two sessions should add up.
+   one record, so its two sessions should add up. From plan 123: more report tools, each one data function beside its
+   owner and one template in `utils/report/templates/`, joined in the `report` block; a range report cuts a child by
+   its session's start, so a child that ran across midnight counts on one day only.
 4. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 5. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
