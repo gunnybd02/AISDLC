@@ -33,6 +33,17 @@ LINES = [
 ]
 
 
+
+class UsageDocTest(unittest.TestCase):
+    def test_the_ledger_doc_says_tokens_are_read_at_an_export_and_a_handback(self):
+        """s1.docs.usage (plan 113): the ledger doc says pl_usage is also read at a ledger export and at a handback,
+        and that a handback ends with a Usage line."""
+        from harness.tests import CODE_DIR
+        doc = " ".join((CODE_DIR / ".claude" / "docs" / "12-ledger.md").read_text(encoding="utf-8").split())
+        for part in ("also at a ledger export and at a handback", "a copy made mid-turn holds the tokens",
+                     "ends with a line `Usage: {json}`", "`usage.handback_line`", "not per token type"):
+            self.assertIn(part, doc)
+
 class UsageTest(unittest.TestCase):
     def setUp(self):
         self.claude_dir = copy_tree(self)

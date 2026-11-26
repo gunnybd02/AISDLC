@@ -211,6 +211,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #222-#224 | Plan 108, two Haiku children side by side, each merged on its first check with no CI. `stopfirst` (#223): `land.accept` posts the signed stop order on the child's draft after its checks (head is the checked commit, base) and before the merge, while the child still watches; a check that refuses posts no stop; a merge GitHub refuses after the post says the child was told to stop (`land.posted`); a failed post still gives the `send_message` call and the merge goes on. `nocinudge` (#224): the doorbell gives no check-in for a child with no CI and no handback yet (its handback's review wakes the parent); a handback waiting on running or unstarted CI keeps the 3-minute check-in, now worded "CI results wake the child, not you". #222, the parent's own: the orchestrate skill and the handover |
 | #227-#229 | Plan 109, two children side by side, each merged on its first check with no CI. `mergewait` (Haiku, #228): `ship.plan_merge` reads the pull request again while its head is not the plan's last commit, waiting 2, 3, 4 and 5 seconds (`HEAD_WAITS`, 14 s in all, through `ship.pause` so the tests never sleep), then merges at that commit or refuses `merge-head-moved` as before. `controlbase` (Sonnet, #229): `draft.control_start`: on the ticket's control branch, an empty start commit made directly on the plan's base counts as where `step_done` may stand, so a bare `step_done` commits there (only while the plan has no commit yet; a commit that changes a file is still a move). #227, the parent's own: the orchestrate skill and the handover |
 | #232-#235 | Plan 110, three Haiku children, each merged on its first check with no CI (notes below). `refkeep` (#233): `fill.complete` checks that a referenced file still holds its hash and keeps `base64Content` as the `sha256:<hash>:<path>` reference, never the bytes; the store path of `parentId` is still filled. `sizecheck` (#234): `store.uploaded` records a copy only when Drive's `fileSize` equals the local file's size; another size is refused with both sizes ("export again"); no size in the answer is recorded as before. `sizefix` (#235): `store.local_size` measures the file the upload call names (its reference's path, relative to the working folder, or the length of its inline base64); an unknown size is recorded as before. #232, the parent's own: the store skill and the handover |
+| #240 | Plan 113, one Haiku child merged on its first check with no CI (AC 3 of 3; notes below). `childusage` (#240): `copies.make` reads the session's tokens up to now before it copies (`usage.read_session`), so a copy made mid-turn holds them, and a handback comment ends with `Usage: {json}` (`usage.handback_line`); each message is counted once. `costreport` and `mrrecord` were forgotten: their revised cards could not reach them. #239, the parent's own: the ledger doc and the handover |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -426,6 +427,21 @@ their first check with no CI, each woken by its handback review, each stop order
 way around the classifier: the call names the file by reference, as the Drive tool asks; whether the classifier
 still refuses a child's upload is to be seen in the next plan with children.
 
+**Plan 113, live: a revised card cannot reach a started child** (2026-11-26, children `childusage` and `mrrecord` Haiku,
+`costreport` Sonnet): the rev 1 cards missed two files the work needs: a new write action needs its allow row in
+`harness/gear/rules/actions.json` (`test_action.py` checks each), and accept merges in `utils/orchestra/land.py` while
+`review.py` is at the 400-line cap. Both children asked; the user approved rev 2 with those files, and the answers went
+as signed orders. Three gaps then showed. (1) A running child keeps its card plan: take answers "open already"
+(`work.py`) and an order carries no card, so both edits were refused. (2) A child spawned again fails registration: its
+issue and ticket row keep the rev 1 scope, and `tickets` opens no issue once a child has started (`issues.open_issues`).
+(3) A stuck child's work is never committed: `step_done` commits only a green verify and a question pushes an empty
+commit, so forgetting the children lost their work; a forgotten child takes no signed order and rightly ignores a plain
+message. The four lost sessions cost about $2.70. The user chose to close the plan with childusage and plan the rest
+again. Also seen: the doorbell runs the check and passes the MCP door's 60 s (it ran from the shell); a session copy
+made from a folder with no repository made `project/sessions` in the store; the first mrrecord made a second `AISDLC`
+folder beside the real one (cause not traced); the shell guard read the word `git` inside a ledger query as a git
+command. The `Usage:` line gives one total per model, not per token type, so a cost needs the split.
+
 ## What comes next, in this order
 
 1. **Publish main right after the children merge**: run `cli live update` (on main) once the children are merged, so
@@ -437,13 +453,21 @@ still refuses a child's upload is to be seen in the next plan with children.
 2. **Autopilot: what is left** (part 3a works end to end since plan 109): see in the next plan with children that
    uploads by file reference (plan 110) land whole (Drive's size equals the local file's) and are no longer refused
    as exfiltration; and see a `plan.merge` that waits for GitHub (plan 109) when GitHub is slow after a push.
-3. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
+3. **The plan after 113** (the user chose it, 2026-11-26): `costreport` and `mrrecord` again, with their right cards
+   from the start (`actions.json` for the new write action, `land.py` for accept), and the `Usage:` line split by token
+   type; `cardsync`: a card revision the user approves reaches a started child (its issue, its ticket row and its card
+   plan, by the grant of the revised plan); `wipsave`: a child that asks or is stopped pushes its unfinished work to a
+   side branch so a new session continues from it, and forget refuses while work is unsaved. The plan after it: a copy
+   from a folder with no repository goes to the project's `sessions/`; why a child made a second `AISDLC` folder; the
+   doorbell within the MCP door's 60 s; the shell guard reading `git` inside a harness query. Removing the stray
+   `project` and duplicate `AISDLC` store folders asks the user (`drive.remove`).
+4. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
-4. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
+5. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
    `AISDLC/.env` and `Aegis/.env` exist. `AISDLC/.env` holds one key, `GH_TOKEN`; the live test the user asked for
    is done (plan 106 notes): every Bash command has it, a read of env.sh is refused, and in the cloud GitHub never
    sees it (the proxy signs GitHub calls with the session's own connection). `Aegis/.env` is not there yet.
-5. Older open items: removing the unused locked-test code (`acTests`, `lock`, `locked.py`): the new way is proven
+6. Older open items: removing the unused locked-test code (`acTests`, `lock`, `locked.py`): the new way is proven
    (plans 96 to 107), but it touches over 40 files and needs its own design; spec 05 for the PC
    (`docs/05-orchestra.md`) is set aside; `ports.py` is near the 400-line cap. Closed (2026-11-25): several children at
    once ran in plans 104 and 107; the shell-write gate follows a `cd` inside the command (`place_ops.shell_places`).
