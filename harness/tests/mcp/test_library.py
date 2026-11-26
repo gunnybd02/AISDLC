@@ -342,5 +342,20 @@ class ByReferenceDocsTest(unittest.TestCase):
                      "the session's working folder", "the harness project's `sessions/`"):
             self.assertIn(part, store)
 
+    def test_the_skills_name_the_card_limit_the_doorbell_command_and_where_a_child_cost_comes_from(self):
+        """s1.docs.skills (plan 120): the orchestrate skill says check names a file outside the card, the doorbell's
+        shell command, reading a gate-touching child before accepting it, and that an archive answer keeps a child's
+        cost; the work skill says the cost report takes that record first and names the published price rules."""
+        skills = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
+        orchestrate = " ".join(skills.get("orchestrate").text.split())
+        for part in ("`outside its card: <path>`", "a test file of its unit", "the card the user approved",
+                     "cli tool run orchestra doorbell", "run its `check` alone, read its changed code",
+                     "the answer of `archive_session` (or of `get_session`)"):
+            self.assertIn(part, orchestrate)
+        work = " ".join(skills.get("work").text.split())
+        for part in ('`{"repo": "owner/name"}`', "the platform's own figure", "call `get_session` with its session id",
+                     "a cache write of 1 hour costs 2 times the input price", "priced on its long card"):
+            self.assertIn(part, work)
+
 if __name__ == "__main__":
     unittest.main()

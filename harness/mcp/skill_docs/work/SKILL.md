@@ -200,8 +200,14 @@ harness list prices; a plan's parent cost counts once, on its last MR. It writes
 `.harness-export/report/index.html` of the working folder and answers the calls that publish it: with a slug,
 `get_artifact`, then `publish_files` of `index.html` only (the slug is an argument, never kept in a file); with none,
 `publish_files` for a new artifact. The page loads the artifact's own `assets/gate.js`, its password gate, which a
-republish keeps. A child's tokens come from the `Usage:` line of its last handback; for an older child, give its
-copy's totals once with `{"copies": {"97/copyfill": {...}}}` (plan and name: names repeat across plans).
+republish keeps. From a folder with no repository, name it: `{"repo": "owner/name"}` (else GitHub is not read).
+A child's cost comes first from the platform's record of its whole session (plan 120), which the hook keeps from the
+answer of `archive_session` or `get_session`: its USD on the page is the platform's own figure. For an archived child
+with no record, call `get_session` with its session id once. Next comes the `Usage:` line of its last handback, which
+stops at the handback; for an older child, give its copy's totals once with `{"copies": {"97/copyfill": {...}}}`
+(plan and name: names repeat across plans). Prices are the published list prices (plan 120): a cache write of 1 hour
+costs 2 times the input price, of 5 minutes 1.25 times, and a Haiku 5.5 message whose prompt is over 100K tokens is
+priced on its long card.
 
 ## 5. Close
 1. A plan in the harness's own repository stays open in Deliver after its last `step_done`: push its branch
