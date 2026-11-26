@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>{{title}}</title>
+<script src="assets/gate.js"></script></head><body>
+<h1>{{title}}</h1>
+<p>Range: {{from}} to {{to}} ({{int:count}} rows). One row per merged MR; USD at list prices. A parent's cost counts
+once, on its last MR.</p>
+<p>Total: {{usd:usd}} (parent {{usd:parent_usd}}, child {{usd:child_usd}}).</p>
+<ul>
+<!--each days--><li>{{day}}: {{usd:usd}} (parent {{usd:parent_usd}}, child {{usd:child_usd}})</li>
+<!--end days-->
+</ul>
+<p><button data-show="all">T&#7845;t c&#7843;</button> <button data-show="&#273;&#417;n">&#273;&#417;n</button> <button data-show="cha">cha</button> <button data-show="con">con</button> <input id="find" type="search" placeholder="L&#7885;c theo vi&#7879;c"></p>
+<table><thead><tr><th>MR</th><th>Ng&#224;y</th><th>Vi&#7879;c</th><th>Ch&#7871; &#273;&#7897;</th><th>K&#7871; ho&#7841;ch</th><th>C&#225;c con</th><th>Cha: V&#224;o</th><th>Cha: Ra</th><th>Cha: Cache &#273;&#7885;c</th><th>Cha: Cache ghi</th><th>Cha: L&#7847;n g&#7885;i</th><th>Cha: USD</th><th>Con: V&#224;o</th><th>Con: Ra</th><th>Con: Cache &#273;&#7885;c</th><th>Con: Cache ghi</th><th>Con: L&#7847;n g&#7885;i</th><th>Con: USD</th><th>T&#7893;ng USD</th></tr></thead>
+<tbody>
+<!--each rows--><tr data-mode="{{mode}}" data-task="{{task}}"><td>{{mr}}</td><td>{{date}}</td><td>{{title}}</td><td>{{mode}}</td><td>{{plan}}</td><td>{{child}}</td><td data-n="{{p_in}}">{{p_in}}</td><td data-n="{{p_out}}">{{p_out}}</td><td data-n="{{p_read}}">{{p_read}}</td><td data-n="{{p_write}}">{{p_write}}</td><td data-n="{{p_tools}}">{{p_tools}}</td><td data-n="{{p_usd}}">{{usd:p_usd}}</td><td data-n="{{c_in}}">{{c_in}}</td><td data-n="{{c_out}}">{{c_out}}</td><td data-n="{{c_read}}">{{c_read}}</td><td data-n="{{c_write}}">{{c_write}}</td><td data-n="{{c_tools}}">{{c_tools}}</td><td data-n="{{c_usd}}">{{usd:c_usd}}</td><td data-n="{{usd}}">{{usd:usd}}</td></tr>
+<!--end rows-->
+</tbody>
+<tfoot><tr id="total" data-label="T&#7893;ng"><td colspan="6">T&#7893;ng ({{int:count}})</td><td data-n="0"></td><td data-n="0"></td><td data-n="0"></td><td data-n="0"></td><td data-n="0"></td><td data-n="{{parent_usd}}" data-usd="1">{{usd:parent_usd}}</td><td data-n="0"></td><td data-n="0"></td><td data-n="0"></td><td data-n="0"></td><td data-n="0"></td><td data-n="{{child_usd}}" data-usd="1">{{usd:child_usd}}</td><td data-n="{{usd}}" data-usd="1">{{usd:usd}}</td></tr></tfoot>
+</table>
+<script>
+(function () {
+  var body = document.querySelector("tbody");
+  var rows = Array.prototype.slice.call(body.querySelectorAll("tr"));
+  var find = document.getElementById("find");
+  var total = document.getElementById("total");
+  var mode = "all";
+  function num(r, c) { return parseFloat(r.cells[c].getAttribute("data-n")) || 0; }
+  function show() {
+    var text = find.value.toLowerCase();
+    var shown = rows.filter(function (r) {
+      var ok = (mode === "all" || r.getAttribute("data-mode") === mode) && r.getAttribute("data-task").indexOf(text) >= 0;
+      r.hidden = !ok;
+      return ok;
+    });
+    total.cells[0].textContent = total.getAttribute("data-label") + " (" + shown.length + ")";
+    for (var c = 6; c < total.cells.length + 5; c++) {
+      var sum = 0;
+      shown.forEach(function (r) { sum += num(r, c); });
+      var cell = total.cells[c - 5];
+      cell.setAttribute("data-n", sum);
+      cell.textContent = cell.getAttribute("data-usd") ? "$" + sum.toFixed(4) : String(Math.round(sum));
+    }
+  }
+  document.querySelectorAll("[data-show]").forEach(function (b) {
+    b.addEventListener("click", function () { mode = b.getAttribute("data-show"); show(); });
+  });
+  find.addEventListener("input", show);
+  var up = {};
+  document.querySelectorAll("thead th").forEach(function (th, c) {
+    th.addEventListener("click", function () {
+      up[c] = !up[c];
+      var numeric = c >= 6;
+      rows.sort(function (a, b) {
+        var x = numeric ? num(a, c) : a.cells[c].textContent;
+        var y = numeric ? num(b, c) : b.cells[c].textContent;
+        var d = numeric ? x - y : x.localeCompare(y);
+        return up[c] ? d : -d;
+      });
+      rows.forEach(function (r) { body.appendChild(r); });
+    });
+  });
+  show();
+})();
+</script>
+</body></html>
