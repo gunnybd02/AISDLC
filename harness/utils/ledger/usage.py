@@ -192,6 +192,9 @@ def keep_message(con: sqlite3.Connection, sid: str, name: str, m: dict[str, Any]
         m: one message (messages).
     """
     turn = con.execute("SELECT MAX(n) FROM pl_turns WHERE sid = ? AND started_at <= ?", (sid, m["at"])).fetchone()[0] or 0
+    marks = ",".join("?" * len(m["tokens"]))  # a type the newest reading lacks is no longer the message's
+    con.execute(f"DELETE FROM pl_usage WHERE sid = ? AND message_id = ? AND token_type NOT IN ({marks})",
+                (sid, m["id"], *m["tokens"]))
     for kind, tokens in m["tokens"].items():
         con.execute("INSERT INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(sid, message_id, token_type) "
@@ -240,25 +243,23 @@ def read_new(con: sqlite3.Connection, sid: str, path: str | Path, main: bool = T
 
 
 def refill_1h(con: sqlite3.Connection, config_dir: Optional[str | Path] = None) -> int:
-    """Give kept messages written before the split by lifetime their 1-hour part, where their transcript still holds
-    it (cache_write takes the rest, cache_write_1h is added). Returns the number of messages changed."""
-    changed, sql = 0, "SELECT model, file, turn, at FROM pl_usage WHERE sid = ? AND message_id = ? AND token_type = ?"
+    """Settle each kept message its transcript still holds to that transcript's counts (keep_message): a message
+    written before the split by lifetime gets its 1-hour part, and a double (cache_write beside an equal
+    cache_write_1h) loses the extra row. Returns the number of messages changed."""
+    changed = 0
     for sid, path in transcripts(config_dir):
         try:
             lines, _ = new_lines(path, 0)
         except OSError:
             continue
         for m in messages(lines):
-            hour, key = m["tokens"].get(WRITE_1H), (sid, m["id"])
-            row = con.execute(sql, (*key, WRITE)).fetchone() if hour and kept(con, *key) else None
-            if not row or con.execute(sql, (*key, WRITE_1H)).fetchone():
+            if not m["tokens"] or not kept(con, sid, m["id"]):
                 continue
-            con.execute("INSERT INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (*key, WRITE_1H, hour, *row))
-            con.execute("UPDATE pl_usage SET tokens = ? WHERE sid = ? AND message_id = ? AND token_type = ?",
-                        (m["tokens"].get(WRITE, 0), *key, WRITE))
-            con.execute("DELETE FROM pl_usage WHERE tokens = 0 AND sid = ? AND message_id = ?", key)
-            changed += 1
+            held = dict(con.execute("SELECT token_type, tokens FROM pl_usage WHERE sid = ? AND message_id = ?",
+                                    (sid, m["id"])).fetchall())
+            if held != m["tokens"]:
+                keep_message(con, sid, Path(path).name, m)
+                changed += 1
     return changed
 
 
