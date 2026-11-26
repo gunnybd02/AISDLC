@@ -108,6 +108,38 @@ def older(folder: str, base_sha: str, tip: str, unit_path: str = ".") -> list[st
                   and (top in ("", ".") or p.startswith(top + "/")))
 
 
+def outside(folder: str, base_sha: str, tip: str, card: Card, unit_path: str = ".") -> list[str]:
+    """The files the child's own commits (fork from the base to its tip, never the base's changes) added, changed or
+    deleted outside its card: not a file of the card (change, tests, acTests) and not a test file of its unit
+    (files.is_test). GitError is not raised: when git cannot tell, none are named.
+
+    Args:
+        folder: the checkout (it holds both commits).
+        base_sha: the newest base's commit.
+        tip: the child's tip commit.
+        card: the child's card (paths from the unit's folder).
+        unit_path: the unit's folder in the repository.
+
+    Returns:
+        The paths, sorted: from the unit's folder when inside it, else from the repository root.
+    """
+    try:
+        fork = git(folder, "merge-base", base_sha, tip).strip()
+        rows = git(folder, "diff", "--name-status", "--no-renames", fork, tip).splitlines()
+    except GitError:
+        return []
+    top = str(unit_path or ".").strip("/")
+    own = {str(p).replace("\\", "/").lstrip("/") for k in ("change", "tests", "acTests") for p in card.get(k) or []}
+    found = set()
+    for row in rows:
+        path = row.split("\t", 1)[1] if "\t" in row else ""
+        inside = top in ("", ".") or path.startswith(top + "/")
+        rel = path[len(top) + 1:] if inside and top not in ("", ".") else path
+        if path and not (inside and (rel in own or is_test(rel))):
+            found.add(rel)
+    return sorted(found)
+
+
 def lines(bad: dict[int, list[str]], changed: list[str], command: list[str]) -> list[str]:
     """The check's lines for a card with no acTests: each criterion with no green test, and the older test files changed.
 
