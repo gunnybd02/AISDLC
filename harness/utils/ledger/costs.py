@@ -11,16 +11,18 @@
   given once to cost_report and kept (pl_notes child.copy). USD is tokens times list prices (usage.LIST_PRICES).
 - A child is one child of one plan: names repeat across plans, so its Usage line and its kept copy (key "97/copyfill")
   are keyed by plan and name.
-- The page is one index.html in <into>/.harness-export/report/ with its mode filter inline; no assets/gate.js is
-  written (the artifact's own is its password gate); publish_words says the calls that publish it."""
+- cost_report also reads the repository's merged pull requests from GitHub (import_merged) and keeps each once as a
+  mr.merged note: target the repository, key the number (as orchestra's land.merged_note writes it); its branch
+  orch/pNNN/<child> names its plan and child.
+- Turns and tool calls tied to no plan are one row of their own (plan None, mr "").
+- The page (columns, filter, sort, total, the password gate's assets/gate.js) is utils/ledger/costpage.py."""
 from __future__ import annotations
 
-import html
 import json
 import re
 import time
-from pathlib import Path
-from typing import Any, Optional
+from datetime import datetime
+from typing import Any, Callable, Optional
 
 from harness.utils.ledger import usage
 from harness.utils.ledger.store import note
@@ -28,20 +30,10 @@ from harness.utils.ledger.store import note
 MERGED, COMMENT, COPY = "mr.merged", "child.comment", "child.copy"
 SINGLE, PARENT, CHILD = "\u0111\u01a1n", "cha", "con"  # the first is "dan" in Vietnamese (single); cha is parent, con is child
 TYPES = ("input", "output", "cache_read", "cache_write")
-FOLDER = Path(".harness-export") / "report"
+BRANCH = re.compile(r"^orch/p(\d+)/([A-Za-z0-9_-]+)$")  # a child's branch: its plan and its name
+PAGES = 10  # pages of 100 closed pull requests read from GitHub
 TAG = re.compile(r"\[p(\d+)\]")
 LEAD = re.compile(r"^\s*(?:\[p\d+\]\s*)?(?:#\d+\s+)?([A-Za-z0-9_-]+):")
-FILTER_JS = """<script>
-(function () {
-  var rows = document.querySelectorAll("tbody tr[data-mode]");
-  document.querySelectorAll("[data-show]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      var mode = b.getAttribute("data-show");
-      rows.forEach(function (r) { r.hidden = mode !== "all" && r.getAttribute("data-mode") !== mode; });
-    });
-  });
-})();
-</script>"""
 
 
 def empty() -> dict[str, Any]:
@@ -122,18 +114,84 @@ def merged(port: Any) -> list[dict[str, Any]]:
         [{number, title, name, plan (int or None), child, at}].
     """
     seen: dict[str, dict[str, Any]] = {}
-    for r in port.rows("SELECT target, text, at FROM pl_notes WHERE kind = ? ORDER BY at, rowid", (MERGED,)):
+    for r in port.rows("SELECT target, key, text, at FROM pl_notes WHERE kind = ? ORDER BY at, rowid", (MERGED,)):
         try:
             body = json.loads(r["text"] or "{}")
         except ValueError:
             body = {}
         body = body if isinstance(body, dict) else {}
         plan = body.get("plan")
-        seen.setdefault(str(r["target"]), {
-            "number": r["target"], "title": str(body.get("title") or ""), "name": str(body.get("name") or ""),
+        number = str(r["key"] or body.get("number") or "") if "/" in str(r["target"]) else str(r["target"])
+        if not number:
+            continue
+        seen.setdefault(number, {
+            "number": number, "title": str(body.get("title") or ""), "name": str(body.get("name") or ""),
             "plan": int(plan) if str(plan or "").isdigit() else None, "child": str(body.get("child") or ""),
-            "at": int(body.get("at") or r["at"] or 0)})
+            "desk": str(body.get("desk") or ""),
+            "at": int(body.get("at") or body.get("mergedAt") or r["at"] or 0)})
     return list(seen.values())
+
+
+def stamp(iso: Any) -> int:
+    """GitHub's time (2026-11-26T08:44:01Z) as ms; 0 when it is not one."""
+    try:
+        return int(datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp() * 1000)
+    except ValueError:
+        return 0
+
+
+def import_merged(port: Any, repo: str, github: Callable[..., Any]) -> list[str]:
+    """Read the repository's merged pull requests from GitHub and keep each once as a mr.merged note (target the
+    repository, key the number): one already noted, by orchestra's merge or by an earlier call, is left as it is.
+
+    Args:
+        port: the ledger port.
+        repo: owner/name.
+        github: the GitHub port, github(method, path, fields) -> decoded JSON (utils/git/github.call).
+
+    Returns:
+        The numbers newly kept.
+
+    Raises:
+        whatever github raises (GitHubError): the caller says it and goes on with what the ledger has.
+    """
+    found: dict[str, dict[str, Any]] = {}
+    for page in range(1, PAGES + 1):
+        got = github("GET", f"repos/{repo}/pulls", {"state": "closed", "per_page": 100, "page": page})
+        got = got if isinstance(got, list) else []
+        for pr in got:
+            if isinstance(pr, dict) and pr.get("merged_at") and isinstance(pr.get("number"), int):
+                found.setdefault(str(pr["number"]), pr)
+        if len(got) < 100:
+            break
+    have = {str(r["key"]) for r in port.rows("SELECT key FROM pl_notes WHERE kind = ? AND target = ?", (MERGED, repo))}
+    have |= {str(r["target"]) for r in port.rows("SELECT target FROM pl_notes WHERE kind = ?", (MERGED,))}
+    new: dict[str, str] = {}
+    for number, pr in sorted(found.items(), key=lambda kv: int(kv[0])):
+        if number in have:
+            continue
+        ref = str(((pr.get("head") or {}) if isinstance(pr.get("head"), dict) else {}).get("ref") or "")
+        made = BRANCH.match(ref)
+        at = stamp(pr.get("merged_at"))
+        new[number] = json.dumps({"number": int(number), "title": str(pr.get("title") or ""), "name": ref, "at": at,
+                                  "mergedAt": at, "repo": repo, "desk": "", "plan": int(made[1]) if made else None,
+                                  "child": made[2] if made else ""}, sort_keys=True)
+    if new:
+        port.write(lambda con, rec: [note(con, MERGED, repo, number, text, None, int(time.time() * 1000))
+                                     for number, text in new.items()])
+    return list(new)
+
+
+def unplanned(port: Any) -> dict[str, Any]:
+    """What turns tied to no plan spent: their tokens, and the tool calls with no plan (a usage with no turn is tied to
+    none either)."""
+    use = empty()
+    for r in port.rows("SELECT u.model AS model, u.token_type AS kind, SUM(u.tokens) AS n FROM pl_usage u LEFT JOIN pl_turns t "
+                       "ON t.sid = u.sid AND t.n = u.turn WHERE t.plan_id IS NULL OR t.plan_id = 0 "
+                       "GROUP BY u.model, u.token_type"):
+        use["tokens"].setdefault(r["model"] or "", {})[r["kind"]] = r["n"]
+    use["toolCalls"] = port.rows("SELECT COUNT(*) AS n FROM act_tool_calls WHERE plan_id IS NULL OR plan_id = 0")[0]["n"]
+    return use
 
 
 def link(mr: dict[str, Any], known: dict[int, dict[str, Any]]) -> tuple[Optional[int], str]:
@@ -149,7 +207,13 @@ def link(mr: dict[str, Any], known: dict[int, dict[str, Any]]) -> tuple[Optional
     """
     if mr["plan"] is not None:
         return mr["plan"], "note"
+    desk = [n for n, p in known.items() if mr.get("desk") and p["desk"] == mr["desk"]]
+    if desk:
+        return desk[0], "note"
     tag = TAG.search(mr["name"]) or TAG.search(mr["title"])
+    branch = BRANCH.match(mr["name"])
+    if branch and not tag:
+        return int(branch.group(1)), "name"
     if tag:
         return int(tag.group(1)), "name"
     open_then = [(p["at"], n) for n, p in known.items() if p["at"] <= mr["at"] and (p["end"] is None or p["end"] >= mr["at"])]
@@ -277,71 +341,13 @@ def report(port: Any) -> list[dict[str, Any]]:
             if not any(r["plan"] == number and r["child"] == name for r in rows):
                 rows.append({"mr": "", "title": f"{name} (no MR)", "mode": CHILD, "plan": number, "child": name, "via": "",
                              "at": info["at"], "use": empty(), "kid": empty()})
+    loose = unplanned(port)  # the turns and calls tied to no plan: one row
+    if loose["tokens"] or loose["toolCalls"]:
+        rows.append({"mr": "", "title": "no plan (turns tied to no plan)", "mode": SINGLE, "plan": None, "child": "",
+                     "via": "", "at": 0, "use": loose, "kid": empty()})
     for r in rows:
         if r["child"]:
             r["kid"] = child_use(port, r["plan"], r["child"]) or empty()
         r["parent"], r["kid"] = totals(r.pop("use")), totals(r["kid"])
         r["usd"] = round(r["parent"]["usd"] + r["kid"]["usd"], 6)
     return rows
-
-
-def cells(t: dict[str, Any]) -> str:
-    """The cells of one cost in a table row: four token counts, tool calls and USD."""
-    unsplit = t["tokens"].get("total", 0)
-    counts = "".join(f"<td>{t['tokens'].get(k, 0)}</td>" for k in TYPES)
-    return f"{counts}<td>{t['toolCalls']}</td><td>${t['usd']:.4f}{'*' if unsplit else ''}</td>"
-
-
-def render(rows: list[dict[str, Any]]) -> str:
-    """The page: a table of the rows with the parent's and the child's tokens, tool calls and USD, a total, and the
-    filter by mode, inline.
-    """
-    head = "".join(f"<th>{k}</th>" for k in (*TYPES, "calls", "USD"))
-    body = "".join(
-        f"<tr data-mode=\"{r['mode']}\"><td>{html.escape(str(r['mr']))}</td><td>{html.escape(r['title'])}</td>"
-        f"<td>{r['mode']}</td><td>{r['plan'] if r['plan'] is not None else ''}</td><td>{html.escape(r['child'])}</td>"
-        f"{cells(r['parent'])}{cells(r['kid'])}<td>${r['usd']:.4f}</td></tr>" for r in rows)
-    total = sum(r["usd"] for r in rows)
-    buttons = "".join(f"<button data-show=\"{m}\">{m}</button> " for m in ("all", SINGLE, PARENT, CHILD))
-    return ("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>MR cost report</title></head><body>\n"
-            "<h1>MR cost report</h1>\n<p>One row per merged MR; USD at list prices. A parent's cost counts once, on its "
-            "last MR. * = tokens given without a type split, priced at 0.</p>\n"
-            f"<p>{buttons}</p>\n<table><thead><tr><th>MR</th><th>title</th><th>mode</th><th>plan</th><th>child</th>"
-            f"<th colspan=\"6\">parent</th><th colspan=\"6\">child</th><th>USD</th></tr>\n"
-            f"<tr><th></th><th></th><th></th><th></th><th></th>{head}{head}<th></th></tr></thead>\n<tbody>{body}</tbody></table>\n"
-            f"<p>Total: ${total:.4f} over {len(rows)} row(s).</p>\n{FILTER_JS}\n</body></html>\n")
-
-
-def write_page(rows: list[dict[str, Any]], into: str | Path) -> Path:
-    """Write the page, one index.html with its mode filter inline, into <into>/.harness-export/report/ (no assets).
-
-    Returns:
-        The index.html written, absolute.
-    """
-    folder = Path(into).resolve() / FOLDER
-    folder.mkdir(parents=True, exist_ok=True)
-    page = folder / "index.html"
-    page.write_text(render(rows), encoding="utf-8")
-    return page
-
-
-def publish_words(page: Path, rows: list[dict[str, Any]], slug: str = "") -> str:
-    """The answer: what was written and the calls that publish it (the artifact tool reads the file from disk). Only
-    index.html is published: the artifact's own assets/gate.js, the password gate, is never written here and a patch
-    republish keeps it.
-
-    Args:
-        page: the index.html written.
-        rows: the report's rows.
-        slug: the artifact to update (given to the call, never kept in a file); empty for a new artifact.
-    """
-    head = f"MR cost report: {len(rows)} row(s), ${sum(r['usd'] for r in rows):.4f} at list prices, written to {page}.\n"
-    files = json.dumps([{"as": "index.html", "path": str(page)}])
-    if slug:
-        return (head + "Update the artifact (its own assets/gate.js stays):\n"
-                f"1. mcp__claude-artifacts__get_artifact {json.dumps({'slug': slug})}\n"
-                f"2. mcp__claude-artifacts__publish_files {{\"slug\": {json.dumps(slug)}, \"base_version\": "
-                f"\"<the version get_artifact gave>\", \"files\": {files}}}")
-    return (head + "Publish it as a new artifact:\n1. mcp__claude-artifacts__guide {\"topic\": \"pages\"}\n"
-            f"2. mcp__claude-artifacts__publish_files {{\"title\": \"MR cost report\", \"files\": {files}}}\n"
-            "That page has no password gate until its own assets/gate.js is added.")
