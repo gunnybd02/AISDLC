@@ -2,11 +2,13 @@
 archive_session, replaced by a newer one, read first by the cost report."""
 import json
 import unittest
+from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
 from harness.tests.e2e import copy_tree
 from harness.utils.contracts import Event
 from harness.utils.ledger import childcost, costs
+from harness.utils.orchestra import doorbell
 
 SONNET = "claude-sonnet-5-5"
 KID, OTHER = "session_01KIDKIDKID", "session_01NOTACHILD"
@@ -113,6 +115,42 @@ class ChildCostTest(unittest.TestCase):
         del real["ccr"]["configured_model"]
         self.see(GET, KID, json.dumps(real))
         self.assertEqual(list(childcost.record(self.port, 20, "kid1")["tokens"]), ["claude-opus-5-5"])
+
+    def test_p121_answertext_ac1_an_answer_as_mcp_text_blocks_holding_the_record_keeps_the_childs_record(self):
+        """p121.answertext.ac1: AC1: an answer given as MCP text blocks (a list of type text) holding the session's record
+        keeps the child's record."""
+        real = {"id": KID, "configured_model": "sonnet", "session_context": {"model": SONNET},
+                "external_metadata": {"last_served_model": SONNET, "usage": {
+                    "input_tokens": 1000, "output_tokens": 200, "cache_read_tokens": 5000, "cache_write_tokens": 300,
+                    "cost_usd": 1.5}}}
+        self.see(GET, KID, [{"type": "text", "text": json.dumps(real)}])
+        kept = childcost.record(self.port, 20, "kid1")
+        self.assertEqual(kept["tokens"], {SONNET: {"input": 1000, "output": 200, "cache_read": 5000, "cache_write": 300}})
+        self.assertEqual(kept["cost_usd"], 1.5)
+
+    def test_p121_answertext_ac2_a_dict_with_content_blocks_or_a_plain_string_keeps_the_same_record(self):
+        """p121.answertext.ac2: AC2: an answer as a dict with content blocks, or as a plain string, keeps it too, with the
+        same tokens, model and cost_usd."""
+        text = answer(KID, cost=2.25)
+        expected = {"tokens": {SONNET: {"input": 1000, "output": 200, "cache_read": 5000, "cache_write": 300}},
+                    "toolCalls": 0, "cost_usd": 2.25}
+        for response in ({"content": [{"type": "text", "text": text}]}, text):
+            self.port.write(lambda con, rec: con.execute("DELETE FROM pl_notes WHERE kind = ?", (childcost.KIND,)))
+            self.see(ARCHIVE, KID, response)
+            self.assertEqual(childcost.record(self.port, 20, "kid1"), expected)
+
+    def test_p121_answertext_ac3_the_texts_are_read_with_doorbell_words_and_childcost_keeps_no_copy(self):
+        """p121.answertext.ac3: AC3: the texts are read with doorbell.words, the one owner of every text of an answer,
+        childcost keeps no copy of it."""
+        response = [{"type": "text", "text": "Lead words nobody keeps. " + answer(KID, cost=0.5)}]
+        real = doorbell.words
+        with mock.patch.object(doorbell, "words", side_effect=real) as words:
+            self.see(GET, KID, response)
+        words.assert_any_call(response)  # childcost hands the answer to doorbell.words as it is
+        self.assertEqual([k["cost_usd"] for k in self.kept()], [0.5])
+        stored = json.dumps(self.port.rows("SELECT * FROM pl_notes WHERE kind = ?", (childcost.KIND,)))
+        for word in ("Lead words", "secret words", "nobody keeps"):
+            self.assertNotIn(word, stored)
 
     def row(self):
         return next(r for r in costs.report(self.port) if r["child"] == "kid1")
