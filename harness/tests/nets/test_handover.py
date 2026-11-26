@@ -263,8 +263,7 @@ class HandoverTest(unittest.TestCase):
                      "republished to the user's artifact behind its password"):
             self.assertIn(part, notes)
         section = " ".join(what_comes_next(text).split())
-        for part in ("more report tools, each one data function beside its owner and one template",
-                     "a child that ran across midnight counts on one day only"):
+        for part in ("more report tools, each one data function beside its owner and one template",):
             self.assertIn(part, section)
 
     def test_s1_docs_handover_plan_124_keeps_plan_123s_live_results_and_the_title_fix(self):
@@ -281,6 +280,22 @@ class HandoverTest(unittest.TestCase):
         for part in ("equals the ledger's ($53.44 and $98.40)", "which a browser still asks for", "The three children cost $3.53",
                      "plan 124 names it `MR cost up to 2026-11-26`"):
             self.assertIn(part, notes)
+
+    def test_s1_docs_handover_plan_125_says_a_childs_cost_splits_over_its_working_time(self):
+        """s1.docs.handover (plan 125): its row (#284) says a child's cost is spread over the time it worked, cut at
+        midnight UTC, and that no child so far crossed it; next item 3 no longer says a child counts on one day only and
+        names what is left."""
+        text = read_handover()
+        self.assertIn("| #284 | Plan 125", text)
+        row = text[text.index("| #284 | Plan 125"):]
+        row = row[:row.index("\n")]
+        for part in ("`costrange.worked`", "cut at midnight UTC by `costrange.shares`", "counts on both days",
+                     "counts whole on the day its story began", "0 of the 76 children so far crossed midnight UTC"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertNotIn("counts on one day only", section)
+        for part in ("spent evenly over its working time (an estimate)", "a handback row in its story would end it there"):
+            self.assertIn(part, section)
 
 if __name__ == "__main__":
     unittest.main()
