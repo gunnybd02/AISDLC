@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 CHECK, CI_RED = "check", "ci-red"  # the steps the autopilot takes by itself
+SHELL_CALL = "python3 <core>/anchor.py cli tool run orchestra doorbell '{\"shell\": true}'"  # the shell door's call of it
 LINE = re.compile(r"^(?P<name>[a-z0-9][a-z0-9-]*) \(draft #\d+\): (?P<step>.*)$")
 RED_CI = re.compile(r"^CI is RED on \w+: (?P<failed>.*)\. Send it back")
 MOST = 800  # characters of a reason the child is sent back with
@@ -39,6 +40,17 @@ def steps(rung: str) -> list[tuple[str, str]]:
         elif RED_CI.match(step):
             out.append((name, CI_RED))
     return out
+
+
+def through_shell() -> str:
+    """The line of the MCP door: the autopilot checks and accepts from the shell, not through MCP (a check runs the
+    child's tests, past the MCP limit), with the call that runs it.
+
+    Returns:
+        One sentence with SHELL_CALL.
+    """
+    return ("The autopilot's checks and accepts run from the shell, not through MCP (a check runs the child's tests, "
+            f"past the MCP limit): run `{SHELL_CALL}`.")
 
 
 def failed_of(rung: str, name: str) -> str:

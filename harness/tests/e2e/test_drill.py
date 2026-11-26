@@ -143,7 +143,7 @@ class DrillTest(unittest.TestCase):
         self.assertEqual(self.port.ticket("s1")["crew"]["hello"]["model"], "claude-haiku-5-5")
 
         self.hand_back()
-        rung = Doorbell().run(self.ctx, {})  # the autopilot: check, green, merged
+        rung = Doorbell().run(self.ctx, {"shell": True})  # the shell door's autopilot: check, green, merged
         self.assertIn("Autopilot: Check of hello: Green", rung)
         self.assertTrue(self.gh.merged)
         self.assertIn("(stop, round 1) is posted as a review on its draft", rung)  # the harness posts the stop order

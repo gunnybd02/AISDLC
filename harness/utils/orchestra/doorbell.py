@@ -11,7 +11,8 @@ the child or the orchestrator when a harness posted it, else the GitHub login) a
   commit, which tests nothing new);
 - CI running, not started yet (a workflow file is there but no run is), or not readable: wait;
 - CI red: send it back naming the failed checks when it has handed back, else wait while it works;
-- the handback for the head commit, CI green or none: check, then accept;
+- the handback for the head commit, CI green or none: check, then accept (the check runs from the shell door, never
+  here: ring only reads and records, so it answers within the MCP limit);
 - a merged child (accepted) whose stop order the hook never saw sent: its stop order again (orders.give);
 - else: wait.
 

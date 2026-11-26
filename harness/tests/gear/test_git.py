@@ -115,6 +115,33 @@ class GitCommandsTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(commit_fact(command))
 
+    def test_ac3_a_quoted_word_that_names_git_is_no_git_command(self):
+        """p119.doorguard.ac3: AC3: a quoted argument holding the word git (a grep pattern, a harness CLI's JSON) is not
+        judged as a git command: such a line makes no commit and gives no unsafe fact."""
+        for command in ('grep "git commit" notes.txt', "grep -c 'git commit -a' log.txt", "grep -rn 'git push --force' .",
+                        "egrep -e 'git commit' log.txt", 'cat notes.txt | grep "git commit"',
+                        "python3 anchor.py cli tool run orchestra answer '{\"name\": \"api\", \"text\": \"run git commit -a\"}'",
+                        "python3 anchor.py cli tool run ledger db_query '{\"sql\": \"SELECT text FROM pl_notes WHERE text LIKE '\"'\"'%git commit%'\"'\"'\"}'"):
+            with self.subTest(command=command):
+                self.assertIsNone(commit_fact(command))
+
+    def test_ac4_a_real_git_commit_in_a_shell_line_is_still_refused(self):
+        """p119.doorguard.ac4: AC4: a real git commit in a shell line is still refused, as before: alone, joined to another
+        command, run by find -exec, xargs, the code of python -c or sh -c, or named in the words of awk, flock, setsid,
+        script, su, tmux or ssh; a quoted word beside it does not hide it."""
+        for command in ("git commit -a -m x", 'grep "git commit" n.txt && git commit -a -m x',
+                        "find . -exec git commit -a {} +", "xargs git commit -a",
+                        "python3 -c \"import os; os.system('git commit -a')\"", "sh -c 'git commit -a'",
+                        'echo "git add x" ; git commit -a -m x',
+                        "awk 'BEGIN{system(\"git commit -a -m x\")}'", "flock lock.file git commit -a -m x",
+                        "setsid git commit -a -m x", "script -c 'git commit -a -m x' /dev/null",
+                        "su -c \"git commit -a -m x\"", "tmux new -d git commit -a -m x",
+                        "ssh localhost git commit -a -m x", 'rg --pre "git commit -a -m x" pattern file.txt',
+                        "rg --pre=git pattern file.txt"):
+            with self.subTest(command=command):
+                fact = commit_fact(command)
+                self.assertTrue(fact and fact["unsafe"], command)
+
     def test_a_commit_through_powershell_is_read_too(self):
         event = Event("PreToolUse", "PowerShell", {"command": "git add a.py; git commit -m x"}, "s1", native("C:/r"))
         self.assertTrue(GitCommands().translate(event)["git_commit"]["unsafe"])

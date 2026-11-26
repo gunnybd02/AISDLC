@@ -287,11 +287,11 @@ PARENT = "harness.mcp.actions.orchestra_parent."
 class AutopilotTest(Drafts):
     """s5.autopilot: after the doorbell read the drafts, the harness takes the mechanical steps itself."""
 
-    def doorbell(self, github):
+    def doorbell(self, github, args=None):
         ctx = ActionContext({"plans": self.port, "session": lambda: "s1", "github": github, "units": dict,
                              "verify_command": lambda: ["{python}", "{test}"],
                              "limits": lambda: {"children": 3, "rounds": 3}})
-        return Doorbell().run(ctx, {})
+        return Doorbell().run(ctx, {"shell": True} if args is None else args)  # the shell door unless args says else
 
     def test_the_steps_come_from_the_doorbells_own_lines(self):
         """s5.autopilot.steps: a handback with CI green or none is checked; a handback with red CI is sent back with
