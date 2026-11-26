@@ -211,5 +211,23 @@ class HandoverTest(unittest.TestCase):
                      "a heredoc holding the word `git`", "a real `archive_session` answer"):
             self.assertIn(part, section)
 
+    def test_plan_121_says_how_plan_120_missed_live_and_what_was_fixed(self):
+        """s1.docs.handover (plan 121): its row names the two children (#273-#274) and what each fixes; its notes say
+        why no child record was kept, how cache writes were counted twice, that the page was not published, and what
+        runs live after the merge."""
+        text = read_handover()
+        self.assertIn("| #273-#274 | Plan 121", text)
+        row = text[text.index("| #273-#274 | Plan 121"):]
+        row = row[:row.index("\n")]
+        for part in ("`doorbell.words`, its one owner", "MCP text blocks", "its final counts",
+                     "a `cache_write` row left beside an equal `cache_write_1h` is gone"):
+            self.assertIn(part, row)
+        notes = " ".join(text[text.index("**Plan 121, live"):text.index("## What comes next")].split())
+        for part in ("kept no cost record", "parsed only a plain string", "its tests fed plain strings",
+                     "3,895 messages held both with the same tokens", "16.0M cache-write tokens counted twice",
+                     "did not publish the page", "`usage_backfill` with write true (the repair)",
+                     "republished behind its password"):
+            self.assertIn(part, notes)
+
 if __name__ == "__main__":
     unittest.main()
