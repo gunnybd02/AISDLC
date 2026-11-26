@@ -216,6 +216,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #257-#260 | Plan 119, four children, each merged after its check and a read of its gate-touching code (notes below). `costpage` (Sonnet, #257): the page of `ledger.cost_report` (`utils/ledger/costpage.py`) loads `assets/gate.js` in its head again, so a republish keeps the user's password gate; merged pull requests are read from GitHub (each kept once as a `mr.merged` note), turns tied to no plan get their own row, and the table has a total, a filter and sorting. `orderfix` (Sonnet, #258): an order's words travel encoded (`\| words <base64url>`) in its signed line and are decoded before the mac, so any character is safe; a child takes any round above the last one it took, and an old or repeated round is still refused. `storefix` (Sonnet, #259): `utils/ledger/places.py`: a copy from a folder with no repository goes to the harness project's `sessions/`, never to `project`; tickets, exports and the plan-close copy are written in the session's working folder (`store.working`), also when run from the clone, and a folder the Drive tool cannot read is refused; a child keeps the folder ids its own Drive answers give (`places.keep_path`). `doorguard` (Haiku, #260, sent back twice): through the MCP door the doorbell runs no check and names the shell command that does; the shell guard no longer reads `git` in a grep pattern or in the JSON of a harness CLI call as a command. #256, the parent's own: the work, orchestrate and store skills and the handover |
 | #266-#269 | Plan 120, four children, each merged after its check and a read of its code; three were sent back once (notes below). `cardscope` (Sonnet, #266): `check` compares every file the branch's own commits added, changed or deleted since its fork from the newest base with the card (`proof.outside`): a file outside its `change` list that is not a test file of its unit is named `outside its card: <path>` and the check is red; when git cannot list the files it fails closed. `childcost` (Sonnet, #267): the hook keeps a child's whole-session record from the answer of `get_session` or `archive_session` (`utils/ledger/childcost.py`, `pl_notes` of kind `child.cost`, a new row each time, the newest read): tokens by type under the served model and the platform's `cost_usd`; `ledger.cost_report` takes it first, with the tool calls of the handback's `Usage:` line. `pricecard` (Sonnet, #269): a message's cache writes are kept by lifetime (`cache_write_1h` priced 2 times the input price, `cache_write` 1.25 times); a Haiku 5.5 message whose prompt is over 100K tokens is kept under its long card (`claude-haiku-5-5:long`, $0.50 and $2.50); `usage_backfill` with write true gives kept messages their 1-hour part and adds each missing price row. `bellcall` (Haiku, #268): the wake-up line, the check-ins and the started answer name the doorbell's shell command with the real path of `anchor.py` (`autopilot.SHELL_CALL`, its one owner). #265, the parent's own: the orchestrate and work skills and the handover |
 | #273-#274 | Plan 121, two children, each merged on its first check after a read of its code (notes below). `answertext` (Haiku, #273): `childcost.read` reads every text of the answer however nested (`doorbell.words`, its one owner), so an `archive_session` or `get_session` answer that reaches the hook as MCP text blocks keeps the child's record. `usagefix` (Sonnet, #274): `keep_message` sets a message's rows to its final counts, removing a token type the newest reading lacks; `usage_backfill` with write true settles each message its transcript still holds, so a `cache_write` row left beside an equal `cache_write_1h` is gone. #272, the parent's own: the handover |
+| #275 | Plan 122, the parent's own, no children: `costs.totals` prices each token type first, then adds `cache_write_1h` to `cache_write` in a row's counts, since the page shows four token types; before it, the parent cache-write column read 0 once every write was kept as 1 hour (the USD was right) |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -510,6 +511,17 @@ their code. Left for after this merge, outside the repository: `cli live update`
 (the repair), a query that no message holds both rows, `get_session` of the plan 116, 119 and 120 children, and the
 user's cost page republished behind its password.
 
+**Plans 121 and 122, live** (2026-11-26, release 3fae3acfe8f4): `usage_backfill` with write true repaired the ledger:
+no message holds a `cache_write` beside an equal `cache_write_1h` (3,895 did), and all 24.4M cache-write tokens are 1
+hour, the old total plus new messages (nothing lost). The archive answers of answertext and usagefix kept their records
+($0.33 and $0.85), and `get_session` of the plan 113, 116, 119 and 120 children kept 15 records in all; plan 116's
+costreport ran in two sessions and keeps one record, its first ($1.89; its second cost $1.45). bellcall seen live: the
+check-in line names the shell doorbell with `/root/.harness/anchor.py`. The page then read $885.62 (parents $855.85,
+children $29.77): pricing 1-hour writes at 2 times the input price adds about $73 to the parents. Its parent
+cache-write column read 0, since every write is 1 hour and the page shows four types: plan 122 fixes the counts, and
+the USD does not change. The children of plans 120 and 121 show 0 tool calls: their handback comments were not kept,
+since the parent ran `check` without the doorbell.
+
 ## What comes next, in this order
 
 1. **Publish main right after the children merge**: run `cli live update` (on main) once the children are merged, so
@@ -527,7 +539,9 @@ user's cost page republished behind its password.
    holding the word `git` stays refused as unread (plan 120 left it: it touches a security guard). See live: a check
    red on a change outside a card; a child's record kept from a real `archive_session` answer; a copy from a folder
    with no repository in the harness project's `sessions/`; no second `AISDLC` folder. A nit: `AC_WORD =re.compile` in
-   `utils/orchestra/proof.py` lacks a space.
+   `utils/orchestra/proof.py` lacks a space. From plans 121 and 122: `check` keeps a child's handback comment, so the
+   tool calls of its `Usage:` line reach the page without the doorbell; a child restarted in a second session keeps
+   one record, so its two sessions should add up.
 4. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 5. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
