@@ -24,7 +24,7 @@ import time
 from datetime import datetime
 from typing import Any, Callable, Optional
 
-from harness.utils.ledger import usage
+from harness.utils.ledger import childcost, usage
 from harness.utils.ledger.store import note
 
 MERGED, COMMENT, COPY = "mr.merged", "child.comment", "child.copy"
@@ -346,8 +346,14 @@ def report(port: Any) -> list[dict[str, Any]]:
         rows.append({"mr": "", "title": "no plan (turns tied to no plan)", "mode": SINGLE, "plan": None, "child": "",
                      "via": "", "at": 0, "use": loose, "kid": empty()})
     for r in rows:
-        if r["child"]:
+        kept = childcost.record(port, r["plan"], r["child"]) if r["child"] else None
+        if kept:  # the platform's record of the whole session comes first; its cost_usd is the child's USD
+            handed = child_use(port, r["plan"], r["child"]) or empty()  # the record has no tool calls: the handback's or copy's
+            r["kid"] = {**split(kept), "toolCalls": handed["toolCalls"]}
+        elif r["child"]:
             r["kid"] = child_use(port, r["plan"], r["child"]) or empty()
         r["parent"], r["kid"] = totals(r.pop("use")), totals(r["kid"])
+        if kept:
+            r["kid"]["usd"] = round(kept["cost_usd"], 6)
         r["usd"] = round(r["parent"]["usd"] + r["kid"]["usd"], 6)
     return rows
