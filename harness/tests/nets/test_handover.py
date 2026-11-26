@@ -157,9 +157,21 @@ class HandoverTest(unittest.TestCase):
                      "`tickets` opens no issue once a child has started", "A stuck child's work is never committed",
                      "rightly ignores a plain message", "MCP door's 60 s", "`project/sessions`", "second `AISDLC`"):
             self.assertIn(part, notes)
+        self.assertNotIn("The plan after 113", what_comes_next(text))  # done in plan 116
+    def test_plan_116_says_how_the_debt_was_paid_and_what_comes_next(self):
+        """s1.docs.handover (plan 116): its row names the four children (#248-#251); its notes say which code the
+        parent read, why costreport was sent back and restarted, and that its page no longer loads the gate; next item
+        3 is the plan after 116, the gate tag first."""
+        text = read_handover()
+        self.assertIn("| #248-#251 | Plan 116", text)
+        notes = " ".join(text[text.index("**Plan 116, live"):text.index("## What comes next")].split())
+        for part in ("the debt of plan 113", "wrote its own `assets/gate.js`", "keyed a child by name only",
+                     "failed its mac", "round count then ran ahead", "no longer loads `assets/gate.js`"):
+            self.assertIn(part, notes)
         section = " ".join(what_comes_next(text).split())
-        for part in ("3. **The plan after 113**", "`cardsync`", "`wipsave`", "`actions.json` for the new write action",
-                     "`land.py` for accept", "`drive.remove`"):
+        for part in ("3. **The plan after 116**", "loads `assets/gate.js` again", "angle brackets",
+                     "the round its parent will send next", "`drive.remove`", "the live cost report",
+                     "a control branch cannot document what its children add"):
             self.assertIn(part, section)
 
 if __name__ == "__main__":
