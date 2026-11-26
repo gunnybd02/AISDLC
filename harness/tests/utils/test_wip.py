@@ -53,6 +53,16 @@ class WipTest(unittest.TestCase):
         self.assertEqual(wip.split(self.repo, {"unit": {"path": "."}, "card": {"change": ["app/orders.py"]}}),
                          (["app/orders.py"], ["notes.txt"]))
 
+    def test_split_takes_the_test_files_of_the_unit_with_the_card_and_not_another_units(self):
+        role = {"unit": {"path": "services/api"}, "card": {"change": ["app/orders.py"]}}
+        self.write("services/api/app/orders.py")
+        self.write("services/api/tests/test_orders.py")  # a test file of the unit: committed with the card
+        self.write("tests/test_other.py")  # a test file of another unit: outside
+        self.write("services/api/notes.txt")  # neither the card's nor a test: outside
+        self.assertEqual(wip.split(self.repo, role), (
+            ["services/api/app/orders.py", "services/api/tests/test_orders.py"],
+            ["services/api/notes.txt", "tests/test_other.py"]))
+
     def test_split_of_a_clean_tree_is_empty(self):
         self.assertEqual(wip.split(self.repo, {"card": {"change": ["app/orders.py"]}}), ([], []))
 
@@ -115,6 +125,19 @@ class QuestionKeepsTheCardTest(unittest.TestCase):
         self.assertEqual(self.files_of(self.origin, self.tip()), ["app/orders.py"])  # notes.txt is not in the commit
         self.assertIn("Not committed, outside your card: notes.txt.", github.posts[0]["body"])
         self.assertIn("?? notes.txt", git(self.repo, "status", "--porcelain"))  # left in the work tree
+
+    def test_a_question_commits_the_card_file_and_the_unit_test_file_and_names_only_the_third(self):
+        """AC3 with a test: a changed card file, a new test file of the unit and a changed file outside both: the
+        question commits the first two and its comment names the third."""
+        self.write("app/orders.py")
+        self.write("tests/test_orders_extra.py", "def test_extra():\n    assert True\n")
+        self.write("notes.txt", "a draft\n")
+        github = Talk()
+        work.ask(self.port, "c1", "Which status code?", recorder([]), lambda *a: ALLOW, github)
+        self.assertEqual(self.files_of(self.origin, self.tip()), ["app/orders.py", "tests/test_orders_extra.py"])
+        self.assertIn("Not committed, outside your card: notes.txt.", github.posts[0]["body"])
+        self.assertNotIn("test_orders_extra.py", github.posts[0]["body"].split("Not committed")[1])
+        self.assertIn("?? notes.txt", git(self.repo, "status", "--porcelain"))
 
     def test_ac4_a_new_session_takes_the_branch_with_those_files_and_its_first_step_done_commits_on_top(self):
         """AC4: a new session of that child takes its branch with those files, and its first step_done commits on top."""
