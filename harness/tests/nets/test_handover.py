@@ -246,5 +246,26 @@ class HandoverTest(unittest.TestCase):
         for part in ("`check` keeps a child's handback comment", "its two sessions should add up"):
             self.assertIn(part, section)
 
+    def test_plan_123_keeps_the_report_blocks_parts_and_what_comes_next(self):
+        """s1.docs.handover (plan 123): its row names the three children (#280-#282) and the parts of the report block;
+        its notes say where each part lives, why two children were sent back, and what runs live after the merge;
+        next item 3 says how more report tools are added."""
+        text = read_handover()
+        self.assertIn("| #280-#282 | Plan 123", text)
+        row = text[text.index("| #280-#282 | Plan 123"):]
+        row = row[:row.index("\n")]
+        for part in ("`utils/report/page.py`", "`utils/report/templates/mr_cost.html`", "`utils/ledger/costrange.collect(port, start, end, memory)`",
+                     "`run(\"report\", \"mr_cost\", {from, to, slug})`", "`ledger.cost_report` and `utils/ledger/costpage.py` are gone"):
+            self.assertIn(part, row)
+        notes = " ".join(text[text.index("**Plan 123, the report block"):text.index("## What comes next")].split())
+        for part in ("filled by code from a predefined HTML file, never by the model", "one template per tool",
+                     "a contract written into both cards", "now one pass", "showed the range in milliseconds",
+                     "republished to the user's artifact behind its password"):
+            self.assertIn(part, notes)
+        section = " ".join(what_comes_next(text).split())
+        for part in ("more report tools, each one data function beside its owner and one template",
+                     "a child that ran across midnight counts on one day only"):
+            self.assertIn(part, section)
+
 if __name__ == "__main__":
     unittest.main()
