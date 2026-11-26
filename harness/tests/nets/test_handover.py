@@ -146,6 +146,21 @@ class HandoverTest(unittest.TestCase):
         self.assertIn("uploads by file reference (plan 110) land whole", section)
         self.assertNotIn("find which upload calls it refuses", section)
 
+    def test_plan_113_says_a_revised_card_cannot_reach_a_started_child_and_what_comes_next(self):
+        """s1.docs.handover (plan 113): its row names childusage (#240); its notes name the three gaps (the card plan,
+        the fixed issue and ticket, the work never committed) and what was also seen; next item 3 is the plan after
+        113, with costreport and mrrecord on their right cards, cardsync and wipsave."""
+        text = read_handover()
+        self.assertIn("| #240 | Plan 113", text)
+        notes = " ".join(text[text.index("**Plan 113, live"):text.index("## What comes next")].split())
+        for part in ("a revised card cannot reach a started child", "take answers \"open already\"",
+                     "`tickets` opens no issue once a child has started", "A stuck child's work is never committed",
+                     "rightly ignores a plain message", "MCP door's 60 s", "`project/sessions`", "second `AISDLC`"):
+            self.assertIn(part, notes)
+        section = " ".join(what_comes_next(text).split())
+        for part in ("3. **The plan after 113**", "`cardsync`", "`wipsave`", "`actions.json` for the new write action",
+                     "`land.py` for accept", "`drive.remove`"):
+            self.assertIn(part, section)
 
 if __name__ == "__main__":
     unittest.main()

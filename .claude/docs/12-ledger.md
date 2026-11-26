@@ -89,7 +89,7 @@ Times are epoch milliseconds, UTC. "Kept" means never deleted.
 | `rec_edits` | One content this session gave a file: `wrote:<hash>:<path>`, counted | After each call that wrote a file, a shell line too when its targets can be read | Kept |
 | `pl_maint_runs` | One shell line: a `start` row before it runs, then `ok`, `failed` or `interrupted` | Each shell call, before and after | Kept |
 | `act_skill_loads` | One load of a skill, with its route (guide, tool, read, slash) and the session's epoch | The `guide` tool, and the hook for the other routes | Kept |
-| `pl_usage` | The tokens of one message and token type (input, output, cache_write, cache_read) | At each end of a turn, from the new lines of the transcript; `ledger.usage_backfill` for older sessions | Kept |
+| `pl_usage` | The tokens of one message and token type (input, output, cache_write, cache_read) | At each end of a turn, from the new lines of the transcript; also at a ledger export and at a handback, so a copy made mid-turn holds the tokens up to that moment (each message once); `ledger.usage_backfill` for older sessions | Kept |
 | `pl_usage_offsets` | How far one transcript file is read | The usage reader | Kept, one row per file |
 | `pl_session_meta` | The model and effort a session last ran with | The usage reader | Kept, one row per session |
 | `pl_prices` | The list price of one token type of one model (USD per million tokens) | Seeded once into an empty table by `ledger.usage_backfill {write: true}` | Kept |
@@ -176,3 +176,6 @@ harness: `act_doc_reads` and `rec_plan_services` (no unit documents, no scope re
 - Tokens and cost of a session: `SELECT * FROM pl_retro_session WHERE sid = '...'`.
 - Whether the evidence is whole: `run("ledger", "chain_check")`.
 - Usage of sessions from before this recording: `run("ledger", "usage_backfill")`, then with `{write: true}`.
+- A child's handback comment ends with a line `Usage: {json}`: its tokens per model and its count of tool calls up to
+  that handback (`usage.handback_line`, plan 113), so the parent's ledger, which keeps each handback comment, knows a
+  child's tokens without its copy. The line gives a total per model, not per token type.
