@@ -44,6 +44,7 @@ FF_SAFE = {"--ff-only", "-q", "--quiet", "-v", "--verbose", "--no-rebase"}  # th
 VALUE_LONG = {"--message", "--file"}
 SHELL_TOOLS = {"Bash": "bash", "PowerShell": "powershell", "HarnessGit": "bash"}  # HarnessGit: the git block's own
 GREP_PROGRAMS = {"grep", "egrep", "fgrep", "rg"}  # their pattern words cannot run: only a pattern is exempt
+TEXT_WRITERS = {"cat", "tee"}  # a heredoc fed to these alone, on a line, is only text: git in it runs nothing
 PYTHONS = {"python", "python3"}  # the harness CLI runs as python3 anchor.py cli tool ...
 
 
@@ -213,6 +214,9 @@ def read(text: str, cwd: str, dialect: str = "bash") -> Optional[GitCommit]:
         if name != "git":
             if runs_git(name, [w.text for w in command.args]):
                 return {**unsafe, "unsafe": "git run by another program"}
+            fed = [command.heredoc or ""] + [w.text for op, w in command.redirects if op == "<<<"]  # heredoc, here-strings
+            if any(GIT.search(t) for t in fed) and not (name in TEXT_WRITERS and len(line.commands) == 1):
+                return {**unsafe, "unsafe": "git run by another program (its heredoc or here-string names git): run git itself"}
             continue
         commit = git_command([w.text for w in command.words], cwd)
         if commit:

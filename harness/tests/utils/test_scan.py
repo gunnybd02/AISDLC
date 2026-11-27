@@ -57,6 +57,12 @@ class ScanTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(read(text).unread)
 
+    def test_ac5_an_unquoted_heredoc_reason_says_to_quote_the_end_word(self):
+        """AC5: an unquoted heredoc whose body runs $( ) or a backtick: its unread reason says to quote the end word (<<'EOF')"""
+        for text in ("cat <<EOF\n$(rm x)\nEOF", "cat <<EOF\n`rm x`\nEOF"):
+            with self.subTest(text=text):
+                self.assertIn("<<'EOF'", read(text).unread[0])
+
     def test_a_comment_is_no_command(self):
         self.assertEqual(names("ls # ; rm x"), (["ls"], []))
         self.assertEqual(args("echo a#b"), ["a#b"])

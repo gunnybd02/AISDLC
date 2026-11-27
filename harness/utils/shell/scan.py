@@ -127,7 +127,8 @@ class Scanner(OtherDialects):
                 self.i = stop + 1
                 text = "".join(f"{x}\n" for x in lines)
                 if expands and ("$(" in text or "`" in text):
-                    raise Unread("a heredoc whose body runs a command ($( ) or a backtick)")
+                    raise Unread("a heredoc whose body runs a command ($( ) or a backtick): quote the end word (<<'EOF') "
+                                 "so the body is plain text")
                 return text
             if nl < 0:
                 break
