@@ -11,8 +11,9 @@ from pathlib import Path
 from unittest import mock
 
 from harness.mcp.actions.orchestra import Spawn, Started, Tickets
-from harness.utils.contracts import ActionContext, ActionError, Event
+from harness.utils.contracts import YES, ActionContext, ActionError, Event
 from harness.utils.forge import fill
+from harness.utils.plan.approval import approvals
 from harness.utils.ledger import layout, store
 from harness.utils.orchestra import issues, locked
 from harness.utils.plan import tickets as plan_tickets
@@ -46,6 +47,77 @@ class IssuesTest(LockedScenario):
         super().setUp()
         self.work = tree(self, {})
         self.port.write(lambda con, rec: plan_tickets.save(con, {**self.port.ticket("s1"), "crew": {}}))  # not started
+
+    def revise(self, card=None, banned=None):
+        """The user approves a revision of the plan: each child's card gets the keys of card (None keeps it), and the
+        plan's banned commands may change (a rendered item, so its block's sha does too)."""
+        draft = self.port.ticket("s1")["draft"]
+        items = dict(self.port.revision(draft)["items"])
+        if card is not None:
+            items["children"] = [{**c, **card} for c in items["children"]]
+        if banned is not None:
+            items["banned"] = banned
+        _, _, question = self.port.present(items, draft, sid="s1")
+        approvals(self.port, "s1", {question: YES})
+
+    def test_ac1_an_opened_issue_is_kept_with_the_plan_sha_its_block_names(self):
+        """p147.ticketsync.ac1: AC1: tickets keeps, with each issue it opens, the plan sha its block names (planSha)."""
+        github = FakeIssues()
+        self.tickets(github)
+        ticket = self.port.ticket("s1")
+        held = ticket[issues.ISSUES]["children"]["hello"]
+        block, _ = issues.read_block(github.calls[0][2]["body"])
+        self.assertEqual(held["planSha"], ticket["plan"]["sha"])
+        self.assertEqual(held["planSha"], block["planSha"])
+
+    def test_ac2_a_row_names_its_issues_kept_plan_sha_or_else_the_plans(self):
+        """p147.ticketsync.ac2: AC2: a ticket row's plan sha is its issue's kept planSha; an issue kept without one
+        falls back to the plan's sha."""
+        plan = self.port.ticket("s1")["plan"]
+        held = {"hello": {"number": 41, "repo": "o/r", "sha": "ab" * 32}}
+
+        def row_plan_sha():
+            return next(csv.DictReader(io.StringIO(issues.ticket_csv(plan, held, "2026-01-01T00:00:00Z"))))["plan sha"]
+        self.assertEqual(row_plan_sha(), plan["sha"])  # kept without a planSha: the plan's sha
+        held["hello"]["planSha"] = "cd" * 32
+        self.assertEqual(row_plan_sha(), "cd" * 32)  # the kept planSha
+
+    def test_ac3_a_revision_that_keeps_a_card_keeps_its_issue_and_its_row_names_the_issues_plan_sha(self):
+        """p147.ticketsync.ac3: AC3: after a revision that keeps a card, its issue stays as it is and the new ticket row
+        names the issue's plan sha."""
+        github = FakeIssues()
+        self.tickets(github)
+        before = self.port.ticket("s1")
+        held, old_plan = before[issues.ISSUES]["children"]["hello"], before["plan"]["sha"]
+        calls = len(github.calls)
+        self.revise(banned=["force push"])
+        self.assertNotEqual(self.port.ticket("s1")["plan"]["sha"], old_plan)
+        self.tickets(github)
+        ticket = self.port.ticket("s1")
+        self.assertEqual(ticket[issues.ISSUES]["children"]["hello"], held)  # the issue is not touched
+        self.assertEqual(len(github.calls), calls)
+        made = ticket[issues.ISSUES]["files"]["hello"]
+        row = next(csv.DictReader(io.StringIO(Path(made["path"]).read_text())))
+        self.assertEqual(row["plan sha"], old_plan)
+        self.assertEqual(row["issue sha"], held["sha"])
+
+    def test_ac4_a_revision_that_changes_a_card_updates_the_issue_and_its_row_to_the_new_plan_sha(self):
+        """p147.ticketsync.ac4: AC4: a revision that changes a card still updates its issue, and that issue and its row
+        then name the new plan sha."""
+        github = FakeIssues()
+        self.tickets(github)
+        self.revise(card={"change": ["orch-probe/hello.py", "orch-probe/extra.py"]})
+        new_plan = self.port.ticket("s1")["plan"]["sha"]
+        self.tickets(github)
+        ticket = self.port.ticket("s1")
+        method, path, fields = github.calls[-1]
+        self.assertEqual((method, path), ("PATCH", "repos/o/r/issues/41"))
+        block, _ = issues.read_block(fields["body"])
+        held = ticket[issues.ISSUES]["children"]["hello"]
+        self.assertEqual((held["planSha"], block["planSha"]), (new_plan, new_plan))
+        made = ticket[issues.ISSUES]["files"]["hello"]
+        row = next(csv.DictReader(io.StringIO(Path(made["path"]).read_text())))
+        self.assertEqual(row["plan sha"], new_plan)
 
     def test_the_ticket_file_has_a_row_per_child_and_its_upload_is_recorded(self):
         """s4.ticket.csv, s4.ticket.uploaded and s2.ticket: harness code writes the CSV; it goes to Drive as ticket.csv
