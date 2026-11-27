@@ -336,5 +336,17 @@ class HandoverTest(unittest.TestCase):
             self.assertIn(part, row)
         self.assertNotIn("lacks a space", " ".join(what_comes_next(text).split()))
 
+    def test_s1_docs_handover_plan_131_says_plan_129s_live_proof_and_the_printed_number(self):
+        """s1.docs.handover (plan 131): its row (#288) says plan_status and plans_settle print the plan's number and holds
+        plan 129's live proof of plan 128."""
+        text = read_handover()
+        self.assertIn("| #288 | Plan 131", text)
+        row = text[text.index("| #288 | Plan 131"):]
+        row = row[:row.index("\n")]
+        for part in ("`plan_status` prints the plan's number (`tickets.number`)", "`life.open_plans` gives `number`",
+                     "stays for `proof`", "`Merge pull request #287 of plan 129`", "its mr.merged note holds 129",
+                     "There is no plan 130"):
+            self.assertIn(part, row)
+
 if __name__ == "__main__":
     unittest.main()

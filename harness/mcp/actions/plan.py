@@ -10,7 +10,7 @@ from harness.utils.contracts import ActionContext, ActionError, McpAction, READ,
 from harness.utils.forge import ready
 from harness.utils.forge.protection import forge_off
 from harness.utils.orchestra import child, crew
-from harness.utils.plan import desk, home
+from harness.utils.plan import desk, home, tickets
 from harness.utils.plan import render, testlayout
 from harness.utils.plan.item_checks import repo_key
 from harness.utils.plan.ship import ShipError, plan_merge
@@ -270,7 +270,8 @@ class PlanStatus(McpAction):
         plan = ticket.get("plan") or {}
         state = ticket["state"] + (f" ({ticket['closeReason']})" if ticket.get("closeReason") else "")
         lines.append(f"Ticket {ticket['id']}: {state}, phase {ticket['phase']}, plan {ticket.get('draft') or '-'} "
-                     f"(no {plan.get('id', '-')}, rev {plan.get('rev', '-')}), commits {len(ticket['commits'])}")
+                     f"(no {tickets.number(ticket) or '-'}, rev {plan.get('rev', '-')}), commits {len(ticket['commits'])}")
+        # the plan's number (its first approval's, kept across revisions), not the revision's id (plan 129 read 130)
         return "\n".join(lines)
 
 

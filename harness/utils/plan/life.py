@@ -28,15 +28,17 @@ def open_plans(port: PlanStore) -> list[Revision]:
         port: the harness ledger (plans, tickets, audit rows).
 
     Returns:
-        The newest revision of each, with ref (the plan number of its newest approval, or None), oldest plan first.
+        The newest revision of each, oldest plan first, with ref (the plan id of its newest approval, which its commits
+        are kept under: proof) and number (its first approval's, the plan's number as tickets.number gives it; plan
+        131), each None when it was never approved.
     """
     out = []
     for r in port.rows("SELECT DISTINCT plan_id FROM pl_plan_revs ORDER BY at"):
         found = port.revision(r["plan_id"])
         if found and found["event"] not in ("delivered", "dropped"):
-            ref = next(iter(port.rows("SELECT ref FROM pl_plan_events WHERE plan_id = ? AND event = 'approved' "
-                                      "ORDER BY n DESC LIMIT 1", (r["plan_id"],))), None)
-            out.append({**found, "ref": ref["ref"] if ref else None})
+            refs = [a["ref"] for a in port.rows("SELECT ref FROM pl_plan_events WHERE plan_id = ? AND event = 'approved' "
+                                                "ORDER BY n", (r["plan_id"],))]
+            out.append({**found, "ref": refs[-1] if refs else None, "number": refs[0] if refs else None})
     return out
 
 
@@ -98,7 +100,7 @@ def settle(port: PlanStore, write: bool = False, drop: Optional[Iterable[str]] =
         if write and found and not running:
             port.end_plan(p, found)
             state = f"ended {found}"
-        lines.append(f"{p['plan_id']} (no {p['ref'] or '-'}, {p['event']}): {state}; session {p['sid'] or '-'} "
+        lines.append(f"{p['plan_id']} (no {p['number'] or '-'}, {p['event']}): {state}; session {p['sid'] or '-'} "
                      f"{'runs' if alive(port, p['sid']) else 'no longer runs'}")
     return "\n".join(lines) or "No plan is open."
 

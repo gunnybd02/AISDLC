@@ -12,6 +12,7 @@ from harness.assemble.engine.ports import LedgerPort
 from harness.utils.contracts import YES
 from harness.utils.git import github
 from harness.utils.git.github import GitHubError
+from harness.utils.plan import tickets
 from harness.utils.plan.approval import approvals
 from harness.tests.e2e import copy_tree, git_repo
 from harness.tests.mcp import caller
@@ -170,6 +171,22 @@ class PlanStatusTest(unittest.TestCase):
         self.assertIn(f"open, phase execute, plan {plan_id}", out)
         self.assertIn("approved", out)
         self.assertIn("0 feedback not answered", out)  # found live: the approval word counted as feedback
+
+    def test_s1_plan_status_number_a_revised_plan_shows_its_first_approvals_number(self):
+        """s1.plan.status-number: plan_status of a revised plan prints the plan's number (its first approval's), not the
+        revision's id (plan 131: plan 129 printed 'no 130, rev 2')."""
+        root = copy_tree(self)
+        port = LedgerPort(root)
+        port.touch_session("s1")
+        _, _, q = port.present({**PLAN, "root": str(root)}, sid="s1")
+        approvals(port, "s1", {q: YES})
+        ticket = port.ticket("s1")
+        number = tickets.number(ticket)
+        revised = {**ticket["plan"], "id": number + 1, "rev": 2}  # rev 2 gets its own id; the ticket keeps its rootId
+        port.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, "s1"), "plan": revised}))
+        out = caller(root)("plan", "plan_status").text
+        self.assertIn(f"(no {number}, rev 2)", out)
+        self.assertNotIn(f"(no {number + 1},", out)
 
 
 class RepoBindingTest(unittest.TestCase):
