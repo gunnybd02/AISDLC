@@ -71,7 +71,7 @@ class Parent(LockedScenario):
         self.assertEqual(found["card"]["change"], NEW["change"])
         self.assertEqual(found["card"]["ac"], NEW["ac"])
         self.assertEqual(found["issue"]["sha"], self.port.ticket("s1")[issues.ISSUES]["children"]["hello"]["sha"])
-        self.assertEqual(list(found["locks"]), ["orch-probe/test_hello_ac.py"])
+        self.assertEqual(found["locks"], {})  # nothing is locked any more
         ticket = self.port.ticket("s1")
         self.assertEqual(orders.check(order, orders.target_of(ticket, "hello")["plan"], "hello",
                                       found["issue"]["number"], found["issue"]["sha"], ticket[orders.KEYS]["hello"], 0), "")

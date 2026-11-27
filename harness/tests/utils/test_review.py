@@ -11,7 +11,7 @@ from harness.mcp.actions.orchestra import Spawn, Started
 from harness.utils.contracts import YES, ActionContext
 from harness.utils.forge import fill
 from harness.utils.git.github import GitHubError, repo_of
-from harness.utils.orchestra import locked, review, talk
+from harness.utils.orchestra import review, talk
 from harness.utils.plan import desk, tickets as plan_tickets
 from harness.utils.plan.approval import approvals
 from harness.tests import tree
@@ -162,7 +162,7 @@ AC_TEST = ("import unittest\nfrom hello import hello\n\nclass T(unittest.TestCas
 
 
 class LockedScenario(Scenario):
-    """The same parent, with a card whose acceptance test the parent wrote and locked (in the ledger)."""
+    """The same parent, with a card of one AC whose test the child writes and names (the way now, proof.py)."""
 
     def setUp(self):
         self.port = LedgerPort(copy_tree(self))
@@ -173,15 +173,12 @@ class LockedScenario(Scenario):
         git(self.repo, "config", f"url.{self.origin}.insteadOf", URL)
         git(self.repo, "push", "-q", "origin", "work")
         self.port.touch_session("s1")
-        card = {**CARD, "tests": [], "acTests": ["orch-probe/test_hello_ac.py"]}
+        card = {**CARD, "ac": CARD["ac"][:1], "tests": [], "acTests": ["orch-probe/test_hello_ac.py"]}  # old field
         items = {**desk.normalize(desk.clean({"title": "Greet people", "what": ["w"], "files": ["notes.md"],
                                               "children": [card]})), "root": str(self.repo)}
         _, _, q = self.port.present(items, sid="s1")
         approvals(self.port, "s1", {q: YES})
         self.plan = self.port.ticket("s1")["plan"]["id"]
-        (self.repo / "orch-probe").mkdir()
-        (self.repo / "orch-probe" / "test_hello_ac.py").write_text(AC_TEST, encoding="utf-8")
-        self.locked_text = locked.lock(self.port, "s1", LOCKED_UNITS)
         self.port.write(lambda con, rec: plan_tickets.save(con, {**plan_tickets.latest(con, "s1"), "drafts": {
             "hello": {"repo": "o/r", "number": 5, "url": f"{URL}/pull/5", "node": "PR_kw5", "watched": 1}}}))
         Started().run(ActionContext({"plans": self.port, "session": lambda: "s1", "limits": lambda: {"children": 3, "rounds": 3}}),
@@ -203,7 +200,8 @@ class LockedScenario(Scenario):
         git(child, "add", "-A")
         git(child, "commit", "-q", "-m", "work")
         body = {"name": "hello", "parent": "s1", "at": int(time.time() * 1000), "verify": "ok", "uncommitted": [],
-                "refused": [], "behaviours": {}}
+                "refused": [], "behaviours": {f"p{self.plan}.hello.ac1": {
+                    "what": "AC1: x", "status": "active", "tests": ["orch-probe/test_hello_ac.py"]}}}
         git(child, "commit", "--allow-empty", "-q", "-m", "receipt")
         git(child, "push", "-q", "-f", "origin", f"orch/p{self.plan}/hello")
         self.say("handback", git(child, "rev-parse", "HEAD").strip(), "Changed: hello", {**body, **(receipt or {})})
@@ -233,24 +231,24 @@ class LockedCheckTest(LockedScenario):
         self.assertIn("merged with the newest work", text)
         self.assertEqual(self.port.ticket("s1")["crew"]["hello"]["lastCheck"]["sha"], talk.read(self.said[-1])["sha"])
 
-    def test_the_check_runs_the_locked_test_alone_and_needs_no_ac_behaviour(self):
-        """s4.check.ac-only: the receipt names no AC behaviour; the locked test alone judges the code."""
+    def test_the_check_runs_the_childs_ac_test_and_judges_its_code(self):
+        """s4.check.ac-only: the AC's registered test runs again; a code that fails it is not green."""
         self.hand_back()
         text = self.check()
         self.assertIn("Green", text)
-        self.assertIn("The locked acceptance tests are unchanged; they run alone", text)
+        self.assertIn("AC 1 of 1 covered", text)
+        self.assertNotIn("locked", text)
         self.hand_back(code="def hello(name):\n    return 'Hi'\n")
         text = self.check()
         self.assertIn("Not green", text)
         self.assertIn("test_hello_ac.py", text)
 
-    def test_a_changed_locked_test_is_red_and_named(self):
-        """s4.check.locked: the child made its test easier; the check sees it before it runs anything."""
-        self.hand_back(code="def hello(name):\n    return 'Hi'\n", ac=AC_TEST.replace("Hello, Ann", "Hi"))
-        text = self.check()
-        self.assertIn("Not green", text)
-        self.assertIn("CHANGED on the branch (red; the parent's own copy ran): orch-probe/test_hello_ac.py", text)
-        self.assertIn("'Hi' != 'Hello, Ann'", text)  # s4.check.ci-gate: the parent's own copy decides
+    def test_the_check_has_no_own_copy_branch_and_reruns_no_actests(self):
+        """p141.lockparent.ac3: AC3: review.py judges every card by its AC tests (proof.py): no own copy, no acTests."""
+        import inspect
+        source = inspect.getsource(review)
+        for word in ("locked", "acTests", "rerun"):
+            self.assertNotIn(word, source)
 
 
 class ReviewTest(Scenario):

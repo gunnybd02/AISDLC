@@ -91,18 +91,20 @@ class DrillTest(unittest.TestCase):
         git(child, "switch", "-q", f"orch/p{self.plan}/hello")
         (child / "orch-probe").mkdir(exist_ok=True)
         (child / "orch-probe" / "hello.py").write_text(CODE, encoding="utf-8")
+        (child / "orch-probe" / "test_hello_ac.py").write_text(AC_TEST, encoding="utf-8")
         git(child, "add", "-A")
         git(child, "commit", "-q", "-m", "work")
         git(child, "commit", "--allow-empty", "-q", "-m", "receipt")
         git(child, "push", "-q", "origin", f"orch/p{self.plan}/hello")
         meta = {"child": "hello", "plan": self.plan, "from": talk.CHILD, "sha": git(child, "rev-parse", "HEAD").strip()}
         receipt = {"name": "hello", "parent": "s1", "at": int(time.time() * 1000), "verify": "ok", "uncommitted": [],
-                   "refused": [], "behaviours": {}}
+                   "refused": [], "behaviours": {f"p{self.plan}.hello.ac1": {
+                       "what": "AC1: x", "status": "active", "tests": ["orch-probe/test_hello_ac.py"]}}}
         self.said.append({"id": 900, "html_url": f"{URL}/pull/5#issuecomment-900", "body": talk.body_of(
             "handback", meta, ["Changed: hello", talk.receipt_text(receipt)])})
 
     def test_one_approve_drives_a_whole_run(self):
-        card = {**CARD, "tests": [], "acTests": ["orch-probe/test_hello_ac.py"], "model": "haiku"}
+        card = {**CARD, "ac": CARD["ac"][:1], "tests": ["orch-probe/test_hello_ac.py"], "model": "haiku"}
         items = {**desk.normalize(desk.clean({"title": "Greet people", "what": ["w"], "files": ["orch-probe/hello.py"],
                                               "repos": {"probe": {"url": URL, "path": ".", "base": "work",
                                                                   "verify": ["{python}", "{test}"]}},
@@ -112,11 +114,9 @@ class DrillTest(unittest.TestCase):
         approvals(self.port, "s1", {q: YES})
         self.plan = self.port.ticket("s1")["plan"]["id"]
 
-        (self.repo / "orch-probe").mkdir()
-        (self.repo / "orch-probe" / "test_hello_ac.py").write_text(AC_TEST, encoding="utf-8")
-        words = Tickets().run(self.ctx, {"into": str(self.here)})  # one call: lock, issue, ticket file
+        words = Tickets().run(self.ctx, {"into": str(self.here)})  # one call: issue, ticket file
         self.assertTrue(words.startswith("First watch the control pull request"), words)  # p104 AC2
-        self.assertIn("Locked: orch-probe/test_hello_ac.py", words)
+        self.assertNotIn("Locked", words)
         self.assertIn("hello: issue #41", words)
         parent = ROOT
         for i, name in enumerate(layout.run_path(self.port.ticket("s1")["plan"], "hello")):

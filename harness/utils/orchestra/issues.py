@@ -28,7 +28,7 @@ from harness.utils.ledger import layout, places, store
 from harness.utils.ledger.db import LedgerError
 from harness.utils.ledger.export import FOLDER
 from harness.utils.ledger.recorder import Recorder
-from harness.utils.orchestra import cardsync, crew, locked
+from harness.utils.orchestra import cardsync, crew
 from harness.utils.orchestra.brief import branch
 from harness.utils.orchestra.card import unit_spec
 from harness.utils.plan import tickets
@@ -304,9 +304,6 @@ def open_issues(port: PlanStore, sid: str, units: dict[str, Any], github: Callab
     if ticket.get("crew") and any(c["name"] not in held_all for c in plan["children"]):
         raise IssueError("a child has started: its issue is the one it started with (a revision's changed cards update "
                          "the issues that exist; a card with no issue yet opens one before any child starts)")
-    if any(c.get("acTests") for c in plan["children"]) and not ticket.get(locked.LOCK):
-        raise IssueError("lock the acceptance tests first (run('orchestra', 'lock', {})): an issue names its child's "
-                         "locked tests")
     root = top(plan["root"])
     start, lines = "", []  # no plan branch: a child starts from its unit's base
     for card in plan["children"]:
