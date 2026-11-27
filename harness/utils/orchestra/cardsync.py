@@ -7,7 +7,8 @@
   the order's body, so the order's mac covers it. The child's harness takes it only from a valid order (arrived), then
   revised() gives its new role and reopen() opens its revised card plan by the grant: a file only the new card names
   may be edited. An order with a wrong mac is refused as a whole: the role and the card plan stay as they were.
-- A child waiting for a fresh session is not changed here: spawn builds its brief from the card in force."""
+- A child marked fresh stays in changed(): reject and answer mark it before they make the order, and its running
+  session takes the order with the card. A fresh session spawn opens gets the card in force and its entry holds it."""
 from __future__ import annotations
 
 import hashlib
@@ -42,8 +43,9 @@ def changed(ticket: Optional[Ticket]) -> dict[str, Card]:
         ticket: the parent's ticket.
 
     Returns:
-        {name: the new card}; {} when no delegated plan is in force. A child that ended, waits for a fresh session
-        or has no kept card (it started before cardsync) is left out.
+        {name: the new card}; {} when no delegated plan is in force. A child that ended or has no kept card (it started
+        before cardsync) is left out. A child marked fresh (reject and answer mark it before the order is made) is
+        kept in: its running session still takes the order, and spawn gives a fresh session the card in force.
     """
     plan = crew.delegated(ticket)
     if plan is None:
@@ -51,7 +53,7 @@ def changed(ticket: Optional[Ticket]) -> dict[str, Card]:
     held = (ticket or {}).get("crew") or {}
     return {c["name"]: c for c in plan["children"]
             if (e := held.get(c["name"]) or {}).get("card") and e.get("state") not in crew.ENDED
-            and not e.get("fresh") and e["card"] != c}
+            and e["card"] != c}
 
 
 def stale(ticket: Optional[Ticket], name: str) -> str:
