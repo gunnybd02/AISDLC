@@ -72,11 +72,17 @@ class BlockTest(unittest.TestCase):
         plan = {**LIGHT, "children": [CARD]}
         self.assertNotEqual(render.sha(render.block(plan)), render.sha(render.block({**LIGHT, "children": [haiku]})))
 
-    def test_a_childs_line_shows_its_locked_acceptance_tests(self):
-        """s1.card.shown: form 1 shows the acceptance tests the parent writes and locks."""
+    def test_ac2_a_gate_cards_line_says_it_touches_a_gate(self):
+        """p133.gatecard.ac2: AC2: the plan form's line of a gate card says it touches a gate."""
+        self.assertIn("touches a gate", render.card_line({**CARD, "gate": True}))
+        self.assertNotIn("touches a gate", render.card_line(CARD))
+        self.assertNotIn("touches a gate", render.card_line({**CARD, "gate": False}))
+
+    def test_a_childs_line_shows_no_acceptance_tests_line(self):
+        """p141.lockparent.ac6: AC6: form 1 shows no acceptance-tests line for a card, even an old one with acTests."""
         line = render.card_line({**CARD, "acTests": ["play/test_echo_ac.py"]})
-        self.assertTrue(line.endswith("| tests: play/test_echo.py | acceptance tests (locked): play/test_echo_ac.py | "
-                                      "actions: push"), line)
+        self.assertTrue(line.endswith("| tests: play/test_echo.py | actions: push"), line)
+        self.assertNotIn("acceptance tests", line)
 
     def test_the_head_line_counts_the_files_of_the_childrens_cards(self):
         plan = {**LIGHT, "files": ["notes.md"], "tests": [], "children": [CARD]}

@@ -91,7 +91,7 @@ def card_line(card: Card) -> str:
 
     Returns:
         "- <name> (<unit>): <goal> | model: <type> | AC: <criterion>; ... | read: ... | change: ... | tests: ... |
-        acceptance tests (locked): ... | session: ... | actions: ...", each part only when the card has it; the model
+        session: ... | actions: ...", each part only when the card has it; the model
         type always, sonnet when the card names none, since the user's Approve is the consent for it.
     """
     parts = [f"- {card.get('name', '')} ({card.get('unit', '')}): {one(card.get('goal', ''))}",
@@ -99,8 +99,8 @@ def card_line(card: Card) -> str:
     if card.get("ac"):
         parts.append("AC: " + "; ".join(one(a) for a in card["ac"]))
     parts += [f"{key}: {', '.join(card[key])}" for key in ("read", "change", "tests") if card.get(key)]
-    if card.get("acTests"):
-        parts.append(f"acceptance tests (locked): {', '.join(card['acTests'])}")
+    if card.get("gate") is True:
+        parts.append("touches a gate: the parent reads its code before it accepts")
     if card.get("session"):
         parts.append(f"session: {card['session']}")
     if card.get("actions"):
