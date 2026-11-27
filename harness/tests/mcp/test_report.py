@@ -146,6 +146,36 @@ class ReportTest(unittest.TestCase):
     def test_the_action_refuses_a_folder_that_is_not_one(self):
         self.assertTrue(self.call("report", "mr_cost", into=str(self.folder / "nope")).is_error)
 
+    def test_p136_childpage_ac1_report_children_writes_children_html_and_json_in_the_export_folder(self):
+        """p136.childpage.ac1: AC1: report children for plan 134 writes children.html and children.json in
+        .harness-export/report/ of the working folder."""
+        answer = self.call("report", "children", into=str(self.folder), plan=10)
+        self.assertFalse(answer.is_error, answer.text)
+        html, data = self.files() / "children.html", self.files() / "children.json"
+        self.assertTrue(html.is_file() and data.is_file())
+        self.assertEqual(json.loads(data.read_text(encoding="utf-8"))["plan"], 10)
+        self.assertIn("kid", html.read_text(encoding="utf-8"))
+
+    def test_p136_childpage_ac5_a_plan_with_no_children_is_refused_naming_its_number(self):
+        """p136.childpage.ac5: AC5: a plan with no children is refused, naming its number."""
+        answer = self.call("report", "children", into=str(self.folder), plan=99)
+        self.assertTrue(answer.is_error)
+        self.assertIn("plan 99", answer.text)
+        self.assertFalse((self.files() / "children.html").exists())
+
+    def test_p136_childpage_ac6_the_answer_gives_totals_and_the_publish_calls_as_mr_cost_does(self):
+        """p136.childpage.ac6: AC6: the answer gives totals (children, USD, working minutes) and the publish calls as mr_cost
+        does."""
+        answer = self.call("report", "children", into=str(self.folder), plan=10, slug="abc-123")
+        self.assertFalse(answer.is_error, answer.text)
+        self.assertIn("1 child(ren)", answer.text)  # plan 10 has one child, kid
+        self.assertIn("$3.5000", answer.text)
+        self.assertIn("working minute(s)", answer.text)
+        self.assertIn("get_artifact", answer.text)
+        self.assertIn("mcp__claude-artifacts__publish_files", answer.text)
+        self.assertIn('"as": "index.html"', answer.text)
+        self.assertIn("Publish it as a new artifact", self.call("report", "children", into=str(self.folder), plan=10).text)
+
 
 if __name__ == "__main__":
     unittest.main()

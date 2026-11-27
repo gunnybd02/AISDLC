@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>{{title}}</title>
+<script src="assets/gate.js"></script></head><body>
+<h1>{{title}}</h1>
+<p>{{int:count}} con. Th&#7901;i gian theo UTC. USD theo gi&#225; ni&#234;m y&#7871;t, ho&#7863;c theo h&#7891; s&#417; c&#7911;a n&#7873;n t&#7843;ng khi c&#243;. Ph&#250;t l&#224;m vi&#7879;c l&#224; c&#225;c qu&#227;ng con &#273;ang ch&#7841;y, b&#7883; tr&#7843; l&#7841;i ho&#7863;c &#273;&#227; tr&#7843; l&#7901;i.</p>
+<p>T&#7893;ng: {{usd:total_usd}}, {{total_minutes}} ph&#250;t l&#224;m vi&#7879;c.</p>
+<table><thead><tr><th>Con</th><th>M&#244; h&#236;nh</th><th>Tr&#7841;ng th&#225;i cu&#7889;i</th><th>S&#7889; v&#242;ng</th><th>B&#7855;t &#273;&#7847;u (UTC)</th><th>G&#7847;n nh&#7845;t (UTC)</th><th>Ph&#250;t l&#224;m vi&#7879;c</th><th>USD</th><th>Di&#7877;n bi&#7871;n</th></tr></thead>
+<tbody>
+<!--each children--><tr><td>{{name}}</td><td>{{model}}</td><td>{{last_state}}</td><td data-n="{{rounds}}">{{rounds}}</td><td>{{first}}</td><td>{{last}}</td><td data-n="{{minutes}}">{{minutes}}</td><td data-n="{{usd}}">{{usd:usd}}</td><td><ol><!--each story--><li>{{when}}: {{what}} (v&#242;ng {{rnd}})</li><!--end story--></ol></td></tr>
+<!--end children-->
+</tbody>
+</table>
+</body></html>
