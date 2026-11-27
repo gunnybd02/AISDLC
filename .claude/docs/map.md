@@ -93,5 +93,5 @@ A plug-in plan adds its block, its rules and its tests, and names in this map wh
 
 Each is one total plan, approved in one form, built step by step through the harness.
 
-Removing the old locked-test way (`acTests`, `lock`, `locked.py`) has its design in `locked-tests-removal.md`
-(plan 136): it waits for the user's agreement, then goes in steps, each its own plan.
+The old locked-test way (`acTests`, `lock`, `locked.py`) is removed: plans 140, 141 and 147 changed the code and
+plan 149 the docs; `locked-tests-removal.md` (plan 136) keeps the design and its record.

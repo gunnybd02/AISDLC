@@ -244,7 +244,7 @@ class HandoverPlansTest(unittest.TestCase):
         self.assertIn("lockparent #322, lockshape #323, plan 141", section)
         self.assertIn("A fix found while children run is the parent's own step", section)
         design = " ".join((HANDOVER.parent / "locked-tests-removal.md").read_text(encoding="utf-8").split())
-        for part in ("steps 2 and 3 are done in plans 141 and 147 as children", "step 4 waits.**",
+        for part in ("steps 2 and 3 are done in plans 141 and 147 as children", "step 4 is done in plan 149",
                      "the check matches a card's paths with `files.matches`, as the door"):
             self.assertIn(part, design)
 
@@ -264,9 +264,41 @@ class HandoverPlansTest(unittest.TestCase):
             self.assertIn(part, note)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("3 (the child's side: lockchild #329, plan 147) are done, and `locked.py` is gone", section)
-        self.assertIn("step 4 (docs: `system.md`, `05b-orchestra-cloud.md`, `map.md`) is left", section)
+        self.assertIn("step 4 (docs: `system.md`, `05b-orchestra-cloud.md`, `map.md`) is done in plan 149", section)
         design = " ".join((HANDOVER.parent / "locked-tests-removal.md").read_text(encoding="utf-8").split())
         for part in ("plan 147's `lockchild` (#329", "plan 147's `ticketsync` (#328) fixed tickets first"):
+            self.assertIn(part, design)
+
+    def test_s1_docs_wayonly_plan_149_the_docs_describe_no_locked_test_way_as_current(self):
+        """s1.docs.wayonly (plan 149): system.md, 05b and map.md describe no lock, no parent's own copy and no locked
+        start commit as the way now; the old way is named only as dated history or as old data still read."""
+        docs = HANDOVER.parent
+        system = " ".join((docs / "system.md").read_text(encoding="utf-8").split())
+        cloud = " ".join((docs / "05b-orchestra-cloud.md").read_text(encoding="utf-8").split())
+        map_ = " ".join((docs / "map.md").read_text(encoding="utf-8").split())
+        for gone in ("The start commit adds a copy; the child's harness refuses any change; the parent runs its own copy",
+                     "that adds the locked tests, and opens", "locked tests untouched",
+                     "its own copy of the acceptance tests on the PR", "touches the locked tests",
+                     "and its acceptance test files"):
+            self.assertNotIn(gone, system)
+        for part in ("**The tests** are the child's own", "one empty start commit (`#N <name>: start`",
+                     "stay in the format and are empty", "The row's plan sha is the one its issue's block names"):
+            self.assertIn(part, system)
+        self.assertNotIn("The parent's own copy of the locked tests (the ledger) is written over the checkout", cloud)
+        self.assertNotIn("The parent runs its own copy at check, so a changed copy cannot pass", cloud)
+        self.assertIn("**the locked-test way is removed**", cloud)
+        self.assertNotIn("it waits for the user's agreement", map_)
+        self.assertIn("The old locked-test way (`acTests`, `lock`, `locked.py`) is removed", map_)
+
+    def test_s1_docs_handover_plan_149_records_step_4_and_the_removal_done(self):
+        """s1.docs.handover (plan 149): its row (#330) records step 4 and plan 147's results after its merge; the
+        design marks step 4 done; next item 6 says it is done in plan 149."""
+        text = read_handover()
+        row = text[text.index("| #330 | Plan 149"):].split("\n")[0]
+        for part in ("step 4 of the locked-test removal", "describe only the way now", "recorded as copy 192"):
+            self.assertIn(part, row)
+        design = " ".join((HANDOVER.parent / "locked-tests-removal.md").read_text(encoding="utf-8").split())
+        for part in ("step 4 is done in plan 149", "the locked-test way is removed.**", "Done in plan 149: `system.md`"):
             self.assertIn(part, design)
 
 
