@@ -24,7 +24,7 @@ WRITE_API = re.compile(
     r"truncate|chmod|open\(|fs\.\w*write|write_text|write_bytes|shutil\.|os\.remove|os\.replace|\.touch\(|"
     r"subprocess|system|popen|child_process|\bexec|\beval|spawn|Set-Content|Out-File|Remove-Item|>|"
     r"__|getattr|\bimport\b|require|process|Kernel|\bsend\b|ctypes", re.I)
-SED_RUNS =re.compile(r"(^|[;\n{}/]|\d|\$)\s*[wWe](\s|$)")
+SED_RUNS = re.compile(r"(^|[;\n{}/]|\d|\$)\s*[wWe](\s|$)")
 
 
 def operands(words: Sequence[Word], values: Collection[str] = (), flag: str = "-") -> list[Word]:
