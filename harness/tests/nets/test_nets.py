@@ -4,6 +4,7 @@ import unittest
 import ast
 import json
 
+from harness import nets
 from harness.nets import (bridges_net, english_net, entry_net, hints_net, imports_net, layout_net, owners_net,
                           size_net, verdict_net)
 from harness.tests import CODE_DIR, HOME_DIR, tree
@@ -43,6 +44,13 @@ class LayoutNetTest(unittest.TestCase):
     def test_state_and_caches_are_not_read(self):
         files = {"state/harness.db": "", "harness/gear/__pycache__/x.pyc": "", "project/behaviors.json": ""}
         self.assertEqual(layout_net.check(tree(self, files)), [])
+
+    def test_ac6_the_harnesss_export_folders_are_not_read_but_a_like_named_file_elsewhere_is(self):
+        """p138.ticketfolder.ac6: AC6: a file under .harness-export/ is skipped, as __pycache__ is."""
+        root = tree(self, {"harness/.harness-export/a.db.xz": "", "harness/gear/.harness-export/.gitignore": "",
+                           "harness/.harness-export.py": ""})
+        found = [rel for rel, _ in nets.files(root)]
+        self.assertEqual(found, ["harness/.harness-export.py"])
 
     def test_a_broken_layout_file_is_a_problem_not_a_crash(self):
         bad = tree(self, {"layout.json": "{"})
