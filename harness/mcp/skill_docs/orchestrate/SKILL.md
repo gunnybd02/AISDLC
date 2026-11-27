@@ -50,6 +50,9 @@ Each child costs a whole cloud session. Four children at most, three running at 
    - `model` is the child's model type: `sonnet` (the default when not named), `haiku`, `opus` or `fable`. Form 1
      shows it on every child line (`model: haiku`), so the user's Approve is the consent for it: the child opens on
      it with no second form. Another type is refused with the list. Pick the cheapest model that can do the card.
+   - `gate: true` on a card that touches a gate (a hook, a net, the shell or write guards, the orchestra's check or
+     accept, the order key, a price; plan 133): form 1 says it on the child's line, and the shell autopilot checks
+     that child but never accepts it; you read its code, then accept. Any value but true or false is refused.
    - Write no `acTests`: the child writes the tests (the user's choice, 2026-11-24). The old way still works: a card
      with `acTests` names test files you write and lock first, the child never changes them, and the check runs your
      copy. With a test command per file, write `{test}` in the repo's `verify` (`["{python}", "{test}"]`): the check
@@ -127,7 +130,9 @@ with an older child that does not watch its draft) the answer gives the `send_me
 question stays yours to `answer`. A check that cannot go yet, or a send-back the rounds refuse, is said: ring again
 soon, or ask the user. A child whose card touches a gate (the shell guard, the order key, a hook, a price): ring through
 MCP (it only reads), run its `check` alone, read its changed code, then `accept` or `reject`: the autopilot would merge
-a green check unread (plans 116 and 119 sent such children back for holes their tests did not show).
+a green check unread (plans 116 and 119 sent such children back for holes their tests did not show). A card with
+`gate: true` (plan 133) is safe from that: the shell autopilot checks it and stops with "touches a gate: read its code,
+then accept"; a red check is still sent back.
 
 **A revision reaches started children** (plan 116, from the release after it). After the user approves a revision
 that changes a started child's card, run `run("orchestra", "tickets", {})`: it updates that child's issue and ticket
@@ -147,7 +152,9 @@ first.
 
 ## 4. Check, then accept or send back
 The doorbell runs these by itself; call them by hand only when it says so or the user asks.
-1. `run("orchestra", "check", {"name"})`: the head of the pull request must be its handback's commit; the project's CI
+1. `run("orchestra", "check", {"name"})` keeps the comments it reads, once, as the doorbell does (`talk.heard`, plan
+   133): the handback's comment and its `handed back` story row, at the comment's GitHub time. The head of the pull
+   request must be its handback's commit; the project's CI
    on it must not be red (red: send it back) and must have finished (running, or `waiting`: a workflow file at the
    commit and no run yet, wait); no CI (no run, no status, no workflow file): skipped. The child makes
    its draft ready at its handback, before it pushes, so a CI that skips drafts runs on the handback commit; a draft

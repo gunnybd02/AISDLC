@@ -207,8 +207,7 @@ class HandoverTest(unittest.TestCase):
                      "republished behind its password"):
             self.assertIn(part, notes)
         section = " ".join(what_comes_next(text).split())
-        for part in ("3. **The plan after 120**", "a card that touches a gate says so", "a key per child",
-                     "a heredoc holding the word `git`", "a real `archive_session` answer"):
+        for part in ("a key per child", "a heredoc holding the word `git`"):  # still next; the rest done in plan 133
             self.assertIn(part, section)
 
     def test_plan_121_says_how_plan_120_missed_live_and_what_was_fixed(self):
@@ -242,9 +241,9 @@ class HandoverTest(unittest.TestCase):
                      "keeps one record, its first", "The page then read $885.62", "the USD does not change",
                      "show 0 tool calls"):
             self.assertIn(part, notes)
-        section = " ".join(what_comes_next(text).split())
-        for part in ("`check` keeps a child's handback comment", "its two sessions should add up"):
-            self.assertIn(part, section)
+        section = " ".join(what_comes_next(text).split())  # both items were done in plan 133
+        self.assertIn("`check` keeping the handback", section)
+        self.assertIn("a restarted child's cost summed over its sessions", section)
 
     def test_plan_123_keeps_the_report_blocks_parts_and_what_comes_next(self):
         """s1.docs.handover (plan 123): its row names the three children (#280-#282) and the parts of the report block;
@@ -309,8 +308,7 @@ class HandoverTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertNotIn("a handback row in its story would end it there", section)
-        for part in ("only when the doorbell heard it", "`check` reading the handback itself would close it"):
-            self.assertIn(part, section)
+        self.assertNotIn("`check` reading the handback itself would close it", section)  # done in plan 133
 
     def test_s1_docs_handover_plan_128_says_why_285_had_no_row_and_how_it_links_now(self):
         """s1.docs.handover (plan 128): its row (#286) says merged MRs keep the plan's number, why #285 had no row, how its
@@ -359,6 +357,27 @@ class HandoverTest(unittest.TestCase):
                      "pd-mwmw6a13-0ba9ea (no 15", "closed superseded by a later plan with 0 commits",
                      "gives `no 129, rev 2`"):
             self.assertIn(part, row)
+
+    def test_s1_docs_handover_plan_133_keeps_its_three_children_their_live_results_and_what_is_left(self):
+        """s1.docs.handover (plan 133): its row (#294-#296) names the three children and what each built; its notes keep
+        what was seen live; next items 2 and 3 say what is seen and what is left."""
+        text = read_handover()
+        self.assertIn("| #294-#296 | Plan 133", text)
+        row = text[text.index("| #294-#296 | Plan 133"):]
+        row = row[:row.index("\n")]
+        for part in ("`talk.heard` owns keeping a child's comments", "`check` keeps the comments it reads through it",
+                     "a card's `gate: true`", "stops with \"touches a gate: read its code, then accept\"",
+                     "per session (key: the session id)", "#293, the parent's own"):
+            self.assertIn(part, row)
+        notes = " ".join(text[text.index("**Plan 133, live**"):text.index("## What comes next")].split())
+        for part in ("at its comment's GitHub time (01:40:21, 01:42:06, 01:42:22)", "43,422 bytes in its export and in Drive",
+                     "the other two copies were not compared", "shows its sum, $3.34", "was not seen live"):
+            self.assertIn(part, notes)
+        section = " ".join(what_comes_next(text).split())
+        for part in ("3. **The plan after 133**", "a real `gate: true` card stopped by the shell autopilot",
+                     "Done in plan 133: a card's `gate`"):
+            self.assertIn(part, section)
+        self.assertNotIn("a card that touches a gate says so", section)
 
 if __name__ == "__main__":
     unittest.main()
