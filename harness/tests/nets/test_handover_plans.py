@@ -212,6 +212,21 @@ class HandoverPlansTest(unittest.TestCase):
         self.assertIn("plan 138 fixed both", skill)
         self.assertNotIn("not fixed yet", skill)
 
+    def test_s2_docs_handover_plan_140_records_step_1_of_the_locked_test_removal(self):
+        """s2.docs.handover (plan 140): its row (#317) says acTests is refused and what stays until steps 2 and 3, and
+        holds plan 138's results after its merge; the design marks step 1 done; next item 6 names the steps left."""
+        text = read_handover()
+        row = text[text.index("| #317 | Plan 140"):].split("\n")[0]
+        for part in ("`card.card_problems` refuses a card whose `acTests` is not empty", "an empty list passes",
+                     "stay until steps 2 and 3", "marks step 1 done", "recorded as copy 184"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("step 1 (refuse new `acTests`) is done in plan 140, the user's word", section)
+        self.assertNotIn("step 1 (refuse new `acTests`) is recommended first", section)
+        design = " ".join((HANDOVER.parent / "locked-tests-removal.md").read_text(encoding="utf-8").split())
+        for part in ("**Step 1 is done (plan 140", "steps 2 to 4 wait.**", "Done in plan 140: `card.card_problems`"):
+            self.assertIn(part, design)
+
 
 if __name__ == "__main__":
     unittest.main()

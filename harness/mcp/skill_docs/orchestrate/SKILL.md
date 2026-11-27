@@ -53,10 +53,9 @@ Each child costs a whole cloud session. Four children at most, three running at 
    - `gate: true` on a card that touches a gate (a hook, a net, the shell or write guards, the orchestra's check or
      accept, the order key, a price; plan 133): form 1 says it on the child's line, and the shell autopilot checks
      that child but never accepts it; you read its code, then accept. Any value but true or false is refused.
-   - Write no `acTests`: the child writes the tests (the user's choice, 2026-11-24). The old way still works: a card
-     with `acTests` names test files you write and lock first, the child never changes them, and the check runs your
-     copy. With a test command per file, write `{test}` in the repo's `verify` (`["{python}", "{test}"]`): the check
-     then runs each AC's tests alone.
+   - Write no tests yourself: the child writes them (the user's choice, 2026-11-24). A card that names `acTests` (the
+     old way: tests you wrote and locked) is refused since plan 140. With a test command per file, write `{test}` in
+     the repo's `verify` (`["{python}", "{test}"]`): the check then runs each AC's tests alone.
    - Each AC names a visible case (an input and its result); "it works" is refused. The check judges an AC only by a
      green test the child named for it, so make each AC exact enough that its test cannot miss the point.
    - The plan's own files are what you commit yourself at the end (a note, a doc); name them from the start.
@@ -65,10 +64,8 @@ Each child costs a whole cloud session. Four children at most, three running at 
    its answers give, answer questions, and tell the user what only the user can decide.
 
 ## 2. Open the tickets, then start the children
-You write no test. The next call is `run("orchestra", "tickets", {})`: a child with an issue is registered by it,
-locked tests or not. (Only a card with `acTests`, the old way, has tests to write first: tickets locks them by itself,
-their text and hash kept in the ledger, your tree's copy cleared; it pushes nothing (no branch, no CI file); once a
-child has started, the lock does not change; `run("orchestra", "lock", {})` locks them alone.) The harness opens one
+You write no test. The next call is `run("orchestra", "tickets", {})`: a child with an issue is registered by it.
+The harness opens one
 GitHub issue per child, in one format, harness-issue/1: the title `[p<plan>] <name>: <goal>`, the sections Goal,
 Acceptance criteria, Scope, Tests, Locked acceptance tests, Branch and Commits, and a machine block with its hash. Never edit an
 issue by hand: the child's take refuses it. Every commit on a child's branch starts `#N <name>: ` (the harness writes
@@ -89,16 +86,15 @@ For each card: `run("orchestra", "spawn", {"name"})` gives a short `create_sessi
 none), the tags and the source) and the hook puts it in place of the tag when the call runs, so you never copy the
 brief; send the short call exactly. The plan's Approve consented to the model: spawn keeps a one-use pass for exactly
 that call, so it runs with no form. A tag is filled once (`fill.unknown` refuses it again: spawn again for a fresh one).
-Spawn first cuts the child's branch from the unit's base with one start commit (`#N <name>: start`; it adds the locked
-acceptance tests when a card has them, else it changes no file), and opens its draft pull request into the base, once.
+Spawn first cuts the child's branch from the unit's base with one start commit (`#N <name>: start`, which changes no
+file), and opens its draft pull request into the base, once.
 You do not watch it: the child's take answers the watch call of its own draft, alone, and holds the child until its
 hook saw that watch, so the reviews on it wake the child. The brief names your control pull request, and the child's
 record keeps it, so its question and handback post their review there (plan 106). Make the `create_session` call and wait for its answer: the hook records the child as running with the session id that answer gives, and the card's
 model (`crew.autostart`, only for a call filled from a spawn's kept call). You type no session id and make no
 `started` call; `run("orchestra", "started", {"name", "sid"})` is the fallback for a session opened by hand (the same
 id says it is recorded already; another id is refused). After the first child, set the one check-in the hook's note
-gives (a child that dies silently wakes nobody). With locked tests, the brief carries the hash of each: the child's harness refuses take and push when one
-drifted.
+gives (a child that dies silently wakes nobody).
 Accept later makes that draft ready and merges it.
 
 ## 3. Wait for the doorbell
@@ -168,13 +164,11 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    commit and no run yet, wait); no CI (no run, no status, no workflow file): skipped. The child makes
    its draft ready at its handback, before it pushes, so a CI that skips drafts runs on the handback commit; a draft
    that still shows no CI is made ready once here (the fallback), so a CI that skips drafts runs. Then it clones the branch merged with the
-   newest base (a conflict names the files: send it back). For a card with no `acTests` (the way now,
-   `utils/orchestra/proof.py`): each AC needs an active behaviour `AC<n>: ...` that names its test; the text and hash
-   of each AC's tests, as the branch holds them, are kept in your ledger (`pl_notes` of kind `proof.test`, the
-   ticket's `proof`); every older test file the child changed is named; the unit's command runs (a `{test}` command
-   runs each AC's tests apart, and the older changed tests too). Green only when every AC has a green test; an AC
-   with none is named. For a card with `acTests` (the old way): **your own copy** of the locked tests is written over
-   the branch (a child's changed copy is named and red) and runs with the unit's command. **The card is the limit**
+   newest base (a conflict names the files: send it back). Then (`utils/orchestra/proof.py`): each AC needs an
+   active behaviour `AC<n>: ...` that names its test; the text and hash of each AC's tests, as the branch holds them,
+   are kept in your ledger (`pl_notes` of kind `proof.test`, the ticket's `proof`); every older test file the child
+   changed is named; the unit's command runs (a `{test}` command runs each AC's tests apart, and the older changed
+   tests too). Green only when every AC has a green test; an AC with none is named. **The card is the limit**
    (plan 120): every file the branch's own commits added, changed or deleted since its fork from the newest base is
    compared with the card: a file outside its `change` list that is not a test file of its unit is named
    `outside its card: <path>` and the check is red. Its code is judged against the card the user approved, not
@@ -233,13 +227,10 @@ Accept gave each merged child's archive call. For a forgotten or released child:
 
 | Refused | Move |
 |---|---|
-| `acceptance tests are not locked yet` (spawn; a card with acTests) | write them, then `run("orchestra", "tickets", {})` (it locks first) |
-| `write these acceptance tests first` (lock; a card with acTests) | write the files it names |
-| `a child has started` (lock) | the tests stay as they were locked |
+| `acTests ... is the old way and is refused` (plan_present, plan 140) | drop `acTests`: the child writes its tests, one per AC |
 | `has no issue yet` (spawn) | `run("orchestra", "tickets", {})` |
 | `is not in the store yet` (spawn) | make the Drive upload the tickets answer gave |
 | `is watched by another session or agent` (watch) | stop that watch, then watch it here again |
-| `write these acceptance tests first` (tickets; a card with acTests) | write the files it names, then tickets again |
 | `runs on <type>, the model type its card names` (spawn, started) | give no model; to change it, revise the card's `model` |
 | check: `asked a question` whose text starts `Registration failed` | the child's issue or ticket row did not match its brief; it did no work: read the reason; fix the plan (revise), or `forget` the child |
 | check: `the project CI is red` | `reject` with the failed checks |

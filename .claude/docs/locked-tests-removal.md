@@ -1,7 +1,7 @@
 # Removing the locked-test way: a design (plan 136)
 
 **Status: a proposal for the user to agree on. Plan 136 removes nothing.** Each removal step below is its own plan,
-approved in its own form.
+approved in its own form. **Step 1 is done (plan 140, the user's word "go, step 1"); steps 2 to 4 wait.**
 
 ## What the locked-test way is
 Before plan 96 the parent wrote each child's acceptance tests itself, as files named in the card's `acTests`, and
@@ -65,7 +65,9 @@ The store only grows, and older ledger copies, tickets and issues hold `acTests`
 ## The order of removal
 Each step is one plan, green on its own, so a half-done removal never breaks a running child.
 1. **Refuse new `acTests`** (small, one session): `card.py` refuses the key with the way now; form 1 and the
-   skills drop the old way. Nothing else changes, so a plan already open keeps working.
+   skills drop the old way. Nothing else changes, so a plan already open keeps working. Done in plan 140:
+   `card.card_problems` refuses a non-empty `acTests` and names the way now (an empty list passes); the orchestrate
+   and work skills teach only the way now. Form 1's line for an old card's `acTests` stays until step 3.
 2. **The parent's side** (a child, gate: the orchestra's check): the `lock` action, tickets' lock step, spawn's lock
    check, the own-copy branch of `review.check`, `locked.py` deleted (two helpers moved to `fetch.py`).
 3. **The child's side** (a child, gate: the write guard): brief, `child.py`, `work.py`, `grants.py`, `files.py`,
