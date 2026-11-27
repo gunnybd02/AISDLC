@@ -250,7 +250,7 @@ def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any]
         if found.get("draft"):
             ready_pr({"repo": slug, "number": number, "node": found.get("node_id")}, github)
         done = github("PUT", f"{path}/merge", {"merge_method": "merge", "sha": head,
-                                               "commit_title": f"Merge pull request #{number} of plan {plan['id']}"}) or {}
+                                               "commit_title": f"Merge pull request #{number} of plan {tickets.number(ticket)}"}) or {}
     except GitHubError as e:
         raise ShipError(f"merge-github: #{number} was not merged ({str(e)[-200:]}): nothing is merged") from e
     merged = str(done.get("sha") or "")
@@ -261,7 +261,7 @@ def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any]
     if parent:
         return f"{line} The plan stays open: run('orchestra', 'close', {{}}) ends it when every child is merged."
     port.close_plan(sid, ticket, tickets.DELIVERED, [f"Merged #{number} into {base}, merge commit {merged}; {ci}."])
-    return "\n".join([line, f"Plan {plan['id']} ({ticket['draft']}) is delivered."]
+    return "\n".join([line, f"Plan {tickets.number(ticket)} ({ticket['draft']}) is delivered."]  # its number, not a revision's id
                      + ([land.own_copy(port, sid, folder, into)] if folder else []))
 
 

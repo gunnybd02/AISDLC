@@ -159,6 +159,23 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(self.notes(), [])  # and no mr.merged note is kept (AC3)
         self.assertEqual(self.port.ticket("s1")["state"], "open")  # and the plan stays open
 
+    def test_s1_ship_number_a_revised_plans_merge_keeps_and_names_the_plans_number(self):
+        """s1.ship.number: plan.merge of a revised plan keeps its MR under the plan's number (its first approval's) and
+        names that number in the merge commit's title and its delivered line (plan 128: #285 was kept as 127, rev 2's
+        id of plan 126, and the cost page had no row for it)."""
+        self.assertNotEqual(self.port.ticket("s1")["plan"]["id"], 50)
+        self.port.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, "s1"), "rootId": 50}))  # a revision's id is not 50
+        titles = []
+
+        def github(method, path, fields=None):
+            if method == "PUT":
+                titles.append((fields or {}).get("commit_title"))
+            return self.github(method, path, fields)
+        text = ship.plan_merge(self.port, "s1", 7, github, "", str(self.into))
+        self.assertEqual([n["plan"] for n in self.notes()], [50])
+        self.assertEqual(titles, ["Merge pull request #7 of plan 50"])
+        self.assertIn("Plan 50 (", text)
+
     def test_ac1_a_merged_plan_pull_request_keeps_an_mr_merged_note(self):
         """AC1: plan.merge keeps a mr.merged note: number, title, merge time, repo and the plan's desk id."""
         desk = self.port.ticket("s1")["draft"]

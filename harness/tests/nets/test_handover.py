@@ -312,5 +312,17 @@ class HandoverTest(unittest.TestCase):
         for part in ("only when the doorbell heard it", "`check` reading the handback itself would close it"):
             self.assertIn(part, section)
 
+    def test_s1_docs_handover_plan_128_says_why_285_had_no_row_and_how_it_links_now(self):
+        """s1.docs.handover (plan 128): its row (#286) says merged MRs keep the plan's number, why #285 had no row, how its
+        note links now with no ledger edit, and plan 126's live results."""
+        text = read_handover()
+        self.assertIn("| #286 | Plan 128", text)
+        row = text[text.index("| #286 | Plan 128"):]
+        row = row[:row.index("\n")]
+        for part in ("kept under the plan's number (`tickets.number`", "`costs.link` takes the plan of a note's desk id first",
+                     "#285 of plan 126 was kept as 127", "now links by its desk id", "There is no plan 127",
+                     "did not change ($0.53, $22.95)"):
+            self.assertIn(part, row)
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,8 @@
 """Costs: the MR cost report, one row per merged MR (docs/12-ledger.md), read from the parent's ledger.
 
 - A merged MR is a pl_notes row of kind mr.merged (target the MR number, text JSON {title, name, plan, child, at}).
-  It is linked to a plan by that note's plan, else by the [pNNN] tag in its name or title, else by the plan that was
-  open when it was made (link).
+  It is linked to a plan by that note's desk id (one per plan across revisions), else its plan, else by the [pNNN] tag
+  in its name or title, else by the plan that was open when it was made (link).
 - Mode: con (child) when the MR belongs to a child of its plan; cha (parent) for another MR of a plan with children;
   single for an MR of a plan with none or of no plan.
 - A plan's own cost (the tokens of its turns, and its tool calls) counts once: on the plan's last MR that is not a
@@ -199,7 +199,9 @@ def unplanned(port: Any) -> dict[str, Any]:
 
 
 def link(mr: dict[str, Any], known: dict[int, dict[str, Any]]) -> tuple[Optional[int], str]:
-    """The plan an MR belongs to and how it was found.
+    """The plan an MR belongs to and how it was found: the plan of its note's desk id first (one desk id per plan across
+    revisions: a note kept with a revision's id, #285 as 127, still finds plan 126), then its note's plan, then its
+    [pNNN] tag or orch/pNNN branch, then the plan open when it was made.
 
     Args:
         mr: one of merged().
@@ -209,11 +211,11 @@ def link(mr: dict[str, Any], known: dict[int, dict[str, Any]]) -> tuple[Optional
         (plan number or None, "note" for its mr.merged note, "name" for the [pNNN] tag, "open" for the plan open when
         it was made, "" for none).
     """
-    if mr["plan"] is not None:
-        return mr["plan"], "note"
     desk = [n for n, p in known.items() if mr.get("desk") and p["desk"] == mr["desk"]]
     if desk:
         return desk[0], "note"
+    if mr["plan"] is not None:
+        return mr["plan"], "note"
     tag = TAG.search(mr["name"]) or TAG.search(mr["title"])
     branch = BRANCH.match(mr["name"])
     if branch and not tag:

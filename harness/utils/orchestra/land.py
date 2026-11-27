@@ -20,6 +20,7 @@ from harness.utils.orchestra import crew, orders, synced
 from harness.utils.orchestra.card import unit_spec
 from harness.utils.orchestra.draft import DRAFTS, ready
 from harness.utils.orchestra.review import ReviewError, child_of, set_entry
+from harness.utils.plan import tickets
 from harness.utils.shapes import Card, PlanStore, Ticket
 
 MERGED = "merged"
@@ -123,7 +124,9 @@ MR_MERGED = "mr.merged"  # pl_notes: target = the repository, key = the pull req
 
 def merged_note(port: PlanStore, sid: str, ticket: Ticket, number: int, title: Any, repo: str, child: str = "") -> None:
     """Keep a merged pull request as a mr.merged note in the ledger: its number, title, merge time, repository, the
-    plan's desk id and the child's name ("" for the plan's own pull request). Written only after GitHub merged it.
+    plan's desk id, the plan's number (tickets.number: its first approval's, kept across revisions, as its branches,
+    issues and store folder are named; a revision's own id linked #285 to no plan, plan 128) and the child's name (""
+    for the plan's own pull request). Written only after GitHub merged it.
 
     Args:
         port: the ledger port.
@@ -135,7 +138,7 @@ def merged_note(port: PlanStore, sid: str, ticket: Ticket, number: int, title: A
         child: the child's name; "" for the plan's own pull request.
     """
     text = json.dumps({"number": int(number), "title": str(title or ""), "mergedAt": now(), "repo": repo,
-                       "desk": ticket.get("draft", ""), "plan": (ticket.get("plan") or {}).get("id"), "child": child},
+                       "desk": ticket.get("draft", ""), "plan": tickets.number(ticket) or None, "child": child},
                       sort_keys=True)
     port.write(lambda con, rec: con.execute(
         "INSERT INTO pl_notes (uid, kind, target, key, text, why, sid, at) VALUES (?, ?, ?, ?, ?, '', ?, ?)",

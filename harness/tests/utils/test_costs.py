@@ -105,6 +105,18 @@ class CostsTest(unittest.TestCase):
         self.assertEqual((by["4"]["plan"], by["4"]["via"]), (20, "open"))
         self.assertEqual((by["5"]["plan"], by["5"]["via"]), (20, "open"))  # plan 10 had ended
 
+    def test_s1_costs_desk_an_mr_kept_with_a_revisions_id_links_to_the_plan_of_its_desk(self):
+        """s1.costs.desk: an MR whose note names a revision's id links to the plan of its desk id: the note's desk comes
+        before its plan id (plan 128: #285 was kept as 127, rev 2's id of plan 126, and had no row)."""
+        self.port.write(lambda con, rec: note(con, "mr.merged", "6", "m", json.dumps(
+            {"title": "after a revision", "at": 3500, "plan": 11, "desk": "pd-a"}), None, 3500))  # 11: no plan's number
+        rows = costs.report(self.port)
+        by = {r["mr"]: r for r in rows if r["mr"]}
+        self.assertEqual((by["6"]["plan"], by["6"]["via"]), (10, "note"))
+        self.assertGreater(by["6"]["parent"]["usd"], 0)  # plan 10's own cost is on its last MR, #6
+        self.assertNotIn(11, {r["plan"] for r in rows})
+        self.assertNotIn("plan 10 (no MR)", {r["title"] for r in rows})
+
     def test_p116_ac4_child_tokens_come_from_the_last_handback_else_a_copy_given_once(self):
         """p116.costreport.ac4: AC4: child tokens come from its last handback's Usage line, else from copies given once
         and kept in the ledger."""
