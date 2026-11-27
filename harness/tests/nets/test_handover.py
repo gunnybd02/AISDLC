@@ -294,7 +294,22 @@ class HandoverTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertNotIn("counts on one day only", section)
-        for part in ("spent evenly over its working time (an estimate)", "a handback row in its story would end it there"):
+        self.assertIn("spent evenly over its working time (an estimate)", section)
+
+    def test_s1_docs_handover_plan_126_says_the_storys_handback_and_question_rows(self):
+        """s1.docs.handover (plan 126): its row (#285) says the doorbell adds a child's handback and question to its story
+        at GitHub's time and that they change no state; next item 3 says what is left (a check without the doorbell)."""
+        text = read_handover()
+        self.assertIn("| #285 | Plan 126", text)
+        row = text[text.index("| #285 | Plan 126"):]
+        row = row[:row.index("\n")]
+        for part in ("its own handback (`handed back`) or question (`asked`)", "at the comment's `created_at` on GitHub",
+                     "the wait from its handback to the parent's check is not work", "the rows change no state",
+                     "Past children have no such rows"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertNotIn("a handback row in its story would end it there", section)
+        for part in ("only when the doorbell heard it", "`check` reading the handback itself would close it"):
             self.assertIn(part, section)
 
 if __name__ == "__main__":

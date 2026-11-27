@@ -5,7 +5,9 @@ the wake-up's text: for each child with a draft, the head commit of its pull req
 CI on it (ci_state: every check run and commit status, whatever they are named; a repository with no CI has none,
 and that phase is skipped), and the comments (the child's newest question or handback names the commit it goes with:
 talk.newest). It records each CI state (RESULT, once per commit and state) and each new comment (COMMENT, once: from
-the child or the orchestrator when a harness posted it, else the GitHub login) and names the next step:
+the child or the orchestrator when a harness posted it, else the GitHub login); a child's own handback or question is
+also a row of its story (crew.story: HANDED_BACK or ASKED), at the time GitHub gives the comment, so a cost range ends
+the child's work there (utils/ledger/costrange.worked). Then it names the next step:
 
 - a question for the head commit: answer it, whatever CI does (live run 10: a question waited for CI on its empty
   commit, which tests nothing new);
@@ -24,6 +26,7 @@ import json
 import re
 import time
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from harness.utils.contracts import Event
@@ -35,9 +38,11 @@ from harness.utils.orchestra import crew
 from harness.utils.orchestra import orders
 from harness.utils.orchestra import talk
 from harness.utils.orchestra.draft import DRAFTS
+from harness.utils.plan import tickets
 from harness.utils.shapes import PlanStore
 
 RESULT, COMMENT = "ci.result", "child.comment"  # pl_notes kinds of the parent
+SAID = {"handback": crew.HANDED_BACK, "question": crew.ASKED}  # a child's comment kind -> its story row
 EVENT = re.compile(r"source=[\"']?github|external-event", re.I)
 NOTIFICATIONS = "ReadNotifications"  # in the cloud a CI result is a notification the model reads with this tool
 MOST = 2000  # characters of a comment the ledger keeps
@@ -263,7 +268,36 @@ def heard(port: PlanStore, sid: str, name: str, entry: dict[str, Any], comments:
         if keep(port, sid, COMMENT, str(c.get("id")), name, kept):
             first = " ".join(body.split("<!--")[0].split())[:300]
             out.append(f"from {sender}: {first}")
+            if ours and meta.get("kind") in SAID:  # heard the first time: the child stopped here
+                told(port, sid, name, entry, SAID[meta["kind"]], posted(c))
     return out
+
+
+def posted(comment: dict[str, Any]) -> int:
+    """When GitHub says a comment was made (created_at), ms; now when it gives no readable time."""
+    try:
+        return int(datetime.fromisoformat(str(comment["created_at"]).replace("Z", "+00:00")).timestamp() * 1000)
+    except (KeyError, ValueError, TypeError):
+        return int(time.time() * 1000)
+
+
+def told(port: PlanStore, sid: str, name: str, entry: dict[str, Any], state: str, at: int) -> None:
+    """Append a child's handback or question to its story (crew.story) at the time it was posted.
+
+    Args:
+        port: the ledger port.
+        sid: the parent's session.
+        name: the child's name.
+        entry: its crew entry (its card, rounds, session and model).
+        state: HANDED_BACK or ASKED.
+        at: when it was posted, ms.
+    """
+    def write(con: Any, rec: Any) -> None:
+        number = tickets.number(tickets.latest(con, sid))
+        if number:  # a ticket with no plan has no story to add to
+            crew.story(con, number, {**(entry.get("card") or {}), "name": name}, state, entry.get("backs", 0),
+                       entry.get("sid", ""), entry.get("model", ""), at=at)
+    port.write(write)
 
 
 def keep(port: PlanStore, sid: str, kind: str, target: str, key: str, body: dict[str, Any]) -> bool:

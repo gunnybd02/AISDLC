@@ -2,6 +2,7 @@
 the parent's spawn, started and status, through the real ledger port and the real actions."""
 import json
 import subprocess
+import time
 import unittest
 from unittest import mock
 
@@ -10,10 +11,11 @@ from harness.mcp.actions.orchestra import Spawn, Started, Status, source_url
 from harness.mcp.actions.plan import PlanPresent
 from harness.utils.contracts import YES, ActionContext, ActionError, Event
 from harness.utils.forge import fill, merges, sessions
-from harness.utils.orchestra import autopilot, brief, card, crew, draft
+from harness.utils.orchestra import autopilot, brief, card, crew, doorbell, draft
 from harness.utils.plan import desk, tickets
 from harness.utils.plan.approval import approvals
 from harness.tests.e2e import copy_tree, git_repo
+from harness.tests.utils import test_doorbell as bell  # its fixtures (a module name: its tests are not run twice)
 
 TOOL = "mcp__claude-code-remote__create_session"
 GOOD = {"name": "api", "unit": "home", "goal": "List the orders of a user",
@@ -369,6 +371,27 @@ class AutostartTest(unittest.TestCase):
         self.assertIn("The hook then records the child as running", text)
         self.assertIn("make no started call", text)
         self.assertNotIn("run('orchestra', 'started'", text)
+
+
+class HeardStoryTest(bell.Drafts):
+    def test_s1_doorbell_handback_row_a_childs_handback_or_question_is_a_story_row_at_its_github_time(self):
+        """s1.doorbell.handback-row: a child's handback or question heard the first time adds a 'handed back' or 'asked'
+        story row at the comment's GitHub time; a second ring adds none; the parent's or another login's comment adds
+        none (plan 126; here, since crew owns the story and test_doorbell.py is at its size limit)."""
+        self.port.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, "s1"), "rootId": 7}))
+        answer = bell.MARK.format(meta=json.dumps({"child": "api", "from": "orchestrator", "kind": "answer", "plan": 7}))
+        comments = [{**bell.said(bell.QUESTION, 1), "created_at": "2026-01-01T23:30:00Z"},
+                    {**bell.said(answer, 2), "created_at": "2026-01-01T23:40:00Z"},
+                    {**bell.said(bell.HANDBACK, 3), "created_at": "2026-01-02T00:30:00Z"},
+                    {**bell.said("Looks fine", 4), "user": {"login": "someone"}, "created_at": "2026-01-02T00:40:00Z"}]
+        github = bell.FakeGitHub(bell.GREEN, comments=comments)
+        self.ring(github)
+        self.ring(github)  # heard again: no second row
+        rows = self.port.rows("SELECT plan_id, name, state, sid, at FROM pl_children ORDER BY at")
+        self.assertEqual([tuple(r.values()) for r in rows], [(7, "api", "asked", "session_child0001", 1767310200000),
+                                                              (7, "api", "handed back", "session_child0001", 1767313800000)])
+        before = int(time.time() * 1000)  # 23:30 and 00:30 UTC above: GitHub's times, not the ring's
+        self.assertGreaterEqual(doorbell.posted({"id": 5}), before)  # GitHub gave no time: the time it was heard
 
 
 if __name__ == "__main__":

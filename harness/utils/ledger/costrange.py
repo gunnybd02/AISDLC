@@ -7,7 +7,8 @@ Drive copies (docs/12-ledger.md). It asks no model: it reads rows and adds numbe
   A row is listed when it has cost in the range.
 - A child's cost is its whole platform record (childcost.record), with its tool calls as costs.report gives (its
   handback's or kept copy's); with no record, the handback's or copy's usage as costs.report gives. It is spread over
-  the time the child worked: from each running, rejected or answered row of its story to the next row (worked), cut at
+  the time the child worked: from each running, rejected or answered row of its story to the next row (worked): its
+  handback or question at GitHub's time when the doorbell heard it (plan 126), else the parent's check; cut at
   midnight UTC and at the range's ends (shares). Each day and the range take their part, and the parts of all time add
   up to the whole. A child with no working time counts whole on the day its story began.
 - A plan's own cost lands on the same row as in costs.report: its last MR that is not a child's.
@@ -106,9 +107,9 @@ def loose_spent(port: Any, start: int, end: int) -> dict[str, dict[str, Any]]:
 
 
 def worked(port: Any, plan: Any, child: str) -> list[tuple[int, int]]:
-    """A child's working stretches in ms: from each running, rejected or answered row of its story to the next row; a
-    stretch with no next row ends where it starts. A story with no such row gives its first row as one moment; a child
-    with no story gives none."""
+    """A child's working stretches in ms: from each running, rejected or answered row of its story to the next row (its
+    'handed back' or 'asked' row when the doorbell heard it, else the parent's check); a stretch with no next row ends
+    where it starts. A story with no such row gives its first row as one moment; a child with no story gives none."""
     story = port.rows("SELECT state, at FROM pl_children WHERE plan_id = ? AND name = ? ORDER BY at", (plan, child))
     times = [int(r["at"] or 0) for r in story]
     out = [(at, times[i + 1] if i + 1 < len(times) else at) for i, at in enumerate(times) if story[i]["state"] in WORKING]

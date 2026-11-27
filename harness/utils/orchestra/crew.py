@@ -30,6 +30,7 @@ PENDING, RUNNING, HANDED_BACK = "pending", "running", "handed back"
 ACCEPTED, FORGOTTEN, RELEASED, REMOVED = "accepted", "forgotten", "released", "removed"
 ENDED = (ACCEPTED, FORGOTTEN, RELEASED, REMOVED)
 BUSY = (RUNNING, "reserved")
+ASKED = "asked"  # a story row only: the child asked a question (its handback's row is HANDED_BACK)
 
 
 def delegated(ticket: Optional[Ticket]) -> Optional[ApprovedPlan]:
@@ -47,22 +48,25 @@ def delegated(ticket: Optional[Ticket]) -> Optional[ApprovedPlan]:
 
 
 def story(con: sqlite3.Connection, plan: int, child: Card, state: str, rounds: int = 0, sid: str = "",
-          model: str = "") -> None:
-    """Append one row of a child's story to pl_children.
+          model: str = "", at: Optional[int] = None) -> None:
+    """Append one row of a child's story to pl_children. The story is append-only, and no child's state is read from
+    it (the crew in the ticket holds that): it tells when each thing happened (costrange reads its work from it).
 
     Args:
         con: the connection of the transaction.
         plan: the parent plan's number.
         child: the child's card (name, unit, goal, ac).
-        state: the state it enters.
+        state: the state it enters, or what the child did (HANDED_BACK, ASKED: rows the doorbell adds).
         rounds: how many times it was sent back.
         sid: its session id, once known.
         model: the model it was started with.
+        at: when it happened, ms; now when None (a comment heard late keeps the time GitHub gives it).
     """
     con.execute("INSERT INTO pl_children (uid, plan_id, name, unit, state, round, sid, model, goal, ac, at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (uuid.uuid4().hex, plan, child["name"], child.get("unit", ""), state, rounds, sid, model,
-                 child.get("goal", ""), json.dumps(child.get("ac", []), ensure_ascii=False), now()))
+                 child.get("goal", ""), json.dumps(child.get("ac", []), ensure_ascii=False),
+                 now() if at is None else int(at)))
 
 
 def open_delegated(con: sqlite3.Connection, sid: str) -> Optional[Ticket]:
