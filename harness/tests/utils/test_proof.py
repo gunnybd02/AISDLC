@@ -11,7 +11,7 @@ from harness.utils.git.run import GitError
 from harness.tests.utils import test_review as tr
 from harness.utils.orchestra import proof, review
 
-CARD = {"change": ["src/a.py"], "tests": ["tests/test_a.py"], "acTests": ["tests/test_ac.py"]}
+CARD = {"change": ["src/a.py"], "tests": ["tests/test_a.py"]}
 
 
 def git(repo, *args):
@@ -74,6 +74,13 @@ class OutsideTest(unittest.TestCase):
         self.put("README.md", "2")
         self.commit("work")
         self.assertEqual(proof.outside(str(self.repo), "main", "child", {"change": ["a.py"]}, "src"), ["README.md", "b.py"])
+
+    def test_ac4_an_acceptance_test_path_of_a_card_covers_no_file(self):
+        """p141.lockshape.ac4: proof counts only change and tests as a card's own files, never acTests: a file named
+        only as acTests of a card is outside it, and named."""
+        self.put("src/ac.py", "x")
+        self.commit("work")
+        self.assertEqual(self.outside({"change": ["src/a.py"], "acTests": ["src/ac.py"]}), ["src/ac.py"])
 
     def test_git_that_cannot_list_the_files_fails_closed(self):
         self.assertEqual(proof.outside(str(self.repo), "nope", "child", CARD), [proof.UNLISTED])
