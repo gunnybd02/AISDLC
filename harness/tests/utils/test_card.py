@@ -1,4 +1,5 @@
-"""The gate flag of a card (plan 133, issue #291): gate is true or false, false when not named."""
+"""The gate flag of a card (plan 133, issue #291): gate is true or false, false when not named. A card that names
+acTests, the old locked-test way, is refused (plan 140)."""
 import unittest
 
 from harness.utils.orchestra import card
@@ -21,6 +22,21 @@ class GateTest(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertEqual(card.card_problems([{**GOOD, "gate": bad}]),
                                  ["echo: gate is true or false (false when not named)"])
+
+
+class NoAcTestsTest(unittest.TestCase):
+    def test_a_card_that_names_actests_is_refused_with_the_way_now(self):
+        """s1.card.no-actests (plan 140): a card that names acTests (the old locked-test way) is refused, and the reason
+        says the way now; a card with no acTests, or an empty list, passes."""
+        for none in ({}, {"acTests": []}):
+            with self.subTest(none=none):
+                self.assertEqual(card.card_problems([{**GOOD, **none}]), [])
+        for named in (["play/test_echo_ac.py"], ["play/test_echo.py", "play/test_more_ac.py"]):
+            with self.subTest(named=named):
+                (why,) = card.card_problems([{**GOOD, "acTests": named}])
+                self.assertTrue(why.startswith("echo: acTests (tests the parent writes and locks) is the old way"))
+                for part in ("is refused", "the child writes its tests and names one for each AC", "drop acTests"):
+                    self.assertIn(part, why)
 
 
 if __name__ == "__main__":

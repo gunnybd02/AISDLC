@@ -91,8 +91,8 @@ runs no other plan opens in the session; revise it instead. When a child says "h
 `run("orchestra", "check", {"name"})` (the project's CI not red, or no CI; then, on its pull request merged with the
 newest main, every AC needs a green test the child named for it; each AC's tests are kept in your ledger and every
 older test it changed is named), then `accept` (it merges the child into main itself) or `reject` with why (3
-rounds). A card may still name `acTests` (the old way: you write and lock them first, `run("orchestra", "lock", {})`,
-and the check runs your own copy). A question: `answer`. Both post a comment on its draft and give the signed order (fix or answer) for the child's running session: send it with `send_message` as given. When every child
+rounds). A card that names `acTests` (the old way: tests you wrote and locked) is refused since plan 140. A question:
+`answer`. Both post a comment on its draft and give the signed order (fix or answer) for the child's running session: send it with `send_message` as given. When every child
 is merged or forgotten: `run("orchestra", "close", {})` closes the plan once each child's ledger copy is in the store.
 CI is the project's own: the harness never adds a CI file by itself (a plan may write one as normal work).
 
@@ -106,8 +106,7 @@ no commit); your card plan opens on your branch, cut from main by the orchestrat
 write and commit any test file of your unit, new or older, with no door call (a file in a `tests`, `test` or
 `__tests__` folder, or named `test_*`, `*_test.*`, `*.test.*`, `*.spec.*`); register the test of each AC with
 `cli add test <file> --behavior <the AC's id> --what "AC<n>: ..."` (the card plan names its first test for every AC).
-A code file outside your card's change is refused. Locked acceptance tests, when your card has them, you make pass and
-never change (the doors refuse them; take and push refuse one that drifted). Every commit names #N by itself: it
+A code file outside your card's change is refused. Every commit names #N by itself: it
 starts `#N <name>: `. Your merge request goes into main; you never push to main or merge. The orchestrator's check
 runs your AC tests on it merged with main, names every older test you changed, and merges it when each AC is green. "Registration failed": the reason is a question comment on your draft; stop at once. You talk by comments your
 harness posts on your draft (question, handback); the orchestrator's are there too. Nothing goes under `.harness/`.

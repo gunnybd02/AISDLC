@@ -89,17 +89,20 @@ class SkillsTest(unittest.TestCase):
             self.assertIn("auto mode", lib.get(name).text)
             self.assertIn("cli verify", lib.get(name).text)
 
-    def test_the_orchestrate_skill_names_the_lock_and_the_parents_own_copy(self):
-        """s6.docs.orchestra: the parent writes acTests, locks them, and runs its own copy at check."""
+    def test_the_skills_say_actests_is_refused_and_name_no_lock(self):
+        """s2.docs.no-old-way (plan 140, was s6.docs.orchestra): the orchestrate and work skills say a card that names
+        acTests is refused, and teach no lock call, no parent's own copy and no locked test of a child."""
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         for name in ("orchestrate", "work"):
-            text = lib.get(name).text
-            for part in ("acTests", 'run("orchestra", "lock", {})', "own copy"):
-                self.assertIn(part, text, name)
+            text = " ".join(lib.get(name).text.split())
+            self.assertIn("A card that names `acTests` (the old way: tests you wrote and locked) is refused since plan 140",
+                          text, name)
+            for gone in ('run("orchestra", "lock", {})', "own copy", "Locked acceptance tests, when your card"):
+                self.assertNotIn(gone, text, name)
 
     def test_the_skills_name_the_tickets_and_the_project_tree(self):
         """s6.docs.tickets, s4.docs and docs.no-test-first: orchestrate says the parent writes no test and names
-        orchestra.tickets as the next call, lock only after it as the older way of a card with acTests; store shows the
+        orchestra.tickets as the next call, and no lock (refused since plan 140); store shows the
         project tree (project, plan, child, ticket.csv, .env) and the short names; no guide sends a file to db/,
         tickets/ or env/."""
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
@@ -107,8 +110,7 @@ class SkillsTest(unittest.TestCase):
         self.assertIn('run("orchestra", "tickets", {})', orchestrate)
         section = orchestrate[orchestrate.index("## 2."):orchestrate.index("## 3.")]
         self.assertIn("You write no test", section)
-        self.assertLess(section.index('run("orchestra", "tickets", {})'), section.index('run("orchestra", "lock", {})'))
-        self.assertLess(section.index("acTests"), section.index('run("orchestra", "lock", {})'))
+        self.assertNotIn('run("orchestra", "lock", {})', section)
         for part in ("<project>/", "P<plan>-<title>/", "<child>/", "ticket.csv", ".env", "child-", "parent-",
                      "session-", "<scope>-<why>-<UTC date>-<time>-<number>.db.gz", "take no new file"):
             self.assertIn(part, store_text)
@@ -137,10 +139,11 @@ class SkillsTest(unittest.TestCase):
             self.assertIn(part, orchestrate)
 
     def test_the_orchestrate_skill_says_ci_is_the_projects_own(self):
-        """s3.docs.workflow: lock pushes nothing; the harness never adds a CI file; a plan may write one; no CI skips."""
+        """s3.docs.workflow: the harness never adds a CI file; a plan may write one; no CI skips. (The lock step's "pushes
+        nothing" left the skill with the old way, plan 140.)"""
         text = " ".join(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("orchestrate").text.split())
-        for part in ("pushes nothing (no branch, no CI file)", "The harness never adds a CI file by itself",
-                     "a plan may write one", "A repository with no CI skips the CI phase"):
+        for part in ("The harness never adds a CI file by itself", "a plan may write one",
+                     "A repository with no CI skips the CI phase"):
             self.assertIn(part, text)
 
     def test_the_orchestrate_skill_says_spawn_opens_a_draft_and_the_parent_watches_its_control_pr(self):

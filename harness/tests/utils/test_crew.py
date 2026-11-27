@@ -60,18 +60,13 @@ class CardTest(unittest.TestCase):
         self.assertEqual(wide["tests"], ["tests/test_orders.py"])
         self.assertIs(card.with_card_files(PLAN), PLAN)
 
-    def test_a_card_names_its_acceptance_tests_and_the_parent_may_write_them(self):
-        """s1.card.ac-tests: acTests are files, never change paths, at most 8; s1.card.shown: they are tests of the
-        parent plan."""
-        good = {**GOOD, "acTests": ["tests/ac/test_orders_ac.py"]}
-        self.assertEqual(card.card_problems([good]), [])
-        wide = card.with_card_files({**PLAN, "children": [good]})
+    def test_a_card_that_names_acceptance_tests_is_refused_but_an_old_plan_still_reads(self):
+        """s1.card.ac-tests (since plan 140): a card naming acTests is refused when a plan is presented; an old plan that
+        holds one still reads: with_card_files lists its acceptance tests as tests of the parent plan."""
+        old = {**GOOD, "acTests": ["tests/ac/test_orders_ac.py"]}
+        self.assertIn("acTests (tests the parent writes and locks) is the old way", card.card_problems([old])[0])
+        wide = card.with_card_files({**PLAN, "children": [old]})
         self.assertEqual(wide["tests"], ["tests/test_orders.py", "tests/ac/test_orders_ac.py"])
-        bad = [{**GOOD, "acTests": ["app/orders.py"]}, {**GOOD, "name": "b", "acTests": ["tests/ac/"]},
-               {**GOOD, "name": "c", "acTests": [f"t{i}.py" for i in range(9)]}]
-        text = " | ".join(card.card_problems(bad))
-        for part in ("never a change or test path too: app/orders.py", "acTests are files", "acTests is at most 8 paths"):
-            self.assertIn(part, text)
 
 
 class BriefTest(unittest.TestCase):
