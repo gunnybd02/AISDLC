@@ -28,7 +28,7 @@ from harness.utils.contracts import ActionContext, ActionError, McpAction, READ,
 from harness.utils.git.github import GitHubError
 from harness.utils.git.run import GitError
 from harness.utils.orchestra import autopilot, cleanup, doorbell, land, orders, review
-from harness.utils.orchestra.card import in_force, plan_units
+from harness.utils.orchestra.card import card_of, gate_of, in_force, plan_units
 from harness.utils.plan.item_checks import run_limits
 from harness.utils.orchestra.fetch import FetchError
 
@@ -288,6 +288,8 @@ class Doorbell(McpAction):
             return f"Autopilot: {name} not checked yet: {e} Ring the doorbell again soon: {doorbell.later()}"
         try:
             if autopilot.green(checked, name):
+                if gate_of(card_of(in_force(port, sid), name)):
+                    return f"Autopilot: {checked}\n" + autopilot.gate_stop(name)
                 return f"Autopilot: {checked}\n" + land.accept(port, sid, name, units(ctx), github)
             why = autopilot.why_of(checked)
             return f"Autopilot: {checked}\n" + with_order(review.reject(port, sid, name, why, rounds, github), ctx,

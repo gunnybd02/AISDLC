@@ -101,6 +101,8 @@ def card_line(card: Card) -> str:
     parts += [f"{key}: {', '.join(card[key])}" for key in ("read", "change", "tests") if card.get(key)]
     if card.get("acTests"):
         parts.append(f"acceptance tests (locked): {', '.join(card['acTests'])}")
+    if card.get("gate") is True:
+        parts.append("touches a gate: the parent reads its code before it accepts")
     if card.get("session"):
         parts.append(f"session: {card['session']}")
     if card.get("actions"):

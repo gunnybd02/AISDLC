@@ -126,6 +126,8 @@ def card_faults(card: Card, units: Collection[str]) -> list[str]:
         out.append(f"{name}: the only action a child may take is push")
     if "model" in card and card["model"] not in MODELS:
         out.append(f"{name}: model is one of {', '.join(MODELS)} ({DEFAULT_TYPE} when not named)")
+    if "gate" in card and not isinstance(card["gate"], bool):
+        out.append(f"{name}: gate is true or false (false when not named)")
     return out
 
 
@@ -235,6 +237,18 @@ def behaviour_id(plan: int, name: str, n: int) -> str:
         The behaviour id.
     """
     return f"p{plan}.{name}.ac{n}"
+
+
+def gate_of(card: Card | None) -> bool:
+    """Whether a card says it touches a gate (gate: true): the autopilot then leaves its accept to the parent.
+
+    Args:
+        card: the child's card, or None.
+
+    Returns:
+        True only when the card holds gate: true.
+    """
+    return bool(card) and card.get("gate") is True
 
 
 def model_of(card: Card) -> str:
