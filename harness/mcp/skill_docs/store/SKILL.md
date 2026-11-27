@@ -22,7 +22,8 @@ One upload covers everything before it: at most one per checkpoint, never one pe
 ## Steps
 1. `run("ledger", "export", {"reason": "<reason>"})`. The harness keeps the copy's record in the ledger, copies the
    whole ledger into `.harness-export/` of the folder the call is made from (git ignores it), checks that its schema
-   is exactly the harness's, gzips it (`<name>.db.gz`: one Drive call carries about 3 MB of file), and answers with
+   is exactly the harness's, packs it with xz (`<name>.db.xz`, about half a gzip's size; plan 134: one Drive call
+   carries about 3 MB of file), and answers with
    one Drive call.
 2. Make that call with the Google Drive tool `create_file` (its name may show the connector's id in place of
    `Google_Drive`), exactly as the answer gives it. In a session the answer gives a **short call**: its only value is
@@ -59,15 +60,17 @@ refused, and `store_status` names the folder it used. A copy made from a folder 
 project's `sessions/` (plan 119; before, a folder named `project`).
 
 ## Which session, and when
-A copy's name in Drive is short: `<scope>-<why>-<UTC date>-<time>-<number>.db.gz`, e.g.
-`child-stop-2026-11-22-1030-12.db.gz`. To read one, unzip it first: `gunzip <name>.db.gz` gives the SQLite file.
+A copy's name in Drive is short: `<scope>-<why>-<UTC date>-<time>-<number>.db.xz`, e.g.
+`child-stop-2026-11-22-1030-12.db.xz`. To read one, unpack it first: `xz -d <name>.db.xz` gives the SQLite file.
+Copies made before plan 134 are named `<scope>-<why>-<UTC date>-<time>-<number>.db.gz` (`gunzip <name>.db.gz`);
+`ledger.join` and the harness read both kinds.
 - `<scope>`: `child` (a child of an orchestra run), `parent` (its parent), `plan` (a normal plan), `session` (no plan
   open). `<why>`: `stop`, `close` (plan-close), `push`, `turn` (turn-end), `handback`, `manual`.
 - `<number>`: the copy's number in its ledger; the highest number of a ledger is its whole content.
 - Inside each copy, the table `pl_notes` holds its record (`kind = 'store.export'`: its long name, ledger, number,
   session, reason, time, commit, repository, branch, schema) and the ledger's id (`kind = 'store.ledger'`). The
   local file in `.harness-export/` keeps the long name
-  `<session>__<ledger>-<number>__<UTC time>__<reason>__<newest commit>__s<schema>.db.gz`.
+  `<session>__<ledger>-<number>__<UTC time>__<reason>__<newest commit>__s<schema>.db.xz`.
 
 ## A copy is a slice
 A copy holds only part of the ledger, so it stays small however long a session runs:
@@ -105,12 +108,12 @@ the slice starts). Tables with no time column stay whole. To read a whole sessio
 └── <project>/                      the repository's name
     ├── .env                        the project's keys (guide("secret", "skills"))
     ├── sessions/
-    │   └── session-<why>-....db.gz copies made while no plan is open (older ones lie in <project>/ itself)
+    │   └── session-<why>-....db.xz copies made while no plan is open (older ones lie in <project>/ itself)
     └── P<plan>-<title>/            one plan
         ├── plan-... / parent-...   the plan's copies (a normal plan's, an orchestra parent's)
         └── <child>/                one child of an orchestra plan
             ├── ticket.csv          its task (`run("orchestra", "tickets", {})` writes it; upload it as answered)
-            └── child-....db.gz     its copies
+            └── child-....db.xz     its copies (.db.gz before plan 134)
 ```
 Every copy and every ticket goes in this tree. Older folders (`db/`, `tickets/`, `env/`, files in the store folder
 itself) take no new file and stay as they are: the store only grows.
