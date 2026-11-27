@@ -34,8 +34,8 @@ from harness.utils.orchestra.card import unit_spec
 from harness.utils.plan import tickets
 from harness.utils.shapes import ApprovedPlan, Card, PlanStore
 
-ISSUES = "issues"  # the ticket's key: {"children": {name: {repo, number, url, sha}},
-#                   "files": {name: {title, sha256, path}}}
+ISSUES = "issues"  # the ticket's key: {"children": {name: {repo, number, url, sha, planSha, card}},
+#                   "files": {name: {title, sha256, path}}}; planSha is the plan sha the issue's block names
 ISSUE_OPEN, ISSUE_CLOSE = "<!-- harness-issue", "-->"
 BLOCK = re.compile(re.escape(ISSUE_OPEN) + r"\s*\n(\{.*\})\s*\nsha256: ([0-9a-f]{64})\s*\n" + re.escape(ISSUE_CLOSE))
 FORMAT = "harness-issue/1"
@@ -193,7 +193,8 @@ def ticket_csv(plan: ApprovedPlan, held: dict[str, Any], approved_at: str, only:
     writer.writerow(COLUMNS)
     for card in [c for c in plan["children"] if not only or c["name"] == only]:
         issue = held[card["name"]]
-        writer.writerow([f"{issue['number']}_issue_{card['name']}", plan.get("sha", ""), card["name"],
+        writer.writerow([f"{issue['number']}_issue_{card['name']}", issue.get("planSha") or plan.get("sha", ""),
+                         card["name"],
                          f"github.com/{issue['repo']}", f"#{issue['number']}", issue["sha"],
                          branch(plan["id"], card["name"]), ";".join(card.get("change", [])),
                          ";".join(card.get("acTests", [])), approved_at])
@@ -315,8 +316,8 @@ def open_issues(port: PlanStore, sid: str, units: dict[str, Any], github: Callab
         url = spec.get("repo") or (git(root, "config", "--get", "remote.origin.url").strip() if root else "")
         if not url:
             raise IssueError(f"{card['name']}: its unit has no repository URL to open an issue on")
-        title, body, sha = issue_text(card, block_of(plan, ticket["draft"], card, url, start, spec.get("path", ".")),
-                                      plan["id"])
+        block = block_of(plan, ticket["draft"], card, url, start, spec.get("path", "."))
+        title, body, sha = issue_text(card, block, plan["id"])
         try:
             if held:  # the card changed in an approved revision: the issue says the new card, its sha changes
                 made = github("PATCH", f"repos/{held['repo']}/issues/{held['number']}", {"title": title, "body": body})
@@ -327,6 +328,7 @@ def open_issues(port: PlanStore, sid: str, units: dict[str, Any], github: Callab
                              f"{str(e)[-200:]}") from e
         entry = ({**held, "sha": sha} if held else
                  {"repo": repo_of(url), "number": made.get("number"), "url": made.get("html_url"), "sha": sha})
+        entry["planSha"] = block["planSha"]  # the plan sha the issue's block names: its ticket row names the same
         entry["card"] = cardsync.digest(card)
 
         def keep(con: sqlite3.Connection, rec: Recorder, name: str = card["name"], kept: dict = entry) -> None:
