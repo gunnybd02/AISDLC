@@ -102,10 +102,10 @@ class DraftTest(DraftScenario):
         self.assertIn("has no draft pull request yet", draft.unwatched(ticket, "hello"))  # an issue registers it
         self.assertEqual(draft.unwatched({**ticket, "lock": {"units": []}, draft.ISSUES: {}}, "hello"), "")
 
-    def test_in_unit_and_on_origin_live_in_fetch_and_locked_takes_them_from_there(self):
-        """p141.lockparent.ac5: AC5: fetch.py owns in_unit and on_origin; locked.py re-exports them."""
-        from harness.utils.orchestra import fetch, locked  # register.py imports on_origin from locked
-        self.assertEqual((locked.in_unit, locked.on_origin), (fetch.in_unit, fetch.on_origin))  # owned by fetch.py
+    def test_register_takes_on_origin_from_fetch(self):
+        """p147.lockchild.ac5: fetch.py owns in_unit and on_origin; locked.py is gone."""
+        from harness.utils.orchestra import fetch, register
+        self.assertIs(register.on_origin, fetch.on_origin)
 
     def watch(self, response, number=5, repo="r"):
         """The hook's Act on the answer of the watch call in the parent's session."""

@@ -14,7 +14,7 @@ from harness.mcp.actions.orchestra import Spawn, Started, Tickets
 from harness.utils.contracts import ActionContext, ActionError, Event
 from harness.utils.forge import fill
 from harness.utils.ledger import layout, store
-from harness.utils.orchestra import issues, locked
+from harness.utils.orchestra import issues
 from harness.utils.plan import tickets as plan_tickets
 from harness.tests import tree
 from harness.tests.utils.test_review import AC_TEST, LOCKED_UNITS, LockedScenario
@@ -128,7 +128,7 @@ class IssuesTest(LockedScenario):
         text = self.tickets()
         self.assertNotIn("Locked", text)
         self.assertIn("hello: issue #41", text)
-        self.assertNotIn(locked.LOCK, self.port.ticket("s1"))
+        self.assertNotIn("lock", self.port.ticket("s1"))
 
     def test_with_no_store_folder_the_ticket_stays_here(self):
         self.assertIn("no store folder is set", self.tickets())

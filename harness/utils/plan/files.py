@@ -160,17 +160,16 @@ def is_test(rel: str) -> bool:
 
 def free_test(plan: ApprovedPlan, rel: str) -> bool:
     """Whether a child's plan frees the test file rel: its card set freeTests (the harness sets it, child.card_plan),
-    rel is a test file (is_test) and it is not one of the card's locked acceptance tests (lockedTests).
+    and rel is a test file (is_test).
 
     Args:
-        plan: the approved plan; freeTests and lockedTests are read.
+        plan: the approved plan; freeTests is read.
         rel: a path from the plan's root.
 
     Returns:
         True when the child may write the file.
     """
-    locked = {rel_key(p) for p in plan.get("lockedTests", [])}
-    return bool(plan.get("freeTests")) and is_test(rel) and rel_key(rel) not in locked
+    return bool(plan.get("freeTests")) and is_test(rel)
 
 
 def allows(plan: ApprovedPlan, rel: str) -> bool:
@@ -178,7 +177,7 @@ def allows(plan: ApprovedPlan, rel: str) -> bool:
     refuses), else a child's free test file (free_test), else a pattern of its files and tests matches.
 
     Args:
-        plan: the approved plan; grants, files, tests and the child's freeTests and lockedTests are read.
+        plan: the approved plan; grants, files, tests and the child's freeTests are read.
         rel: a path from the plan's root.
 
     Returns:

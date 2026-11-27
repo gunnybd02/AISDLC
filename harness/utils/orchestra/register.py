@@ -28,11 +28,10 @@ from harness.utils.git.github import GitHubError
 from harness.utils.ledger.store import note
 from harness.utils.orchestra import talk
 from harness.utils.orchestra.brief import child_subject
-from harness.utils.orchestra.fetch import FetchError, put_files
+from harness.utils.orchestra.fetch import FetchError, on_origin, put_files
 from harness.utils.ledger import places
 from harness.utils.ledger.store import FOLDER_MIME
 from harness.utils.orchestra.issues import COLUMNS, DRIVE_TICKET, format_problems, read_block
-from harness.utils.orchestra.locked import on_origin
 from harness.utils.shapes import ChildRole, PlanStore
 
 RESULT, WRONG = "child.ticket", "child.ticket.wrong"  # pl_notes: {sha256, planSha, problems}; {got, want}
@@ -49,12 +48,12 @@ def expected(role: ChildRole) -> dict[str, Any]:
         role: the child's role.
 
     Returns:
-        {plan, child, path, branch, start, scope, tests, acTests}.
+        {plan, child, path, branch, start, scope, tests}.
     """
     card = role["card"]
     return {"plan": role["draft"], "child": role["name"], "path": (role.get("unit") or {}).get("path") or ".",
             "branch": role["branch"], "start": role.get("start", ""), "scope": list(card.get("change", [])),
-            "tests": list(card.get("tests", [])), "acTests": list(card.get("acTests", []))}
+            "tests": list(card.get("tests", []))}
 
 
 def issue_problems(role: ChildRole, github: Callable[..., Any]) -> tuple[dict[str, Any], list[str]]:
@@ -105,8 +104,7 @@ def row_problems(role: ChildRole, text: str) -> tuple[str, list[str]]:
         return "", [f"the ticket file holds {len(mine)} rows for {role['name']}, not one"]
     row, card, issue = mine[0], role["card"], (role.get("record") or {}).get("issue") or {}
     want = {"key": f"{issue.get('number')}_issue_{role['name']}", "issue": f"#{issue.get('number')}",
-            "issue sha": issue.get("sha"), "branch": role["branch"], "scope": ";".join(card.get("change", [])),
-            "AC tests": ";".join(card.get("acTests", []))}
+            "issue sha": issue.get("sha"), "branch": role["branch"], "scope": ";".join(card.get("change", []))}
     return row["plan sha"], [f"the ticket row says {k} {row[k]!r}, the brief says {v!r}" for k, v in want.items()
                              if row[k] != v]
 

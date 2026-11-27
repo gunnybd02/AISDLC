@@ -18,7 +18,7 @@ from harness.tests.e2e import copy_tree, git_repo
 
 ALLOW = Verdict("allow")
 CARD = {"name": "api", "unit": "home", "goal": "List the orders of a user", "ac": ["GET /orders returns the orders"],
-        "change": ["app/orders.py"], "acTests": ["tests/test_orders_ac.py"]}
+        "change": ["app/orders.py"]}
 PLAN = {"id": 7, "sha": "f" * 64, "children": [CARD]}
 URL = "https://github.com/o/r"
 
@@ -153,11 +153,17 @@ class RegisterTest(unittest.TestCase):
         self.assertEqual((result["problems"], result["sha256"]), ([], self.made["sha256"]))
 
     def test_a_row_that_differs_from_the_brief_is_refused_with_the_field(self):
-        _, _, other, _ = records({**CARD, "acTests": ["tests/other_ac.py"]})
+        _, _, other, _ = records({**CARD, "change": ["app/other.py"]})
         plan_sha, problems = register.row_problems(self.role, other)
         self.assertEqual(plan_sha, "f" * 64)
-        self.assertIn("the ticket row says AC tests 'tests/other_ac.py', the brief says 'tests/test_orders_ac.py'",
-                      problems)
+        self.assertIn("the ticket row says scope 'app/other.py', the brief says 'app/orders.py'", problems)
+
+    def test_acTests_of_an_old_issue_or_brief_are_ignored(self):
+        """p147.lockchild.ac3: AC3: register compares no acTests: an old block that holds them still reads."""
+        self.assertNotIn("acTests", register.expected(self.role))
+        _, _, other, _ = records({**CARD, "acTests": ["tests/other_ac.py"]})
+        problems = register.row_problems(self.role, other)[1]  # only the issue sha differs: its block holds the field
+        self.assertFalse([p for p in problems if "acTests" in p or "AC tests" in p], problems)
         self.assertEqual(register.row_problems(self.role, "a,b\n1,2\n")[1],
                          ["the ticket file does not have the harness's columns"])
 

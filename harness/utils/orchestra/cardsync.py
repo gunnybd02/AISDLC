@@ -15,7 +15,7 @@ import hashlib
 import json
 from typing import Any, Optional
 
-from harness.utils.orchestra import child, crew, locked
+from harness.utils.orchestra import child, crew
 from harness.utils.orchestra.card import behaviour_id
 from harness.utils.plan import tickets
 from harness.utils.shapes import Card, ChildRole, PlanStore, Ticket
@@ -77,7 +77,7 @@ def stale(ticket: Optional[Ticket], name: str) -> str:
 
 def payload(ticket: Optional[Ticket], name: str) -> str:
     """The line an order to a running child carries when its card changed: the new card, its issue and ticket file,
-    and the hashes of its locked tests.
+    (no locks).
 
     Args:
         ticket: the parent's ticket.
@@ -93,8 +93,7 @@ def payload(ticket: Optional[Ticket], name: str) -> str:
     held = (ticket or {}).get(ISSUES) or {}
     issue, file = (held.get("children") or {}).get(name) or {}, (held.get("files") or {}).get(name) or {}
     body = {"card": card, "issue": {k: issue.get(k) for k in ("repo", "number", "url", "sha")},
-            "ticket": {k: file.get(k) for k in ("title", "sha256")},
-            "locks": {p: h for p, h in locked.locked_files(ticket).items() if p in card.get("acTests", [])}}
+            "ticket": {k: file.get(k) for k in ("title", "sha256")}}
     return CARD_TAG + json.dumps(body, sort_keys=True, ensure_ascii=False)
 
 
@@ -167,7 +166,7 @@ def problem(role: ChildRole, body: str) -> str:
 
 
 def revised(role: ChildRole, found: dict[str, Any]) -> ChildRole:
-    """The role of the child with the card an order carried: its card, behaviours, issue, ticket file and locks.
+    """The role of the child with the card an order carried: its card, behaviours, issue, and ticket file.
 
     Args:
         role: the child's role.
@@ -180,10 +179,7 @@ def revised(role: ChildRole, found: dict[str, Any]) -> ChildRole:
     record["issue"] = {**(record.get("issue") or {}), **{k: v for k, v in found["issue"].items() if v is not None}}
     if found.get("ticket"):
         record["ticket"] = found["ticket"]
-    if found.get("locks"):
-        record["locks"] = found["locks"]
-    else:
-        record.pop("locks", None)
+    record.pop("locks", None)  # an old order or brief may hold locks: they are read and dropped
     return {**role, "card": card, "record": record,
             "behaviours": [behaviour_id(role["plan"], role["name"], n) for n in range(1, len(card["ac"]) + 1)]}
 

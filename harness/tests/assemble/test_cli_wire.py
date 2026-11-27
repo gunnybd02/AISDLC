@@ -71,8 +71,8 @@ class CliTest(unittest.TestCase):
         self.assertEqual(run_cli(["add", "file", self.path("x.md"), "--behavior", "b", "--why", "w"],
                                  self.claude_dir)[0], 1)  # no session
 
-    def test_a_child_cannot_add_an_acceptance_test_it_is_judged_by(self):
-        """s3.child.locked: in a child session, add file and add test refuse a locked acceptance test of its card."""
+    def test_a_child_adds_a_test_its_old_card_named_as_an_acceptance_test(self):
+        """p147.lockchild.ac2: in a child session, add file and add test refuse no test: nothing is locked."""
         def as_child(con, rec):
             fresh = tickets.latest(con, "s1")
             tickets.save(con, {**fresh, "child": {"name": "api", "plan": 7, "card": {"acTests": ["test_ac.py"]}}})
@@ -82,8 +82,8 @@ class CliTest(unittest.TestCase):
                      ("add", "test", self.path("test_ac.py"), "--behavior", "s1.sets-a", "--what", "AC1: a is 2")):
             with self.subTest(door=argv[1]):
                 code, out = self.cli(*argv)
-                self.assertEqual(code, 1)
-                self.assertIn("acceptance test the orchestrator locked", out)
+                self.assertEqual(code, 0, out)
+                self.assertNotIn("locked", out)
         self.assertEqual(self.cli("add", "file", self.path("notes.md"), "--behavior", "s1.sets-a", "--why", "docs")[0], 0)
 
     def test_add_test_gives_a_step_behaviour_its_test_and_step_done_then_commits(self):
