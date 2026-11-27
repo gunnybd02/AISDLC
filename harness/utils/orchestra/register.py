@@ -2,16 +2,12 @@
 parent's harness wrote (docs/system.md section 7, the child's gate): its GitHub issue (the machine block and its
 sha256, utils/orchestra/issues.py) and its row of the ticket file on Drive (the file's sha256 and the row's fields).
 
-The ticket is checked by harness code at the moment Drive answers its download (ticket_seen, run by the hook): the
-content whose sha256 is the brief's is read, this child's row is compared with the brief, and only the result and
-the hashes are kept (pl_notes of kind child.ticket), never the file. The model only makes the Drive calls; the answer
-of the download stays in its conversation, which no harness can take back. Claude Code may keep the content out of
-the answer: it saves it to a file of a tool-results folder and the answer says "saved to <path>" (live run of
-2026-11-19). The hook reads such a file (saved_files, under SAVED_ROOT only), checks it the same way, and deletes it.
-take then reads the issue itself and, when both agree, keeps the registration in the ledger (pl_notes of kind
-child.registered) and posts it as one comment on the issue (on_issue, utils/orchestra/talk.py), before the card plan
-opens: its approval names that comment, and the harness reads it there again (registration_of). The branch holds no
-file of the registration; the project's own CI, if any, checks the branch (utils/orchestra/doorbell.ci_state)."""
+ticket_seen (the hook, at Drive's download answer) reads the content whose sha256 is the brief's, compares this
+child's row with the brief and keeps only the result and hashes (pl_notes child.ticket), never the file; a ticket.csv
+of another sha256 is only a soft note (WRONG) that take names. A tool-results file ("saved to <path>") is read the same
+way (saved_files, under SAVED_ROOT only) and deleted. take reads the issue itself and, when both agree, keeps the
+registration (pl_notes child.registered) and posts it as a comment on the issue (on_issue, talk.py) before the card
+plan opens; the branch holds no file of it, and the project's own CI checks the branch (doorbell.ci_state)."""
 from __future__ import annotations
 
 import base64
@@ -39,7 +35,7 @@ from harness.utils.orchestra.issues import COLUMNS, DRIVE_TICKET, format_problem
 from harness.utils.orchestra.locked import on_origin
 from harness.utils.shapes import ChildRole, PlanStore
 
-RESULT = "child.ticket"  # pl_notes: target = the ticket file, key = ok or refused, text = {sha256, planSha, problems}
+RESULT, WRONG = "child.ticket", "child.ticket.wrong"  # pl_notes: {sha256, planSha, problems}; {got, want}
 RECORD_FORMAT, REGISTER = "harness-register/1", "register"  # the format and the kind of the registration's comment
 SAVED = re.compile(r"saved to (/[^\s\"'<>]+)")  # Claude Code kept a tool's answer out of the conversation
 SAVED_ROOT = Path.home() / ".claude" / "projects"  # its tool-results folders are under here
@@ -166,8 +162,14 @@ def ticket_seen(port: PlanStore, event: Event) -> list[str]:
     found = [(data, None) for data in contents(event.response)]
     found += [(path.read_bytes()[:MOST_SAVED], path) for path in saved_files(event.response)]
     for data, path in found:
-        if hashlib.sha256(data).hexdigest() != want["sha256"]:
-            continue
+        got = hashlib.sha256(data).hexdigest()
+        if got != want["sha256"]:  # an older ticket.csv: a soft note, never the RESULT (it cannot refuse)
+            if not data.decode("utf-8", "replace").startswith(",".join(COLUMNS)):
+                continue
+            port.write(lambda con, rec: note(con, WRONG, str(want.get("title", "")), got, json.dumps(
+                {"got": got, "want": want["sha256"]}), event.session, int(time.time() * 1000)))
+            path and path.unlink(missing_ok=True)
+            return [f"The ticket.csv you downloaded has sha256 {got}, not your brief's {want['sha256']}: get newest."]
         plan_sha, problems = row_problems(role, data.decode("utf-8", "replace"))
         result = {"sha256": want["sha256"], "planSha": plan_sha, "problems": problems}
         key = "refused" if problems else "ok"
@@ -252,8 +254,8 @@ def refuse(port: PlanStore, sid: str, role: ChildRole, repo: str, problems: list
 
 def ticket_words(title: str, path: Optional[list[str]]) -> str:
     """The Drive calls that find and download a child's ticket file: its folder of the store one level at a time from
-    the plan's folder (the project's name may be on many folders), then ticket.csv in it (live run of plan 85: the file
-    is stored as ticket.csv, so a search by its local name found nothing); by its name when the brief names no folder.
+    the plan's folder (the project's name may be on many folders), then the newest ticket.csv in it (orderBy is an
+    argument of search_files; a revision leaves older ones); by its name when the brief names no folder.
 
     Args:
         title: the ticket file's local name.
@@ -270,8 +272,8 @@ def ticket_words(title: str, path: Optional[list[str]]) -> str:
               f"'<the id Drive gave for {folders[n - 2]}>'." for n, name in enumerate(folders[1:], 2)]
     last = len(folders) + 1
     words.append(f"{last}. search_files with the query: title = '{DRIVE_TICKET}' and parentId = '<the id Drive gave "
-                 f"for {folders[-1]}>'.")
-    return " ".join(words + [f"{last + 1}. download_file_content with the id Drive gave."])
+                 f"for {folders[-1]}>', and orderBy: modifiedTime desc.")
+    return " ".join(words + [f"{last + 1}. download_file_content with the id of the first file Drive gave."])
 
 
 def check(port: PlanStore, sid: str, root: str, github: Callable[..., Any]) -> str:
@@ -299,10 +301,13 @@ def check(port: PlanStore, sid: str, root: str, github: Callable[..., Any]) -> s
     if port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ? AND sid = ? LIMIT 1", (REGISTERED, sid)):
         return ""
     made = record.get("ticket") or {}
-    result = ticket_result(port, sid, str(made.get("title", "")))
-    if result is None:
-        raise RegisterError("Register first: download your ticket file once with the Google Drive tool. "
-                            + ticket_words(str(made.get("title", "")), (record.get("store") or {}).get("path"))
+    title = str(made.get("title", ""))
+    if (result := ticket_result(port, sid, title)) is None:
+        w = ticket_result(port, sid, title, WRONG)  # an older ticket.csv was downloaded: say so
+        raise RegisterError("Register first: " + (f"the ticket.csv you downloaded has sha256 {w['got']}, not your "
+                                                  f"brief's {w['want']}: download the newest. " if w else "")
+                            + "download your ticket file once with the Google Drive tool. "
+                            + ticket_words(title, (record.get("store") or {}).get("path"))
                             + " The harness checks the file itself at Drive's answer and keeps no copy of it. Then "
                             "run('orchestra', 'take') again.")
     block, problems = issue_problems(role, github)
@@ -379,8 +384,8 @@ def on_issue(port: PlanStore, sid: str, github: Callable[..., Any]) -> Optional[
     return {"issue": number, "comment": made.get("id"), "url": made.get("html_url")}
 
 
-def ticket_result(port: PlanStore, sid: str, title: str) -> Optional[dict[str, Any]]:
-    """The newest check of a child's ticket file.
+def ticket_result(port: PlanStore, sid: str, title: str, kind: str = RESULT) -> Optional[dict[str, Any]]:
+    """The newest check of a child's ticket file (kind WRONG: its newest wrong download, {got, want}).
 
     Args:
         port: the ledger port.
@@ -391,5 +396,5 @@ def ticket_result(port: PlanStore, sid: str, title: str) -> Optional[dict[str, A
         {sha256, planSha, problems}; None when the ticket was not checked yet.
     """
     rows = port.rows("SELECT text FROM pl_notes WHERE kind = ? AND target = ? AND sid = ? ORDER BY at DESC, rowid "
-                     "DESC LIMIT 1", (RESULT, title, sid))
+                     "DESC LIMIT 1", (kind, title, sid))
     return json.loads(rows[0]["text"]) if rows else None

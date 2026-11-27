@@ -13,7 +13,7 @@ from unittest import mock
 from harness.mcp.actions.orchestra import Spawn, Started, Tickets
 from harness.utils.contracts import ActionContext, ActionError, Event
 from harness.utils.forge import fill
-from harness.utils.ledger import store
+from harness.utils.ledger import layout, store
 from harness.utils.orchestra import issues, locked
 from harness.utils.plan import tickets as plan_tickets
 from harness.tests import tree
@@ -211,6 +211,26 @@ class IssuesTest(LockedScenario):
             text = fill.call_in(self.port, Spawn().run(ctx, {"name": "hello"}))["prompt"]  # the brief, kept
         self.assertIn("issue #41 (https://github.com/o/r/issues/41)", text)
         self.assertIn(title, text)
+
+    def test_ac1_after_a_revision_the_ticket_goes_into_the_plans_number_folder(self):
+        """p138.ticketfolder.ac1: AC1: with a revision (rootId 77, plan id 9999) the upload names P77-<title>/hello."""
+        ticket = {**self.port.ticket("s1"), "rootId": 77}
+        self.port.write(lambda con, rec: plan_tickets.save(con, ticket))
+        plan = {**ticket["plan"], "id": 9999}
+        files = {"hello": {"title": "d__hello__s.csv", "drive": "ticket.csv", "sha256": "ab" * 32, "path": "/w/t.csv"}}
+        text = issues.upload_words(self.port, "s1", plan, files, "1RootFolderId0001")
+        self.assertIn(f"P77-{layout.slug(ticket['plan'].get('title', ''))}/hello", text)
+        self.assertNotIn("P9999", text)
+
+    def test_ac4_a_plan_with_no_revision_uploads_as_before(self):
+        """p138.ticketfolder.ac4: AC4: no rootId, the plan's own id names the folder."""
+        ticket = {**self.port.ticket("s1")}
+        ticket.pop("rootId", None)
+        self.port.write(lambda con, rec: plan_tickets.save(con, ticket))
+        plan = {**ticket["plan"]}
+        files = {"hello": {"title": "d__hello__s.csv", "drive": "ticket.csv", "sha256": "ab" * 32, "path": "/w/t.csv"}}
+        text = issues.upload_words(self.port, "s1", plan, files, "1RootFolderId0001")
+        self.assertIn(f"P{plan['id']}-{layout.slug(plan.get('title', ''))}/hello", text)
 
     def test_no_issue_once_a_child_has_started(self):
         Started().run(self.ctx(FakeIssues()), {"name": "hello", "sid": "session_child0002"})

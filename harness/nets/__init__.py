@@ -12,7 +12,8 @@ from typing import Optional
 
 
 def skipped(rel: str) -> bool:
-    """Whether a file is one no net reads: under state/, project/behaviors.json, or in a __pycache__ folder.
+    """Whether a file is one no net reads: under state/, project/behaviors.json, or in a __pycache__ or
+    .harness-export folder (the harness's own git-ignored local copies).
 
     Args:
         rel: the file's posix path from the .claude folder.
@@ -21,7 +22,8 @@ def skipped(rel: str) -> bool:
         True when it is left out.
     """
     parts = rel.split("/")
-    return parts[0] == "state" or rel == "project/behaviors.json" or "__pycache__" in parts
+    return parts[0] == "state" or rel == "project/behaviors.json" or "__pycache__" in parts \
+        or ".harness-export" in parts
 
 
 INSIDE = ("harness/nets", "harness/tests")  # folders inside harness that a net reads only when it names them

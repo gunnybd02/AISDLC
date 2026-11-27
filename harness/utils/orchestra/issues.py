@@ -262,6 +262,7 @@ def upload_words(port: PlanStore, sid: str, plan: ApprovedPlan, files: dict[str,
     Returns:
         The text for the model.
     """
+    plan = tickets.numbered(port.ticket(sid)) or plan  # after a revision the plan's id is the revision's: use its number
     names = ", ".join(f["title"] for f in files.values())
     if not root:
         return (f"Ticket files {names} are written, but no store folder is set ({store.ENV}): they stay on this "

@@ -52,6 +52,31 @@ class RegisterTest(unittest.TestCase):
         return Act(self.port).run(Event("PostToolUse", "mcp__Google_Drive__download_file_content", {"fileId": "1x"},
                                         "c1", "/w", answer), {}, ALLOW)
 
+    def test_ac3_a_ticket_csv_that_is_not_the_briefs_names_both_hashes(self):
+        """p138.ticketfolder.ac3: AC3: an older ticket.csv (another sha256) is refused with its sha256 beside the
+        brief's."""
+        old = self.text.replace("2026-11-18T00:00:00Z", "2026-11-01T00:00:00Z")
+        (note,) = self.drive({"content": base64.b64encode(old.encode()).decode()})
+        got = hashlib.sha256(old.encode()).hexdigest()
+        self.assertIn(f"has sha256 {got}, not your brief's {self.made['sha256']}", note)
+        self.assertIsNone(register.ticket_result(self.port, "c1", self.made["title"]))  # not a RESULT: soft
+        self.assertEqual(self.drive({"content": "not a ticket"}), [])  # something else is not a ticket
+
+    def test_ac3_take_still_asks_to_register_naming_both_hashes_then_the_right_download_registers(self):
+        """p138.ticketfolder.ac3: AC3: the wrong download is a soft note; take says 'Register first' naming both
+        hashes; the right download then registers."""
+        old = self.text.replace("2026-11-18T00:00:00Z", "2026-11-01T00:00:00Z")
+        got = hashlib.sha256(old.encode()).hexdigest()
+        self.drive({"content": base64.b64encode(old.encode()).decode()})
+        with self.assertRaises(register.RegisterError) as e:
+            register.check(self.port, "c1", "/w", github_of(self.body))
+        text = str(e.exception)
+        self.assertTrue(text.startswith("Register first: "))
+        self.assertIn(got, text)
+        self.assertIn(self.made["sha256"], text)
+        self.drive({"content": base64.b64encode(self.text.encode()).decode()})
+        self.assertTrue(register.check(self.port, "c1", "/w", github_of(self.body)).startswith("Registered"))
+
     def test_the_role_keeps_the_issue_and_the_ticket_file(self):
         self.assertEqual(self.role["record"], {"issue": self.issue, "ticket": self.made})
         self.assertEqual(child.parse(brief.brief(7, "pd-x", CARD, "s", rounds=3))["record"], {})
@@ -265,7 +290,8 @@ class TicketWordsTest(unittest.TestCase):
         self.assertIn(f"2. search_files with the query: title = 'api' and mimeType = '{folder}' and parentId = "
                       "'<the id Drive gave for P7-orders>'.", words)
         self.assertIn("3. search_files with the query: title = 'ticket.csv' and parentId = '<the id Drive gave for "
-                      "api>'. 4. download_file_content with the id Drive gave.", words)
+                      "api>', and orderBy: modifiedTime desc. 4. download_file_content "
+                      "with the id of the first file Drive gave.", words)  # p138.ticketfolder.ac2: AC2
         self.assertNotIn("AISDLC", words)  # the project's name may be on many folders
         self.assertEqual(register.ticket_words("pd-x__api__abc.csv", None),
                          "1. search_files with the query: title = 'pd-x__api__abc.csv'. 2. download_file_content with "
