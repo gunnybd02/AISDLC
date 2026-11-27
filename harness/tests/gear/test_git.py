@@ -58,6 +58,14 @@ class GitCommandsTest(unittest.TestCase):
                 fact = commit_fact(f"{program} <<'EOF'\nsystem('git commit -m x')\nEOF")
                 self.assertIn("git run by another program", fact["unsafe"])
 
+    def test_ac1_a_program_fed_a_here_string_that_runs_git_is_refused(self):
+        """AC1: python3, node and perl fed a here-string that runs git commit are refused; cat <<< 'git status' alone stays allowed"""
+        for program in ("python3", "node", "perl"):
+            with self.subTest(program=program):
+                fact = commit_fact(f"{program} <<< \"system('git commit -qam x')\"")
+                self.assertIn("git run by another program", fact["unsafe"])
+        self.assertIsNone(commit_fact("cat <<< 'git status'"))
+
     def test_ac2_text_written_by_cat_or_tee_alone_stays_allowed(self):
         """AC2: cat > notes.md <<'EOF' or tee notes.md <<'EOF' alone on its line, its body naming git status, stays allowed"""
         for command in ("cat > notes.md <<'EOF'\ngit status\nEOF", "tee notes.md <<'EOF'\nrun git status\nEOF"):

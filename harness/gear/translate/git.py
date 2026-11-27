@@ -214,8 +214,9 @@ def read(text: str, cwd: str, dialect: str = "bash") -> Optional[GitCommit]:
         if name != "git":
             if runs_git(name, [w.text for w in command.args]):
                 return {**unsafe, "unsafe": "git run by another program"}
-            if command.heredoc and GIT.search(command.heredoc) and not (name in TEXT_WRITERS and len(line.commands) == 1):
-                return {**unsafe, "unsafe": "git run by another program (its heredoc names git): run git itself"}
+            fed = [command.heredoc or ""] + [w.text for op, w in command.redirects if op == "<<<"]  # heredoc, here-strings
+            if any(GIT.search(t) for t in fed) and not (name in TEXT_WRITERS and len(line.commands) == 1):
+                return {**unsafe, "unsafe": "git run by another program (its heredoc or here-string names git): run git itself"}
             continue
         commit = git_command([w.text for w in command.words], cwd)
         if commit:
