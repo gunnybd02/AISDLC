@@ -10,7 +10,7 @@ from harness.mcp.actions.maint import Grant
 from harness.mcp.actions.plan import PlanPresent
 from harness.mcp.actions.steps import PlanClose
 from harness.utils.contracts import ActionContext, ActionError, Event, Verdict
-from harness.utils.orchestra import brief, child, orders
+from harness.utils.orchestra import brief, chain, child, orders
 from harness.tests.e2e import copy_tree
 from harness.tests.utils.test_draft import DraftScenario
 from harness.tests.utils.test_orders import check, order
@@ -95,8 +95,10 @@ class OrderKeyTest(DraftScenario):
         out = self.spawn()
         prompt = json.loads(out[out.index("\n{") + 1:])["prompt"]
         held = orders.of_role(child.parse(prompt))
-        self.assertEqual(held["key"], self.port.ticket("s1")[orders.KEYS]["hello"])
-        self.assertEqual((held["rounds"], set(held)), (3, {"key", "cloud", "rounds"}))
+        seed = self.port.ticket("s1")[orders.KEYS]["hello"]  # the parent keeps the seed; the brief holds the anchor only
+        self.assertEqual(held["anchor"], chain.link(seed, 0))
+        self.assertEqual((held["rounds"], set(held)), (3, {"anchor", "from", "cloud", "rounds"}))
+        self.assertNotIn(seed, prompt)
         text = brief.brief(7, "pd-x", CARD, "330e-harness", rounds=2, cloud="session_01abc", key="k" * 32)
         self.assertEqual(orders.of_role(child.parse(text)), {"key": "k" * 32, "cloud": "session_01abc", "rounds": 2})
         self.assertEqual(orders.of_role(child.parse(BRIEF)), {})  # a brief without a key: no orders
