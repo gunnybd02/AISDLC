@@ -1,8 +1,12 @@
 """Child cost: a child's whole session as the platform records it (get_session or archive_session of the cloud server).
 
 The answer of either tool for a child's session holds the session's tokens by type and its cost_usd. The harness keeps
-one record per child (pl_notes kind child.cost, target "plan/name", text JSON {tokens: {model: {type: n}}, cost_usd});
-a newer answer is a new row and the newest is read (the ledger only grows). A session that is no child's, or an answer with no usage, keeps nothing.
+one record per child session (pl_notes kind child.cost, target "plan/name", key the session id, text JSON
+{tokens: {model: {type: n}}, cost_usd}). A newer answer of the same session is a new row (the ledger only grows) and
+the newest row of each session is that session's record. A child's record is the sum of its sessions' records: a child
+restarted in a second session keeps one record per session, and its cost is all of them. A record kept under the key
+"cost" (before sessions were keyed) counts only while the child has no session-keyed record.
+A session that is no child's, or an answer with no usage, keeps nothing.
 Only numbers and the model id are read from the answer (which may sit inside other text); none of its words are kept.
 costs.report takes this record first, and the child's USD on the cost page is its cost_usd."""
 from __future__ import annotations
@@ -16,6 +20,7 @@ from harness.utils.ledger.store import note
 from harness.utils.orchestra import doorbell
 
 KIND = "child.cost"
+LEGACY = "cost"  # the key of a record kept before records were keyed by session
 TOOLS = ("__get_session", "__archive_session")
 KINDS = {"input_tokens": "input", "output_tokens": "output", "cache_creation_input_tokens": "cache_write",
          "cache_read_input_tokens": "cache_read", "input": "input", "output": "output", "cache_write": "cache_write",
@@ -101,7 +106,7 @@ def owner(port: Any, sid: str) -> Optional[str]:
 
 
 def keep(port: Any, event: Any) -> list[str]:
-    """After a get_session or archive_session of a child's session: keep its record as a new row; the newest is the child's record.
+    """After a get_session or archive_session of a child's session: keep its record as a new row keyed by the session.
 
     Args:
         port: the ledger port.
@@ -114,28 +119,48 @@ def keep(port: Any, event: Any) -> list[str]:
         return []
     asked = str((event.input if isinstance(event.input, dict) else {}).get("session_id") or "")
     for rec in read(event.response):
-        target = owner(port, asked or rec["sid"])
+        sid = asked or rec["sid"]
+        target = owner(port, sid)
         if target is None or (asked and rec["sid"] and rec["sid"] != asked):
             continue
         body = {"tokens": {rec["model"]: rec["tokens"]} if rec["tokens"] else {}, "cost_usd": rec["cost_usd"]}
         at = int(time.time() * 1000)
 
-        def write(con: Any, _rec: Any, target: str = target, body: dict = body, at: int = at) -> None:
-            note(con, KIND, target, "cost", json.dumps(body, sort_keys=True), None, at)
+        def write(con: Any, _rec: Any, target: str = target, sid: str = sid, body: dict = body, at: int = at) -> None:
+            note(con, KIND, target, sid, json.dumps(body, sort_keys=True), None, at)
         port.write(write)
         break
     return []
 
 
 def record(port: Any, plan: Any, child: str) -> Optional[dict[str, Any]]:
-    """A child's kept record: {tokens, toolCalls, cost_usd}; None when none is kept."""
-    for r in port.rows("SELECT text FROM pl_notes WHERE kind = ? AND target = ? ORDER BY at DESC, rowid DESC LIMIT 1",
+    """A child's kept record: {tokens, toolCalls, cost_usd}, the sum over its sessions of each session's newest record
+    (tokens by model and type, cost_usd); a legacy record under the key "cost" only while no session has one. None when
+    none is kept."""
+    by_session: dict[str, str] = {}
+    legacy: list[str] = []
+    for r in port.rows("SELECT key, text FROM pl_notes WHERE kind = ? AND target = ? ORDER BY at DESC, rowid DESC",
                        (KIND, f"{plan}/{child}")):
+        if r["key"] == LEGACY:
+            legacy.append(r["text"])
+        else:
+            by_session.setdefault(r["key"], r["text"])  # the newest row of the session comes first
+    tokens: dict[str, dict[str, int]] = {}
+    cost, found = 0.0, False
+    for text in list(by_session.values()) or legacy[:1]:
         try:
-            body = json.loads(r["text"])
-        except ValueError:
-            return None
-        cost = number(body.get("cost_usd")) if isinstance(body, dict) else None
-        if cost is not None:
-            return {"tokens": body.get("tokens") or {}, "toolCalls": 0, "cost_usd": cost}
-    return None
+            body = json.loads(text)
+        except (ValueError, TypeError):
+            continue
+        usd = number(body.get("cost_usd")) if isinstance(body, dict) else None
+        if usd is None:
+            continue
+        found, cost = True, cost + usd
+        for model, kinds in (body.get("tokens") or {}).items() if isinstance(body.get("tokens"), dict) else []:
+            if not isinstance(kinds, dict):
+                continue
+            mine = tokens.setdefault(str(model), {})
+            for kind, n in kinds.items():
+                if number(n) is not None:
+                    mine[str(kind)] = mine.get(str(kind), 0) + int(n)
+    return {"tokens": tokens, "toolCalls": 0, "cost_usd": cost} if found else None
