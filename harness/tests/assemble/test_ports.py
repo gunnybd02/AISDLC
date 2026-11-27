@@ -1,7 +1,9 @@
 """h15.ticket: the MCP server knows its session from the hook: the session whose prompt or harness tool call came last."""
 import unittest
+from pathlib import Path
 
-from harness.assemble.engine.ports import LedgerPort, PlanState
+from harness.assemble.engine import git_view, plan_state, ports
+from harness.assemble.engine.ports import GitView, LedgerPort, PlanState
 from harness.assemble.engine.runner import Act
 from harness.utils.contracts import Event, Verdict
 from harness.utils.ledger import writes
@@ -63,6 +65,25 @@ class AfterWritesTest(unittest.TestCase):
         self.assertEqual((facts("t1")["after_writes"], facts("t1")["after_unseen"]), ([f"{top}/a.py"], []))
         for given in (facts("t2"), facts("t1", tool="Write"), facts("t1", kind="PreToolUse"), facts("")):
             self.assertNotIn("after_writes", given)
+
+
+class PortSplitTest(unittest.TestCase):
+    """portsplit: GitView and PlanState live in their own modules, ports imports both back, and the sizes hold."""
+
+    def test_ac1_gitview_and_planstate_live_in_their_modules(self):
+        self.assertIs(GitView, git_view.GitView)
+        self.assertIs(PlanState, plan_state.PlanState)
+        self.assertEqual(GitView.__module__, "harness.assemble.engine.git_view")
+        self.assertEqual(PlanState.__module__, "harness.assemble.engine.plan_state")
+
+    def test_ac2_ports_imports_both_back(self):
+        self.assertIs(ports.GitView, git_view.GitView)
+        self.assertIs(ports.PlanState, plan_state.PlanState)
+
+    def test_ac4_ports_at_most_300_lines_and_new_modules_at_most_200(self):
+        for module, limit in ((ports, 300), (git_view, 200), (plan_state, 200)):
+            lines = Path(module.__file__).read_text(encoding="utf-8").splitlines()
+            self.assertLessEqual(len(lines), limit, module.__name__)
 
 
 if __name__ == "__main__":
