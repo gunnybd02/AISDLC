@@ -225,6 +225,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #287 | Plan 129, the parent's own, no children, revised once on purpose (rev 2, id 130) so that its merge is a revised plan's merge, the live proof of plan 128: rev 1 fixed the spacing nit `AC_WORD =re.compile` in `utils/orchestra/proof.py`, rev 2 added the same nit, `SED_RUNS`, in `utils/shell/write_ops.py`. Plan 128 live before it: on the all-time page #285 is on plan 126 ($4.77) and #286 on plan 128, with no `plan 126 (no MR)` row and the child total unchanged ($33.29). Left: `plan_status` still prints a revision's id as the plan's number (`no 130, rev 2` for plan 129) |
 | #288 | Plan 131, the parent's own, no children: `plan_status` prints the plan's number (`tickets.number`), not the revision's id, and `plans_settle` lists each open plan with its first approval's number (`life.open_plans` gives `number`; `ref`, the newest approval's, stays for `proof`, which matches commits kept under the plan id in force). Plan 129's live proof of plan 128: its merge said `Plan 129 (pd-mwy90qnk-2bf0c0) is delivered`, the commit title is `Merge pull request #287 of plan 129`, its mr.merged note holds 129 and the cost page has #287 on plan 129 with no `(no MR)` row. There is no plan 130: it was plan 129's rev 2 |
 | #289 | Plan 132, the parent's own, no children, no code: `plans_settle` with write ended the two old open plans as dropped, pd-mwkrsla8-ce7ed5 (no 1, 2026-11-17, "Publish on merge, with a fallback to the last release") and pd-mwmw6a13-0ba9ea (no 15, 2026-11-19, "Probe C: allow send_message by a settings rule"): each one's ticket had closed superseded by a later plan with 0 commits, but the plan never got its end event. Its "session runs" note did not block, since the rule waits only for a running session with an open ticket. Plan 131 live: plan_status printed `no 131, rev 2` for plan 131, and the new numbering on plan 129's own ticket (plan id 130, rootId 129) gives `no 129, rev 2` |
+| #294-#296 | Plan 133, three children, each checked alone and its code read before accept (all three touch a gate or a price; none was sent back; notes below). `checkhand` (Sonnet, #294): `talk.heard` owns keeping a child's comments (child.comment, once) and its `handed back` or `asked` story row, moved from the doorbell (its old names stay as aliases); `check` keeps the comments it reads through it, so a check without the doorbell still gives the `Usage:` line's tool calls and ends the work stretch at the handback. `gatecard` (Sonnet, #295): a card's `gate: true` (any value but a bool is refused) shows on form 1, and the shell autopilot checks such a child but stops with "touches a gate: read its code, then accept"; a red check is still sent back. `runsum` (Haiku, #296): `childcost` keeps a child's platform record per session (key: the session id) and `record` sums the newest of each; a record under the old key `cost` counts only while no session-keyed one exists. #293, the parent's own: the orchestrate skill and the handover |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -545,6 +546,13 @@ to the user's artifact behind its password, which a browser still asks for. The 
 platform records (pagefill $0.84, costrange $1.36, reportblock $1.33). The all-time title read `MR cost 0 to
 2026-11-26`: plan 124 names it `MR cost up to 2026-11-26`.
 
+**Plan 133, live** (2026-11-27, `checkhand` and `gatecard` Sonnet, `runsum` Haiku): the three handed back within 6
+minutes of their start. The story kept a `handed back` row for each at its comment's GitHub time (01:40:21, 01:42:06,
+01:42:22), before the parent's check: plan 126 seen live. checkhand's stop copy landed whole by file reference, 43,422
+bytes in its export and in Drive (the other two copies were not compared). After the merge, get_session of plan 116
+costreport's two sessions kept one record each ($1.89 and $1.45), and the 2026-11-26 page shows its sum, $3.34, where
+it showed $1.89. No card had `gate: true` yet, so the autopilot's stop was not seen live.
+
 ## What comes next, in this order
 
 1. **Publish main right after the children merge**: run `cli live update` (on main) once the children are merged, so
@@ -553,22 +561,19 @@ platform records (pagefill $0.84, costrange $1.36, reportblock $1.33). The all-t
    CI". Still to see live: `sessions/` written by a session copy, and a normal plan (no children) merged by
    `plan.merge` from end to end. In process it is checked since plan 107: `tests/e2e/test_flow.py` merges the flow's
    plan with a fake GitHub and no CI, sees it delivered, and a merged plan refuses a new edit.
-2. **Autopilot: what is left** (part 3a works end to end since plan 109): see in the next plan with children that
-   uploads by file reference (plan 110) land whole (Drive's size equals the local file's) and are no longer refused
-   as exfiltration; and see a `plan.merge` that waits for GitHub (plan 109) when GitHub is slow after a push.
-3. **The plan after 120**: a card that touches a gate says so, and the shell doorbell's autopilot then checks it but
-   leaves the accept to the parent, who reads its code; a child still holds the order key (since plan 120 its code is
-   judged against the card, so an order it signs cannot widen its files: a key per child would close it); a heredoc
-   holding the word `git` stays refused as unread (plan 120 left it: it touches a security guard). See live: a check
-   red on a change outside a card; a child's record kept from a real `archive_session` answer; a copy from a folder
-   with no repository in the harness project's `sessions/`; no second `AISDLC` folder. From plans 121 and 122: `check` keeps a child's handback comment, so the
-   tool calls of its `Usage:` line reach the page without the doorbell; a child restarted in a second session keeps
-   one record, so its two sessions should add up. From plan 123: more report tools, each one data function beside its
-   owner and one template in `utils/report/templates/`, joined in the `report` block. From plan 125: a child that
-   worked across midnight UTC is split as if it spent evenly over its working time (an estimate). From plan 126: a
-   stretch ends at the child's handback or question only when the doorbell heard it; a child checked without the
-   doorbell has no such row, so its stretch still ends at the check (`check` reading the handback itself would close
-   it, with the `Usage:` line item above).
+2. **Autopilot: what is left** (part 3a works end to end since plan 109): seen in plan 133 that
+   uploads by file reference (plan 110) land whole (checkhand's stop copy, 43,422 bytes in its export and in Drive),
+   and none was refused as exfiltration. Still to see: a `plan.merge` that waits for GitHub (plan 109) when GitHub is slow after a push.
+3. **The plan after 133**: a child still holds the order key (since plan 120 its code is judged against the card, so
+   an order it signs cannot widen its files: a key per child would close it); a heredoc holding the word `git` stays
+   refused as unread (plan 120 left it: it touches a security guard). See live: a check red on a change outside a
+   card; a real `gate: true` card stopped by the shell autopilot (plan 133 had none); a copy from a folder with no
+   repository in the harness project's `sessions/`; no second `AISDLC` folder. From plan 123: more report tools, each
+   one data function beside its owner and one template in `utils/report/templates/`, joined in the `report` block.
+   From plan 125: a child that worked across midnight UTC is split as if it spent evenly over its working time (an
+   estimate). Done in plan 133: a card's `gate`, `check` keeping the handback (its comment and story row), and a
+   restarted child's cost summed over its sessions; a child's record from a real `archive_session` answer was seen
+   in plan 123.
 4. **xz copies** (a proposal, the user decides): xz makes a copy about half the size of gzip (14.6 MB raw, 2.96 MB
    gzip, 1.55 MB xz), so a long session stays under the 3 MB upload limit longer.
 5. The user was told (2026-11-24): `db/`, `tickets/` and `env/` take no new file; `env/` is needed until
