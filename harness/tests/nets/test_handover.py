@@ -374,10 +374,26 @@ class HandoverTest(unittest.TestCase):
                      "the other two copies were not compared", "shows its sum, $3.34", "was not seen live"):
             self.assertIn(part, notes)
         section = " ".join(what_comes_next(text).split())
-        for part in ("3. **The plan after 133**", "a real `gate: true` card stopped by the shell autopilot",
-                     "Done in plan 133: a card's `gate`"):
+        for part in ("3. **The plan after 133**", "Done in plan 133: a card's `gate`"):
             self.assertIn(part, section)
         self.assertNotIn("a card that touches a gate says so", section)
+
+    def test_s1_docs_handover_plan_134_keeps_its_two_children_the_gate_seen_live_and_what_is_left(self):
+        """s1.docs.handover (plan 134): its row (#300-#301) names the two gate children and what each built; its notes say
+        the shell autopilot stopped at both gates; next items 3, 4 and 6 say what this plan settled."""
+        text = read_handover()
+        row = text[text.index("| #300-#301 | Plan 134"):].split("\n")[0]
+        for part in ("`assemble/engine/git_view.py`", "byte for byte (the parent compared their hashes)", "(376 to 231 lines)",
+                     "ledger copies are `.db.xz`", "take `.db.xz` and the older `.db.gz` alike", "#299, the parent's own"):
+            self.assertIn(part, row)
+        notes = " ".join(text[text.index("**Plan 134, live**"):text.index("## What comes next")].split())
+        for part in ("The autopilot does not accept it", "plan 133's gate seen live", "the plan-close copy as `.db.xz`"):
+            self.assertIn(part, notes)
+        section = " ".join(what_comes_next(text).split())
+        for part in ("Seen in plan 134: gate cards stopped by the shell autopilot", "4. **xz copies**: done in plan 134",
+                     "`ports.py` has room since plan 134 (231 lines)"):
+            self.assertIn(part, section)
+        self.assertNotIn("(plan 133 had none)", section)
 
 if __name__ == "__main__":
     unittest.main()
