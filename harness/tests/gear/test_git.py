@@ -51,6 +51,37 @@ class GitCommandsTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual((commit_fact(command)["repo"], commit_fact(command)["unsafe"]), (repo, ""))
 
+    def test_ac1_a_program_fed_a_heredoc_that_runs_git_is_refused(self):
+        """AC1: python3 - <<'EOF' whose body runs git commit is refused as git run by another program, so are node, perl, ruby, php"""
+        for program in ("python3 -", "node", "perl", "ruby", "php"):
+            with self.subTest(program=program):
+                fact = commit_fact(f"{program} <<'EOF'\nsystem('git commit -m x')\nEOF")
+                self.assertIn("git run by another program", fact["unsafe"])
+
+    def test_ac2_text_written_by_cat_or_tee_alone_stays_allowed(self):
+        """AC2: cat > notes.md <<'EOF' or tee notes.md <<'EOF' alone on its line, its body naming git status, stays allowed"""
+        for command in ("cat > notes.md <<'EOF'\ngit status\nEOF", "tee notes.md <<'EOF'\nrun git status\nEOF"):
+            with self.subTest(command=command):
+                self.assertIsNone(commit_fact(command))
+
+    def test_ac3_a_text_heredoc_joined_to_another_command_is_refused(self):
+        """AC3: a text heredoc naming git, piped or joined to another command (cat <<'EOF', python3 -), is refused"""
+        for command in ("cat <<'EOF' | sh\ngit commit -m x\nEOF", "cat <<'EOF' | python3 -\ngit status\nEOF",
+                        "cat <<'EOF'\ngit status\nEOF\nls"):
+            with self.subTest(command=command):
+                self.assertTrue(commit_fact(command)["unsafe"])
+
+    def test_ac4_a_heredoc_of_git_itself_reads_as_before(self):
+        """AC4: a heredoc of git itself reads as before: git commit -F - <<'EOF' with git in its message is one plain commit"""
+        fact = commit_fact("git commit -F - <<'EOF'\nfix git handling\nEOF")
+        self.assertEqual((fact["repo"], fact["unsafe"]), (native("C:/r"), ""))
+
+    def test_ac5_an_unquoted_heredoc_that_runs_code_says_to_quote_the_end_word(self):
+        """AC5: an unquoted heredoc whose body runs $( ) or a backtick: its unread reason says to quote the end word (<<'EOF')"""
+        for body in ("$(git status)", "`git status`"):
+            with self.subTest(body=body):
+                self.assertIn("<<'EOF'", commit_fact(f"cat <<EOF\n{body}\nEOF")["unsafe"])
+
     def test_the_line_is_read_in_the_dialect_of_its_tool(self):
         for command in ("g\\it commit -m x", "git commit -m $msg", "& git commit -m x", "git commit -m (Get-Date)"):
             with self.subTest(command=command):
