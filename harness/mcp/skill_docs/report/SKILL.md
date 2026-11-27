@@ -41,3 +41,11 @@ The answer holds the two calls. Make them as given:
 Send `index.html` and nothing else: the artifact keeps its own `assets/gate.js`, the password gate the page loads, and
 a republish that names only `index.html` leaves it in place. With no slug a new artifact has no password gate until its
 own `assets/gate.js` is added.
+
+## Children of a plan
+`run("report", "children", {"plan": 136})` writes the page of one plan's children: `.harness-export/report/children.html`
+and its data `children.json` of the working folder. One row per child (name, model, last state, rounds, first and last
+time in UTC, working minutes, USD), then each child's story rows in order. It reads the plan's story, working time and
+cost from the ledger and writes nothing there. A plan with no children is refused, naming its number.
+The answer gives the totals (children, USD, working minutes) and the publish calls: `slug` and `into` work as for
+`mr_cost`, and the page goes up as `index.html` only.
