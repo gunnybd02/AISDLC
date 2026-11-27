@@ -78,6 +78,23 @@ class OutsideTest(unittest.TestCase):
     def test_git_that_cannot_list_the_files_fails_closed(self):
         self.assertEqual(proof.outside(str(self.repo), "nope", "child", CARD), [proof.UNLISTED])
 
+    def test_s1_a_folder_path_of_a_card_covers_every_file_under_it(self):
+        """s1.check.folder (plan 141): a card path ending in / covers every file under that folder, as at the door; a
+        near name or a file elsewhere is still outside, and a file path covers only itself."""
+        for rel in ("src/pkg/a.py", "src/pkg/deep/b.py", "src/pkgx/c.py", "src/pkg.py", "src/a.py2"):
+            self.put(rel, "x")
+        self.put("src/b.py", "2")
+        self.commit("work")
+        self.assertEqual(self.outside({"change": ["src/pkg/", "src/a.py"]}),
+                         ["src/a.py2", "src/b.py", "src/pkg.py", "src/pkgx/c.py"])
+        self.assertEqual(proof.outside(str(self.repo), "main", "child", {"change": ["pkg/"]}, "src"),
+                         ["a.py2", "b.py", "pkg.py", "pkgx/c.py"])
+
+    def test_s1_the_check_matches_a_cards_paths_as_the_door_does(self):
+        """s1.check.folder (plan 141): proof.outside uses files.matches, the matcher of the child's door (grants)."""
+        from harness.utils.plan import files
+        self.assertIs(proof.matches, files.matches)
+
 
 class CheckOutsideTest(tr.Scenario):
     def test_a_branch_inside_its_card_stays_green(self):

@@ -20,7 +20,7 @@ from harness.utils.ledger.store import note
 from harness.utils.ledger.writes import content_hash
 from harness.utils.orchestra.fetch import rerun
 from harness.utils.plan import tickets
-from harness.utils.plan.files import is_test
+from harness.utils.plan.files import is_test, matches
 from harness.utils.shapes import Card, PlanStore, Ticket
 
 TEST = "proof.test"  # pl_notes of the parent: target = the test's path, key = its hash, text = it
@@ -136,7 +136,8 @@ def outside(folder: str, base_sha: str, tip: str, card: Card, unit_path: str = "
         path = row.split("\t", 1)[1] if "\t" in row else ""
         inside = top in ("", ".") or path.startswith(top + "/")
         rel = path[len(top) + 1:] if inside and top not in ("", ".") else path
-        if path and not (inside and (rel in own or is_test(rel))):
+        # files.matches, as the door (grants): a card path ending in / covers every file under that folder
+        if path and not (inside and (matches(own, rel) or is_test(rel))):
             found.add(rel)
     return sorted(found)
 
