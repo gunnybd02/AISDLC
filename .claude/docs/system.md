@@ -116,10 +116,13 @@ User              Parent              Drive             Repo+CI             Chil
 ## 6. The pieces of work
 
 **Form 1** shows: the repository URL and base; the ready check; the test command and limits; per
-child its scope, steps in words, criteria, and its acceptance test files.
+child its model, criteria, the paths it reads, changes and tests, and whether it touches a gate.
 
-**The acceptance tests** are written by the parent before any child starts and locked: their text and hash in the
-ledger. The start commit adds a copy; the child's harness refuses any change; the parent runs its own copy.
+**The tests** are the child's own: it writes them and registers a test for each AC (a behaviour whose description
+starts `AC<n>:`); it may write and change any test file of its unit. The check keeps each AC's tests (text and hash) in the
+parent's ledger, names every older test file the child changed, and runs them again on the branch merged with the
+newest base (`utils/orchestra/proof.py`). A card that names `acTests` (the old locked-test way, removed in plans 140
+to 147, `locked-tests-removal.md`) is refused.
 
 **Issue #N**, opened by the parent's harness in one format, `harness-issue/1` (`utils/orchestra/issues.py`):
 
@@ -129,13 +132,16 @@ ledger. The start commit adds a copy; the child's harness refuses any change; th
 | sections, in order | Goal, Acceptance criteria, Scope, Tests, Locked acceptance tests, Branch, Commits |
 | machine block | `{format, plan, planSha, child, repo, path, branch, start, scope, tests, acTests}` and its sha256 |
 
+The section "Locked acceptance tests" and the field `acTests` stay in the format and are empty: an old issue that
+holds them is still read.
+
 **The registration** (format `harness-register/1`): the issue, its block's hash, the ticket file's hash and the plan's
 hash. The child's harness posts it at `take`, after the issue and the ticket row match, as one comment on the issue
 (`register.on_issue`; the oldest one counts). The ledger keeps it as a row; the card plan's approval names it.
 
 **The draft pull request** (`utils/orchestra/draft.py`): at spawn the parent's harness cuts every child's branch from
-the unit's base (main) with one start commit (`#N <name>: start`) that adds the locked tests, and opens one draft pull
-request into main. The parent watches it (`subscribe_pr_activity`); `started` waits for the watch. Accept makes it
+the unit's base (main) with one empty start commit (`#N <name>: start`; GitHub opens no pull request without a
+commit), and opens one draft pull request into main. The parent watches it (`subscribe_pr_activity`); `started` waits for the watch. Accept makes it
 ready and merges it at the tested commit (`land.accept`); GitHub's automatic delete of head branches removes it.
 
 **The commit format**: every commit on a child's branch starts `#N <name>: `, written by the harness (the parent's
@@ -146,7 +152,10 @@ row written by the harness at form 1 (the model only uploads it by reference):
 
 | key | plan sha | child | repo | issue | issue sha | branch | scope | AC tests | approved at |
 |---|---|---|---|---|---|---|---|---|---|
-| `41_issue_api` | `0ada55...` | api | github.com/acme/shop | #41 | `9f2c...` | `orch/p7/api` | `api/src/orders/;api/src/routes/` | `.../order_history.py` | 2026-11-18T... |
+| `41_issue_api` | `0ada55...` | api | github.com/acme/shop | #41 | `9f2c...` | `orch/p7/api` | `api/src/orders/;api/src/routes/` | | 2026-11-18T... |
+
+The row's plan sha is the one its issue's block names (plan 147), so a revision that keeps a card keeps the row and
+the issue in step. The column AC tests stays and is empty.
 
 **The child's own plan**: its exact files, steps and tests; every commit names #N; approved by the parent's grant
 only inside the scope.
@@ -159,9 +168,9 @@ the child back, running waits, none (no CI) skips the phase.
 
 | Gate | Where | Checks |
 |---|---|---|
-| Child's harness | the child's machine | issue, ticket row and hashes match before any work; files only in scope; commits name #N; no secret or AI mark; locked tests untouched |
+| Child's harness | the child's machine | issue, ticket row and hashes match before any work; files only in scope; commits name #N; no secret or AI mark |
 | CI (the repository's own pipeline, when it has one) | the forge, out of the child's reach | the project's rules and tests |
-| Parent | the parent's machine | its own copy of the acceptance tests on the PR merged with main; never reads the code |
+| Parent | the parent's machine | each AC's tests and the older tests the child changed, run again on the PR merged with main; a code file outside the card is red; the parent reads a gate card's code before it accepts |
 
 The harness rules have one owner: the rows of the floor pipeline, run live in the child's harness.
 
@@ -181,8 +190,8 @@ parent's cloud id and the rounds. The child's hook checks it where it arrives (a
 the parent's cloud id in the same text, plan, child and issue match, the round is the next one, the mac is right; it
 records `order.received`. A valid fix or answer opens one more round of the card plan; stop: export, upload, end. An
 invalid one unlocks nothing. After a handback or a question a child changes nothing until a valid order
-(`child.waiting`); after stop only its export and upload pass (`child.stopped`). No order widens the scope, touches
-the locked tests or approves anything.
+(`child.waiting`); after stop only its export and upload pass (`child.stopped`). No order widens the scope or
+approves anything.
 
 ## 9. Memory
 
@@ -257,7 +266,8 @@ id; the doorbell line follows `ReadNotifications`; CI runs the tests only once t
    Done: PR 61 and 62.
 2. Plan: repository by URL, scope, locked acceptance tests, plan branch, the ready check. Done: PR 61 (repos, ready
    report) and PR 63 (a card's `acTests`, `orchestra.lock` on `plan/p<n>`, children start from it and cannot change
-   them, the check runs them, accept into the plan branch, land ends with one pull request into the base).
+   them, the check runs them, accept into the plan branch, land ends with one pull request into the base). The
+   locked tests were removed again in plans 140 to 147 (`locked-tests-removal.md`): the child writes its own tests.
 3. Drive: `db/` and `tickets/`; the harness writes the ticket CSV. Done: PR 64 (the hook keeps the ids of `db/` and
    `tickets/` from Drive's answers; new ledger copies go to `db/`; `orchestra.tickets` opens one issue per child with a
    hashed machine block and writes the ticket CSV, uploaded by its hash; spawn of a locked plan waits for both).
@@ -284,6 +294,8 @@ id; the doorbell line follows `ReadNotifications`; CI runs the tests only once t
 - `project.json` is removed fully; each repository sets up its own protection, pipeline and checks.
 - A plan names its repository by URL; the repository's CI is the gate.
 - The parent writes the acceptance tests before the children start; they are locked.
+  Changed 2026-11-24 (PRs 169-170): the child writes its own tests; the locked-test way was removed in plans 140 to
+  147 (`locked-tests-removal.md`).
 - Visibility does not matter, as long as the user's account can reach the repository.
 - The ticket file is a CSV kept as a file in Drive `tickets/`; ledgers go to `db/`.
 - Parent to child: signed one-way orders; child to parent: through git and CI only.

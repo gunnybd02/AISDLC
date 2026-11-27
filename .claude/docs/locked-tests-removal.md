@@ -3,7 +3,7 @@
 **Status: a proposal for the user to agree on. Plan 136 removes nothing.** Each removal step below is its own plan,
 approved in its own form. **Step 1 is done (plan 140, the user's word "go, step 1"); steps 2 and 3 are done in plans
 141 and 147 as children (the user's words "go, steps 2 and 3 with children" and "go, next plan: fix tickets then step 3
-with a child"); step 4 waits.**
+with a child"); step 4 is done in plan 149 (the user's word "Go"): the locked-test way is removed.**
 
 ## What the locked-test way is
 Before plan 96 the parent wrote each child's acceptance tests itself, as files named in the card's `acTests`, and
@@ -79,7 +79,9 @@ Each step is one plan, green on its own, so a half-done removal never breaks a r
    (#329: no `lockedTests`, no drift check, the door `in_scope`, register and cardsync without the old fields;
    `locked.py` deleted). Plan 141's own `lockchild` could not register (its issue named an older revision than its
    ticket) and was stopped; plan 147's `ticketsync` (#328) fixed tickets first.
-4. **Docs**: `system.md`, `05b-orchestra-cloud.md`, the handover.
+4. **Docs**: `system.md`, `05b-orchestra-cloud.md`, the handover. Done in plan 149: `system.md`,
+   `05b-orchestra-cloud.md` and `map.md` describe only the way now; dated history stays, with a note where a later
+   change replaced it.
 
 Steps 2 and 3 change different files and can run as two children of one plan, after step 1 is merged and live.
 Plan 141 does so. Its check named the files under a card's folder path outside the card (`proof.outside` compared

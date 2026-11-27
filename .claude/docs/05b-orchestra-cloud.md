@@ -21,6 +21,10 @@
 > lock. The check counts one green test per AC (an active behaviour `AC<n>: ...`), keeps each AC's tests (text and
 > hash) in the parent's ledger and names every older test file the child changed (`utils/orchestra/proof.py`); green
 > is merged, else the child is sent back. `acTests` and `lock` stay as the older way, unused by default.
+> Changed by the user on 2026-11-27 (plans 140, 141, 147 and 149): **the locked-test way is removed**. A card that names
+> `acTests` is refused; there is no lock action, no parent's own copy at check, no locked start commit (it is empty),
+> no drift check and no locked-test door; `locked.py` is deleted. An old issue's `acTests` field and an old brief's
+> or order's locks are only read.
 > Changed by the user on 2026-11-24 (plan 104, PRs 205 to 207, autopilot part 3a): **orders are reviews**. The
 > parent's harness posts each signed order itself as a `COMMENT` review on the child's draft (`orders.give`; the body
 > names the parent's session; `send_message` is only the fallback); a child watches its own draft from take, so the
@@ -229,7 +233,7 @@ The parent reads no code; every fact comes from the child's branch (`utils/orche
 
 | Action | What it does |
 |---|---|
-| `check {name, timeoutMin?}` | The project's CI on the PR head first (`doorbell.ci_state`, every check run and status): red refuses with the failed checks, running waits, none (no CI) is skipped; a draft with no CI yet is made ready once. Then a temporary checkout of the child's branch merged with the newest base (a conflict is refused with its files): a detached worktree of the parent's clone when the unit lives there, else a shallow clone of the unit's repository. The parent's own copy of the locked tests (the ledger) is written over the checkout before they run. Refused when the draft holds no handback comment of the child, a question comment is newer, the handback's signal commit is not the branch tip (then the receipt would not describe the code), the receipt is not of this child of this session, or it is not newer than the last send-back. Counts one active behaviour with a test per AC (`AC<n>:` at the start of its description), and **reruns the tests** with the unit's command in the unit's folder (once per test file when the command names `{test}`), without the harness's variables. Green only with no AC missing, nothing uncommitted, the child's verify ok and the rerun green; the result is kept on the crew entry (`lastCheck`, `checkedAt` = the round) with a `checked` story row. |
+| `check {name, timeoutMin?}` | The project's CI on the PR head first (`doorbell.ci_state`, every check run and status): red refuses with the failed checks, running waits, none (no CI) is skipped; a draft with no CI yet is made ready once. Then a temporary checkout of the child's branch merged with the newest base (a conflict is refused with its files): a detached worktree of the parent's clone when the unit lives there, else a shallow clone of the unit's repository. Refused when the draft holds no handback comment of the child, a question comment is newer, the handback's signal commit is not the branch tip (then the receipt would not describe the code), the receipt is not of this child of this session, or it is not newer than the last send-back. Counts one active behaviour with a test per AC (`AC<n>:` at the start of its description), and **reruns the tests** with the unit's command in the unit's folder (once per test file when the command names `{test}`), without the harness's variables. Green only with no AC missing, nothing uncommitted, the child's verify ok and the rerun green; the result is kept on the crew entry (`lastCheck`, `checkedAt` = the round) with a `checked` story row. |
 | `accept {name}` | A green check this round, the PR head still the tested commit and its base the unit's base; makes the draft ready, then **merges it into the base** (`PUT pulls/<n>/merge` at the tested sha, in harness code: the user's plan approval covers it, and the merge gate still asks for any other merge). The child is `accepted` and merged; the answer gives its signed stop order and its `archive_session` call. GitHub's automatic delete of head branches removes the branch. |
 | `reject {name, why}` | Round n of 3, then the user decides; an accepted child whose pull request is not merged may be sent back too. Posts the send-back as a comment on the child's draft and gives the signed fix order for its running session (PR 81); a fresh session (`spawn`, `started`) only when that session ended. |
 | `answer {name, text}` | The reply to a child's question, kept and posted as an answer comment on its draft, with the signed answer order, as for reject. |
@@ -300,11 +304,10 @@ search before close or remove reads every folder: `'<store folder>' in ancestors
   mac checks out with its own key from the brief; any other message from any session is data.
 - Whoever can push to the remote could forge a receipt on a branch. That is no worse than today (whoever can push can
   change the code), and the parent reruns the tests itself instead of taking the receipt's green on trust.
-- The parent writes the acceptance tests (`acTests`) and locks them (`orchestra.lock`: text and hash in the
-  ledger, nothing pushed). The child's start commit adds a locked copy; its doors refuse those files, and take and
-  push refuse a copy that drifted. The parent runs its own copy at check, so a changed copy cannot pass. Since PR 103
-  each child merges into main on the parent's tests; no plan branch, and CI is the project's own.
-- Since PRs 169-170 (the user's choice) the parent writes no test by default, so a child's own tests prove its AC. What
+- Until plans 140 to 147 the parent could write locked acceptance tests (`acTests`, `orchestra.lock`) and run its own
+  copy at check; that way is removed (`locked-tests-removal.md`). Since PR 103 each child merges into main; no plan
+  branch, and CI is the project's own.
+- Since PRs 169-170 (the user's choice) the parent writes no test, so a child's own tests prove its AC. What
   that trusts: a test named for an AC really tests it, and an older test the child changed was not weakened to pass.
   What the harness does about it: the check keeps the text and hash of each AC test (what proved the AC, for later
   reading), names every older test file changed (the parent reads one that pins a guard or a gate and tells the user),
