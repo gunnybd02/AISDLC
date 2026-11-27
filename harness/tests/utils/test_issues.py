@@ -123,20 +123,12 @@ class IssuesTest(LockedScenario):
             brief = fill.call_in(self.port, Spawn().run(self.ctx(FakeIssues()), {"name": "hello"}))["prompt"]
         self.assertIn('"store": {"path": ' + json.dumps(path) + "}", brief)
 
-    def test_tickets_locks_the_acceptance_tests_first_when_no_lock_is_kept(self):
-        """s3.tickets.lock: one call locks and opens the issues; a test not written is refused before any issue."""
-        self.port.write(lambda con, rec: plan_tickets.save(con, {k: v for k, v in self.port.ticket("s1").items()
-                                                                 if k != locked.LOCK}))
-        with self.assertRaisesRegex(ActionError, "write these acceptance tests first"):
-            self.tickets()
-        self.assertNotIn(issues.ISSUES, self.port.ticket("s1"))
-        (self.repo / "orch-probe" / "test_hello_ac.py").write_text(AC_TEST, encoding="utf-8")
+    def test_tickets_locks_nothing_and_refuses_no_card_for_unlocked_tests(self):
+        """p141.lockparent.ac6: AC6: tickets opens the issues with no lock step and no unlocked-tests refusal."""
         text = self.tickets()
-        self.assertIn("Locked: orch-probe/test_hello_ac.py", text)  # after the watch of the control pull request
-        self.assertNotIn("Now spawn", text)
+        self.assertNotIn("Locked", text)
         self.assertIn("hello: issue #41", text)
-        self.assertIn(locked.LOCK, self.port.ticket("s1"))
-        self.assertFalse(self.tickets().startswith("Locked:"))  # kept: a second call does not lock again
+        self.assertNotIn(locked.LOCK, self.port.ticket("s1"))
 
     def test_with_no_store_folder_the_ticket_stays_here(self):
         self.assertIn("no store folder is set", self.tickets())
@@ -194,12 +186,9 @@ class IssuesTest(LockedScenario):
                          "tests", "it has no section Branch", "it has no section Commits", "it holds no machine block"])
 
     def test_spawn_waits_for_the_issue_and_the_uploaded_ticket(self):
-        """s5.spawn.tickets: a plan with locked tests starts a child only with its issue and, with a store folder,
+        """s5.spawn.tickets: a child starts by its issue alone (no lock) and, with a store folder,
         the ticket file in the store."""
         ctx = self.ctx(FakeIssues())
-        with self.assertRaises(ActionError) as e:
-            Spawn().run(ctx, {"name": "hello"})
-        self.assertIn("hello has no issue yet: run('orchestra', 'tickets', {})", str(e.exception))
         with mock.patch.dict("os.environ", {store.ENV: "1RootFolderId0001"}):
             self.tickets()
             with self.assertRaises(ActionError) as e:

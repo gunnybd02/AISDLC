@@ -168,13 +168,12 @@ class BriefTestsRuleTest(unittest.TestCase):
             text = brief.brief(98, "pd-x", {**self.NAMED, **locked}, "session_parent01", rounds=3)
             self.assertIn("A code file outside your card's change is refused: the harness refuses that edit.", text)
 
-    def test_ac4_a_card_with_actests_still_says_the_locked_tests_are_never_changed(self):
-        """p98.brieftests.ac4: the brief of a card with acTests still says those locked tests are never changed."""
+    def test_ac4_a_card_with_actests_gets_the_same_one_wording(self):
+        """p141.lockparent.ac2: the brief of an old card with acTests says no locked test and no locks."""
         text = brief.brief(98, "pd-x", {**self.NAMED, "acTests": ["harness/tests/utils/test_ac.py"]},
-                           "session_parent01", rounds=3, locks={"harness/tests/utils/test_ac.py": "h" * 64})
-        self.assertIn("Those locked acceptance tests are never changed.", text)
-        self.assertIn("harness/tests/utils/test_ac.py", text)
-        self.assertNotIn("with no question", text)
+                           "session_parent01", rounds=3)
+        self.assertNotIn("locked", text)
+        self.assertIn("You may write and change any test file of your unit with no question.", text)
 
 
 class ExpectedAfterTest(unittest.TestCase):

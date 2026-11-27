@@ -142,7 +142,7 @@ class Spawn(McpAction):
         url = unit["repo"] or source_url(ticket["plan"].get("root") or os.getcwd())
         fresh = ((ticket.get("crew") or {}).get(card["name"]) or {}).get("fresh") or {}
         start = ""  # no plan branch: every child starts from its unit's base, its start commit empty
-        registered = ((ticket.get(issues.ISSUES) or {}).get("children") or {}).get(card["name"])
+        registered = ((ticket.get(issues.ISSUES) or {}).get("children") or {}).get(card["name"])  # its issue alone
         issue, made = self.recorded(ctx.ports["plans"], ticket, card["name"]) if registered else ({}, {})
         try:  # the draft comes first, for every child: the brief names it, and the talk goes there (talk.py)
             pr = drafts.open_draft(ctx.ports["plans"], sid, card, unit, ctx.ports["github"])
