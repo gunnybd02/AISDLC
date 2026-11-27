@@ -112,14 +112,9 @@ def card_faults(card: Card, units: Collection[str]) -> list[str]:
         value = card.get(key, [])
         if not isinstance(value, list) or len(value) > MAX_PATHS or (value and path_problems(value)):
             out.append(f"{name}: {key} is at most {MAX_PATHS} paths (a folder with / or a file with an extension)")
-    locked = card.get("acTests", [])
-    if isinstance(locked, list) and isinstance(card.get("change", []), list):
-        if any(isinstance(p, str) and p.endswith("/") for p in locked):
-            out.append(f"{name}: acTests are files, each one test file the parent writes (no folder)")
-        both = sorted(set(locked) & (set(card.get("change", [])) | set(card.get("tests", []) or [])))
-        if both:
-            out.append(f"{name}: an acceptance test is locked, so it is never a change or test path too: "
-                       f"{', '.join(both)}")
+    if card.get("acTests"):  # plan 140: the old locked-test way is refused; an empty list is harmless
+        out.append(f"{name}: acTests (tests the parent writes and locks) is the old way and is refused: the child "
+                   "writes its tests and names one for each AC; drop acTests")
     if "session" in card and not (isinstance(card["session"], str) and SESSION.match(card["session"])):
         out.append(f"{name}: session is a session name of at most 60 letters, digits, space, . _ or -")
     if not isinstance(card.get("actions", []), list) or set(card.get("actions", [])) - set(ACTIONS):
@@ -132,9 +127,9 @@ def card_faults(card: Card, units: Collection[str]) -> list[str]:
 
 
 def card_problems(value: Any, units: Collection[str] = ()) -> list[str]:
-    """Every fault of a children item at once: each card {name, unit, goal, ac, read?, change?, tests?, acTests?,
-    session?, actions?, model?} by the rules of docs/05-orchestra.md section 5.1; names unique, a session named by one card
-    only; acTests are files and never change paths (the parent writes them and they are locked).
+    """Every fault of a children item at once: each card {name, unit, goal, ac, read?, change?, tests?, session?,
+    actions?, model?, gate?} by the rules of docs/05-orchestra.md section 5.1; names unique, a session named by one card
+    only; a card that names acTests (the old locked-test way) is refused since plan 140.
 
     Args:
         value: the children item, cleaned (clean_cards).
@@ -144,8 +139,8 @@ def card_problems(value: Any, units: Collection[str] = ()) -> list[str]:
         Every fault; [] when the item is good.
     """
     if not isinstance(value, list) or not value:
-        return ["children is a list of cards {name, unit, goal, ac, read, change, tests, acTests, session, actions, "
-                "model}"]
+        return ["children is a list of cards {name, unit, goal, ac, read, change, tests, session, actions, model, "
+                "gate}"]
     out, names, sessions = [], set(), set()
     for card in value:
         if not isinstance(card, dict) or not isinstance(card.get("name"), str) or not NAME.match(card["name"]):
