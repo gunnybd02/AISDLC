@@ -71,9 +71,9 @@ class Step(TypedDict, total=False):
 
 class Card(TypedDict, total=False):
     """One child of a delegated plan (card.py; spec 05 section 5.1): name (a-z, 0-9, -), unit (home or a declared
-    unit), goal (one sentence), ac (1 to 6 criteria), the paths to read, change and test, the acceptance tests the
-    parent writes and locks before the child starts (acTests, locked.py), an open session to adopt, actions (only
-    push), and its model type (sonnet when not named: utils/forge/sessions.MODELS)."""
+    unit), goal (one sentence), ac (1 to 6 criteria), the paths to read, change and test, an open session to adopt,
+    actions (only push), and its model type (sonnet when not named: utils/forge/sessions.MODELS). A card that still
+    holds acTests (the old locked-test way, plan 140) is only read: card.card_problems refuses it."""
     name: str
     unit: str
     goal: str
@@ -81,7 +81,6 @@ class Card(TypedDict, total=False):
     read: list[str]
     change: list[str]
     tests: list[str]
-    acTests: list[str]
     session: str
     actions: list[str]
     model: str

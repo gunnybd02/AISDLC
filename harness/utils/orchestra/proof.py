@@ -111,7 +111,7 @@ def older(folder: str, base_sha: str, tip: str, unit_path: str = ".") -> list[st
 
 def outside(folder: str, base_sha: str, tip: str, card: Card, unit_path: str = ".") -> list[str]:
     """The files the child's own commits (fork from the base to its tip, never the base's changes) added, changed or
-    deleted outside its card: not a file of the card (change, tests, acTests) and not a test file of its unit
+    deleted outside its card: not a file of the card (change, tests) and not a test file of its unit
     (files.is_test). GitError is not raised: when git cannot list them it fails closed, returning [UNLISTED].
 
     Args:
@@ -130,7 +130,7 @@ def outside(folder: str, base_sha: str, tip: str, card: Card, unit_path: str = "
     except GitError:
         return [UNLISTED]  # a gate fails closed: nothing compared is not green
     top = str(unit_path or ".").strip("/")
-    own = {str(p).replace("\\", "/").lstrip("/") for k in ("change", "tests", "acTests") for p in card.get(k) or []}
+    own = {str(p).replace("\\", "/").lstrip("/") for k in ("change", "tests") for p in card.get(k) or []}
     found = set()
     for row in rows:
         path = row.split("\t", 1)[1] if "\t" in row else ""

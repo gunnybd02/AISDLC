@@ -20,7 +20,7 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 SESSION = re.compile(r"^[A-Za-z0-9 ._-]{1,60}$")
 HOME = "home"
 MAX_GOAL, MAX_AC, MAX_ACS, MAX_PATHS = 200, 120, 6, 8
-PATHS = ("read", "change", "tests", "acTests")
+PATHS = ("read", "change", "tests")
 ACTIONS = ("push",)
 FILLER = frozenset(
     "it is are the a an all works work working done ok okay good fine correct correctly properly pass passes passed "
@@ -277,7 +277,7 @@ def grant(items: PlanItems) -> ChildGrant:
 
 def with_card_files(items: PlanItems) -> PlanItems:
     """The plan's items with the change and test paths of every card added to its files and tests, so the parent's
-    own gates allow every file a child will touch, and its acceptance tests (acTests), which the parent writes.
+    own gates allow every file a child will touch. A card's acceptance tests are no part of it: the child writes them.
 
     Args:
         items: the delegated plan's items.
@@ -289,6 +289,5 @@ def with_card_files(items: PlanItems) -> PlanItems:
     if not cards:
         return items
     files = list(dict.fromkeys(items.get("files", []) + [p for c in cards for p in c.get("change", [])]))
-    tests = list(dict.fromkeys(items.get("tests", []) + [p for c in cards for key in ("tests", "acTests")
-                                                         for p in c.get(key, [])]))
+    tests = list(dict.fromkeys(items.get("tests", []) + [p for c in cards for p in c.get("tests", [])]))
     return {**items, "files": files, **({"tests": tests} if tests else {})}

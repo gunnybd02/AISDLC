@@ -83,17 +83,17 @@ class PlanGitHub:
 class LockedLandTest(LockedScenario):
     def test_a_locked_child_merges_at_accept_and_close_delivers_without_form_2(self):
         """s5.close.ends: accept merges the child into its base; close delivers with no form 2 and gives the archive
-        call; the locked test alone is no own file of the parent."""
+        call. p141.lockshape.ac4: a card's acTests cover no file, so the locked test is the parent's own file."""
         self.assertEqual(land.own_files({"plan": {"files": ["orch-probe/test_hello_ac.py", "notes.md"], "children": [
             {"name": "hello", "change": ["orch-probe/hello.py"], "acTests": ["orch-probe/test_hello_ac.py"]}]}}),
-            ["notes.md"])
+            ["orch-probe/test_hello_ac.py", "notes.md"])
         github = PlanGitHub(self.origin, tree(self, {}), {5: (f"orch/p{self.plan}/hello", "work")})
         self.hand_back()
         self.assertIn("Green", self.check())
         self.assertIn("accepted and merged: #5 into work",
                       land.accept(self.port, "s1", "hello", LOCKED_UNITS, github))
         ticket = self.port.ticket("s1")
-        only = {**ticket["plan"], "files": ["orch-probe/test_hello_ac.py"]}  # the run plan: only the locked test
+        only = {**ticket["plan"], "files": []}  # the run plan: the parent's own files all committed
         self.port.write(lambda con, rec: tickets.save(con, {**ticket, "plan": only}))
         text = land.close(self.port, "s1")
         self.assertIn("is delivered: every child is merged or forgotten", text)
@@ -190,6 +190,13 @@ class LandTest(Scenario):
         review.forget(self.port, "s1", "hello", "it will not come back")
         self.port.write(lambda con, rec: tickets.save(con, {**self.port.ticket("s1"), "phase": "deliver"}))
         self.assertIn("is delivered", land.close(self.port, "s1"))
+
+    def test_ac4_land_counts_only_change_and_tests_as_a_cards_own_files(self):
+        """p141.lockshape.ac4: land counts only a card's change and tests as its own files, never acTests."""
+        cards = [{"name": "hello", "change": ["app/orders.py"], "tests": ["tests/test_orders.py"],
+                  "acTests": ["tests/ac.py"]}]
+        plan = {"files": ["app/orders.py", "tests/test_orders.py", "tests/ac.py", "notes.md"], "children": cards}
+        self.assertEqual(land.own_files({"plan": plan}), ["tests/ac.py", "notes.md"])
 
     def test_what_a_card_covers(self):
         card = {"change": ["src/", "a.py"], "tests": ["tests/test_*.py"]}

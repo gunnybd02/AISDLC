@@ -60,13 +60,22 @@ class CardTest(unittest.TestCase):
         self.assertEqual(wide["tests"], ["tests/test_orders.py"])
         self.assertIs(card.with_card_files(PLAN), PLAN)
 
-    def test_a_card_that_names_acceptance_tests_is_refused_but_an_old_plan_still_reads(self):
-        """s1.card.ac-tests (since plan 140): a card naming acTests is refused when a plan is presented; an old plan that
-        holds one still reads: with_card_files lists its acceptance tests as tests of the parent plan."""
-        old = {**GOOD, "acTests": ["tests/ac/test_orders_ac.py"]}
-        self.assertIn("acTests (tests the parent writes and locks) is the old way", card.card_problems([old])[0])
-        wide = card.with_card_files({**PLAN, "children": [old]})
-        self.assertEqual(wide["tests"], ["tests/test_orders.py", "tests/ac/test_orders_ac.py"])
+    def test_ac1_the_card_type_has_no_acTests_and_an_old_card_is_only_read(self):
+        """p141.lockshape.ac1: Card has no acTests field; a card dict that still holds one is only read, never required."""
+        self.assertNotIn("acTests", card.Card.__annotations__)
+        self.assertEqual(len(card.card_problems([{**GOOD, "acTests": ["tests/ac/test_orders_ac.py"]}])), 1)
+
+    def test_ac2_card_paths_and_the_plan_tests_never_hold_acTests(self):
+        """p141.lockshape.ac2: card.PATHS holds no acTests, and with_card_files adds no acTests to the plan's tests."""
+        self.assertNotIn("acTests", card.PATHS)
+        wide = card.with_card_files({**PLAN, "children": [{**GOOD, "acTests": ["tests/ac/test_orders_ac.py"]}]})
+        self.assertEqual(wide["tests"], ["tests/test_orders.py"])
+
+    def test_ac3_a_card_that_names_acceptance_tests_is_refused_with_the_way_now(self):
+        """p141.lockshape.ac3: a card that names acTests is still refused at plan_present with the way now (plan 140)."""
+        fault = card.card_problems([{**GOOD, "acTests": ["tests/ac/test_orders_ac.py"]}])[0]
+        self.assertIn("acTests (tests the parent writes and locks) is the old way", fault)
+        self.assertIn("the child writes its tests and names one for each AC", fault)
 
 
 class BriefTest(unittest.TestCase):
@@ -288,7 +297,6 @@ class CrewTest(unittest.TestCase):
         self.assertEqual(crew.blocks_other(self.port.ticket("s1"), draft), "")
 
 
-
 class AutostartTest(unittest.TestCase):
     def setUp(self):
         self.claude_dir = copy_tree(self)
@@ -387,7 +395,6 @@ class HeardStoryTest(bell.Drafts):
                                                               (7, "api", "handed back", "session_child0001", 1767313800000)])
         before = int(time.time() * 1000)  # 23:30 and 00:30 UTC above: GitHub's times, not the ring's
         self.assertGreaterEqual(doorbell.posted({"id": 5}), before)  # GitHub gave no time: the time it was heard
-
 
 if __name__ == "__main__":
     unittest.main()
