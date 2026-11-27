@@ -12,7 +12,7 @@ from harness.utils.contracts import YES, Event, Verdict
 from harness.utils.plan import desk
 from harness.utils.plan.approval import approvals
 from harness.utils.plan.closing import close_question
-from harness.utils.plan.life import settle
+from harness.utils.plan.life import open_plans, settle
 from harness.utils.plan.steps import step_done, step_skip
 from harness.utils.plan.verify import verify
 from harness.tests.e2e import copy_tree, git_repo
@@ -88,6 +88,18 @@ class LifeTest(unittest.TestCase):
         self.assertIn("Dropped", settle(self.port, drop=[stale]))
         self.assertEqual(self.port.revision(stale)["event"], "dropped")
         self.assertEqual(self.port.ticket("s2")["closeReason"], "abandoned")
+
+    def test_s1_life_settle_number_a_revised_open_plan_is_listed_with_its_first_approvals_number(self):
+        """s1.life.settle-number: plans_settle lists a revised open plan with its first approval's number; open_plans
+        keeps ref (the newest approval's) for proof (plan 131)."""
+        plan_id = self.approve()
+        first = self.port.rows("SELECT ref FROM pl_plan_events WHERE plan_id = ? AND event = 'approved'", (plan_id,))[0]["ref"]
+        self.port.write(lambda con, rec: con.execute(
+            "INSERT INTO pl_plan_events (plan_id, n, sid, event, rev, ref, mirrored, at) VALUES (?, 99, 's1', 'approved', 2, ?, 0, ?)",
+            (plan_id, first + 1, int(time.time() * 1000))))  # rev 2's approval, with its own id
+        (p,) = open_plans(self.port)
+        self.assertEqual((p["number"], p["ref"]), (first, first + 1))  # proof still matches commits by the newest ref
+        self.assertIn(f"{plan_id} (no {first}, ", settle(self.port))
 
 
 if __name__ == "__main__":
