@@ -348,5 +348,17 @@ class HandoverTest(unittest.TestCase):
                      "There is no plan 130"):
             self.assertIn(part, row)
 
+    def test_s1_docs_handover_plan_132_says_plans_1_and_15_were_ended_as_dropped(self):
+        """s1.docs.handover (plan 132): its row (#289) names the two old plans plans_settle ended as dropped, why, and
+        plan 131's live results."""
+        text = read_handover()
+        self.assertIn("| #289 | Plan 132", text)
+        row = text[text.index("| #289 | Plan 132"):]
+        row = row[:row.index("\n")]
+        for part in ("`plans_settle` with write ended the two old open plans as dropped", "pd-mwkrsla8-ce7ed5 (no 1",
+                     "pd-mwmw6a13-0ba9ea (no 15", "closed superseded by a later plan with 0 commits",
+                     "gives `no 129, rev 2`"):
+            self.assertIn(part, row)
+
 if __name__ == "__main__":
     unittest.main()
