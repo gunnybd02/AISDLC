@@ -234,18 +234,39 @@ class HandoverPlansTest(unittest.TestCase):
         text = read_handover()
         row = text[text.index("| #321-#323 | Plan 141, so far"):].split("\n")[0]
         for part in ("`lockshape` (Haiku, #323, merged)", "the folder `harness/utils/orchestra/`",
-                     "`proof.outside` uses `files.matches`", "the step 4 docs plan finishes it", "recorded as copy 185"):
+                     "`proof.outside` uses `files.matches`", "plan 147's row finishes it", "recorded as copy 185"):
             self.assertIn(part, row)
         note = " ".join(text[text.index("**Plan 141, so far**"):text.index("## What comes next")].split())
         for part in ("A revision cannot add a child once one has started", "`plan.merge` runs only in Deliver",
                      "the check runs from the published release"):
             self.assertIn(part, note)
         section = " ".join(what_comes_next(text).split())
-        self.assertIn("run in plan 141 as children (lockshape merged #323; lockparent and lockchild to land)", section)
+        self.assertIn("lockparent #322, lockshape #323, plan 141", section)
         self.assertIn("A fix found while children run is the parent's own step", section)
         design = " ".join((HANDOVER.parent / "locked-tests-removal.md").read_text(encoding="utf-8").split())
-        for part in ("steps 2 and 3 run in plan 141 as children", "step 4 waits.**",
+        for part in ("steps 2 and 3 are done in plans 141 and 147 as children", "step 4 waits.**",
                      "the check matches a card's paths with `files.matches`, as the door"):
+            self.assertIn(part, design)
+
+    def test_s1_docs_handover_plan_147_finishes_plan_141_and_records_step_3_done(self):
+        """s1.docs.handover (plan 147): its row (#325-#329) gives plan 141's end (lockparent merged, lockchild stopped
+        for the issue bug), ticketsync's fix and lockchild's removal, and the results on main; the note says both
+        children registered; next item 6 says steps 1 to 3 are done; the design marks step 3 done in plan 147."""
+        text = read_handover()
+        row = text[text.index("| #325-#329 | Plan 147"):].split("\n")[0]
+        for part in ("its issue #320 named rev 3 and its newest ticket rev 6", "`ticketsync` (Haiku, #328)",
+                     "a running child's issue is never touched", "`lockchild` (Sonnet, #329)",
+                     "`locked.py` and `test_locked.py` are deleted", "on main 1157 tests passed"):
+            self.assertIn(part, row)
+        note = " ".join(text[text.index("**Plan 141, end, and plan 147, live**"):text.index("## What comes next")].split())
+        for part in ("both registered with no refusal", "the ticket row and issue #320 name different plans",
+                     "ticketsync $0.55 (Haiku), lockchild $1.50 (Sonnet)", "Not seen live yet"):
+            self.assertIn(part, note)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("3 (the child's side: lockchild #329, plan 147) are done, and `locked.py` is gone", section)
+        self.assertIn("step 4 (docs: `system.md`, `05b-orchestra-cloud.md`, `map.md`) is left", section)
+        design = " ".join((HANDOVER.parent / "locked-tests-removal.md").read_text(encoding="utf-8").split())
+        for part in ("plan 147's `lockchild` (#329", "plan 147's `ticketsync` (#328) fixed tickets first"):
             self.assertIn(part, design)
 
 
