@@ -7,6 +7,7 @@ from harness.assemble.engine.ports import LedgerPort
 from harness.tests.e2e import copy_tree
 from harness.utils.ledger import childcost, costrange, join
 from harness.utils.ledger.store import note
+from harness.utils.orchestra import crew
 
 OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
 DAY = 86400000
@@ -157,6 +158,19 @@ class CostRangeTest(unittest.TestCase):
         self.assertEqual(costrange.collect(self.port, D1, D1 + DAY - 1)["child_usd"], 0)
         self.story(("running", D2 + 1000))  # still running: its stretch ends where it starts
         self.assertEqual(costrange.shares(costrange.worked(self.port, 10, "kid"), D2, D2 + DAY - 1), {"2026-01-02": 1.0})
+
+    def test_s1_costrange_handback_ends_a_handback_row_ends_a_work_stretch(self):
+        """s1.costrange.handback-ends: a 'handed back' row ends a work stretch: the wait from the handback to the parent's
+        check is not work (plan 126: the doorbell adds the row at the comment's GitHub time)."""
+        hour = 3600000
+        # works 22:00 to 23:00 on day 1, hands back at 23:00; the parent checks at 01:00 on day 2
+        self.story(("running", D2 - 2 * hour), (crew.HANDED_BACK, D2 - hour), ("checked", D2 + hour), ("accepted", D2 + 2 * hour))
+        self.assertEqual(costrange.worked(self.port, 10, "kid"), [(D2 - 2 * hour, D2 - hour)])
+        days = costrange.collect(self.port, D1, D2 + DAY - 1)["days"]
+        self.assertEqual([(d["day"], round(d["child_usd"], 6)) for d in days], [("2026-01-01", 3.5), ("2026-01-02", 0.0)])
+        self.story(("running", D2 - 2 * hour), ("checked", D2 + hour))  # no handback row: the stretch runs to the check
+        self.assertEqual(costrange.shares(costrange.worked(self.port, 10, "kid"), D1, D2 + DAY - 1),
+                         {"2026-01-01": 2 / 3, "2026-01-02": 1 / 3})
 
 
 if __name__ == "__main__":
