@@ -6,7 +6,7 @@ it; the store's old db and tickets folders take no new file:
   store/<project>/P<plan>-<title>/<child>/     a child's ticket.csv and its copies (child-...)
 
 The project is the repository's name. A copy's Drive name is short (short_name): <scope>-<why>-<UTC date>-<time>-<copy
-number>.db.gz; its long name stays its record's title and its local file's name (store.begin). Harness code cannot call
+number>.db.xz; its long name stays its record's title and its local file's name (store.begin). Harness code cannot call
 Drive: path_words gives the model the calls that find or make each level not known yet, and keeps the path as asked
 (store.path rows); placed, run by the hook on each Drive answer, keeps a level's id (store.folder rows: target its
 name, key its parent's id) when its name is on an asked path and its parent is the store folder or a folder already
@@ -146,7 +146,7 @@ def since_of(port: PlanStore, ticket: Optional[Ticket], scope: str) -> int:
 
 
 def short_name(scope: str, reason: str, at_ms: int, seq: int) -> str:
-    """A copy's Drive name: <scope>-<why>-<UTC date>-<time>-<copy number>.db.gz, e.g. child-stop-2026-11-22-1030-12.db.gz.
+    """A copy's Drive name: <scope>-<why>-<UTC date>-<time>-<copy number>.db.xz, e.g. child-stop-2026-11-22-1030-12.db.xz.
 
     Args:
         scope: child, parent, plan or session (scope_path).
@@ -158,7 +158,7 @@ def short_name(scope: str, reason: str, at_ms: int, seq: int) -> str:
         The name.
     """
     stamp = time.strftime("%Y-%m-%d-%H%M", time.gmtime(at_ms / 1000))
-    return f"{scope}-{WHY.get(reason, reason)}-{stamp}-{seq}.db.gz"
+    return f"{scope}-{WHY.get(reason, reason)}-{stamp}-{seq}.db.xz"
 
 
 def run_path(plan: dict, child: str = "") -> list[str]:

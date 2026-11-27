@@ -40,7 +40,7 @@ class StoreTest(unittest.TestCase):
         """The local gzipped copy of a record, of size bytes: where export.py puts it, or in folder. Returns its path."""
         folder = folder or os.path.join(self.work, store.COPY_FOLDER)
         os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, record["title"] + ".gz")
+        path = os.path.join(folder, record["title"] + ".xz")
         with open(path, "wb") as copy:
             copy.write(b"x" * size)
         return path
@@ -206,7 +206,7 @@ class StoreTest(unittest.TestCase):
     def test_sizefix_ac3_when_the_local_size_cannot_be_known_the_copy_is_recorded_as_before(self):
         """p110.sizefix.ac3: when the local size cannot be known, the copy is recorded as before, not refused."""
         missing = store.begin(self.port, "s1", "manual")  # the call names a file that is not there
-        gone = os.path.join(self.work, "gone", missing["title"] + ".gz")
+        gone = os.path.join(self.work, "gone", missing["title"] + ".xz")
         self.assertEqual(self.upload(missing, self.answer(missing, 9), given=self.named(gone)),
                          [f"The store holds copy 1 of this ledger: {missing['title']}."])
         bare = store.begin(self.port, "s1", "manual")  # the call names no content at all
@@ -217,11 +217,21 @@ class StoreTest(unittest.TestCase):
                          [f"The store holds copy 3 of this ledger: {broken['title']}."])
         self.assertEqual(len(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = 'store.uploaded'")), 3)
 
+    def test_an_xz_copy_is_the_copy_of_its_name(self):
+        """p134.xzcopy.ac3: Drive answering with <name>.db.xz records copy <name>.db as held, as .db.gz does (ac6)."""
+        record = store.begin(self.port, "s1", "manual")
+        packed = record["title"] + ".xz"
+        answer = {"id": "1XzCopyFileId0001", "title": packed}
+        notes = store.uploaded(self.port, Event("PostToolUse", DRIVE, {"title": packed}, "s1", "/w", answer))
+        self.assertEqual(notes, [f"The store holds copy 1 of this ledger: {packed}."])
+        self.assertEqual(store.saved(self.port)["seq"], 1)
+        self.assertEqual(store.unsaved(self.port), [])
+
     def test_a_gzipped_copy_is_the_copy_of_its_name(self):
         """s1.store.gz: Drive answering with <name>.db.gz records copy <name>.db as held; a child copy .db.gz is
         found by the parent's search."""
         record = store.begin(self.port, "s1", "manual")
-        packed = record["title"] + ".gz"
+        packed = record["title"] + ".xz"
         answer = {"id": "1GzCopyFileId0001", "title": packed}
         notes = store.uploaded(self.port, Event("PostToolUse", DRIVE, {"title": packed}, "s1", "/w", answer))
         self.assertEqual(notes, [f"The store holds copy 1 of this ledger: {packed}."])
@@ -238,14 +248,14 @@ class StoreTest(unittest.TestCase):
         second = store.begin(self.port, "s1", "turn-end", now=1,
                              name=lambda seq, ms: layout.short_name("child", "turn-end", ms, seq))
         self.assertEqual((first["name"], second["name"]),
-                         ("child-turn-1970-01-01-0000-1.db.gz", "child-turn-1970-01-01-0000-2.db.gz"))
+                         ("child-turn-1970-01-01-0000-1.db.xz", "child-turn-1970-01-01-0000-2.db.xz"))
         answer = {"id": "1ShortNameFile001", "title": second["name"]}
         event = Event("PostToolUse", DRIVE, {"title": second["name"]}, "s1", "/w", answer)
         self.assertEqual(store.uploaded(self.port, event), [f"The store holds copy 2 of this ledger: {second['name']}."])
         store.uploaded(self.port, event)
         self.assertEqual(len(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = 'store.uploaded'")), 1)
         self.assertEqual((store.saved(self.port)["seq"], store.saved(self.port)["title"]), (2, second["name"]))
-        self.assertEqual(layout.short_name("plan", "plan-close", 0, 7), "plan-close-1970-01-01-0000-7.db.gz")
+        self.assertEqual(layout.short_name("plan", "plan-close", 0, 7), "plan-close-1970-01-01-0000-7.db.xz")
 
     def test_work_is_unsaved_until_a_copy_made_after_it_is_in_the_store(self):
         self.assertEqual(store.unsaved(self.port), [])  # an empty ledger owes nothing

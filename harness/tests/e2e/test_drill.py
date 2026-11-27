@@ -156,7 +156,7 @@ class DrillTest(unittest.TestCase):
         self.assertIn("is delivered", notes[-1])
         code = re.search(r"^  title: harness-fill:([0-9a-f]{12})$", notes[-1], re.M).group(1)  # the upload's tag
         self.assertTrue(fill.kept(self.port, code)["call"]["title"].startswith("parent-close-"))
-        self.assertTrue(list((self.here / ".harness-export").glob("*plan-close*.db.gz")))
+        self.assertTrue(list((self.here / ".harness-export").glob("*plan-close*.db.xz")))
         self.assertNotEqual(self.port.ticket("s1")["state"], "open")
 
 

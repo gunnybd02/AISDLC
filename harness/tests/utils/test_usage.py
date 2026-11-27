@@ -1,7 +1,7 @@
 """Tokens and cost are recorded from a session's transcript (docs/12-ledger.md): one usage row per message and token
 type, once; the offset moves; the session's model and effort; an llm span per message; the retro views give tokens
 and cost from list prices."""
-import gzip
+import lzma
 import json
 import os
 import sqlite3
@@ -129,9 +129,9 @@ class UsageTest(unittest.TestCase):
         into.mkdir()
         with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.folder), store.ENV: "folder-id-123"}):
             copies.make(self.port, "s1", "turn-end", into)  # mid-turn: no Stop hook has read the transcript yet
-        copy, = (into / ".harness-export").glob("*.db.gz")
+        copy, = (into / ".harness-export").glob("*.db.xz")
         plain = self.folder / "copy.db"
-        plain.write_bytes(gzip.decompress(copy.read_bytes()))
+        plain.write_bytes(lzma.decompress(copy.read_bytes()))
         con = sqlite3.connect(plain)
         try:
             self.assertEqual(con.execute("SELECT COUNT(DISTINCT message_id), SUM(tokens) FROM pl_usage WHERE sid = 's1'")

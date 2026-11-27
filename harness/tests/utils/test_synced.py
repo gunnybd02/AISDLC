@@ -82,6 +82,14 @@ class SyncedTest(Scenario):
         self.assertEqual(self.drive_answer([title(seq=9)], parent="1SomeOtherFolder01"), [])  # not a child's folder
         self.assertEqual(self.drive_answer([title(seq=9)], sid="s9"), [])  # not this session's plan
 
+    def test_the_hook_keeps_a_childs_xz_copy_too(self):
+        """p134.xzcopy.ac4: a child's .db.xz copy in the child's folder is found as a .db.gz one is (ac6)."""
+        notes = self.drive_answer([title(), "parent-close-2026-11-22-1030-3.db.xz", "notes.txt"])
+        self.assertEqual(len(notes), 1)
+        self.assertTrue(synced.COPY.match("child-stop-2026-11-22-1030-4.db.xz"))
+        self.assertTrue(synced.COPY.match("child-stop-2026-11-22-1030-4.db.gz"))
+        self.assertFalse(synced.COPY.match("child-stop-2026-11-22-1030-4.db.bz2"))
+
     def test_a_search_in_the_childs_folder_tells_whose_copy_it_is(self):
         """An answer that names no parent: the folder the search names (parentId = ...) is the copy's."""
         given = {"query": f"title contains 'child-' and parentId = '{self.child_folder}'"}
@@ -130,7 +138,7 @@ class SyncedTest(Scenario):
         kept = fill.kept(self.port, code)["call"]
         self.assertTrue(kept["title"].startswith("parent-close-"), kept["title"])
         self.assertIn("sha256:", kept["base64Content"])
-        self.assertTrue(list((here / ".harness-export").glob("*plan-close*.db.gz")))
+        self.assertTrue(list((here / ".harness-export").glob("*plan-close*.db.xz")))
         self.assertNotEqual(self.port.ticket("s1")["state"], "open")
         self.assertFalse(land.ready_to_close(self.port, "s1", FOLDER))  # closed: nothing to close again
 

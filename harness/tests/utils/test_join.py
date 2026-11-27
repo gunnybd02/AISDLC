@@ -1,5 +1,6 @@
 """Part 7, the join (utils/ledger/join.py): ledger copies, gzipped as the store holds them, merge into one memory beside
 the ledger, each row once by its uid or key; a copy of another schema is refused; db_query with memory true reads it."""
+import lzma
 import sqlite3
 import unittest
 
@@ -27,7 +28,7 @@ class JoinTest(unittest.TestCase):
         self.ctx = ActionContext({"ledger": Port(self.ledger)})
 
     def copy_of(self, name, rows):
-        """A real ledger of a session with these pl_logs rows, exported as the store holds it (.db.gz)."""
+        """A real ledger of a session with these pl_logs rows, exported as the store holds it (.db.xz)."""
         db = self.root / name / "harness.db"
         db.parent.mkdir()
         ledger = Ledger.open(db)
@@ -48,8 +49,8 @@ class JoinTest(unittest.TestCase):
         first = snapshot(db, out / "1", {"title": "one__x-001__t__turn-end__c__s1.db", "session": "one"})["path"]
         second = snapshot(db, out / "2", {"title": "one__x-002__t__turn-end__c__s1.db", "session": "one"}, since=200)["path"]
         plain = self.root / "plain.db"
-        import gzip
-        plain.write_bytes(gzip.decompress(open(second, "rb").read()))
+        import lzma
+        plain.write_bytes(lzma.decompress(open(second, "rb").read()))
         con = sqlite3.connect(plain)
         self.assertEqual(sorted(r[0] for r in con.execute("SELECT uid FROM pl_logs")), ["b", "c"])  # the slice
         con.close()
@@ -85,6 +86,29 @@ class JoinTest(unittest.TestCase):
         self.assertIn("no such file", Join().run(self.ctx, {"files": [str(self.root / "none.db.gz")]}))
         with self.assertRaises(ActionError):
             Join().run(self.ctx, {"files": []})
+
+    def test_an_xz_copy_named_bin_joins(self):
+        """p134.xzcopy.ac5: plain_copy unpacks an xz copy by its first bytes, whatever its name (.bin)."""
+        import shutil
+        from pathlib import Path
+        copy = Path(self.copy_of("child", [("u9", "stop")]))
+        self.assertEqual(copy.read_bytes()[:6], b"\xfd7zXZ\x00")
+        as_drive = self.root / "mcp-Google_Drive-blob-2.bin"
+        shutil.copy(copy, as_drive)
+        self.assertEqual(Join().run(self.ctx, {"files": [str(as_drive)]}), "mcp-Google_Drive-blob-2.bin: 2 rows taken")
+
+    def test_an_older_gzip_copy_still_joins(self):
+        """p134.xzcopy.ac6: a .db.gz copy (and a gzip one named .bin) still joins."""
+        import gzip
+        from pathlib import Path
+        copy = Path(self.copy_of("child", [("u9", "stop")]))
+        old = self.root / "child__x-001__t__stop__c__s1.db.gz"
+        old.write_bytes(gzip.compress(lzma.decompress(copy.read_bytes())))
+        self.assertEqual(Join().run(self.ctx, {"files": [str(old)]}), old.name + ": 2 rows taken")
+        other = Path(self.copy_of("kid", [("u8", "stop")]))
+        as_drive = self.root / "blob-3.bin"
+        as_drive.write_bytes(gzip.compress(lzma.decompress(other.read_bytes())))
+        self.assertEqual(Join().run(self.ctx, {"files": [str(as_drive)]}), "blob-3.bin: 2 rows taken")
 
     def test_a_gzipped_copy_named_bin_joins(self):
         """s4.join.gzip-by-content: Drive saves a downloaded copy as .bin."""

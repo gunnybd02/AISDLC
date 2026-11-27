@@ -1,6 +1,6 @@
 """h23.store: a ledger's copy for the store outside the machine is whole, has the pinned schema, and takes the name of
 the store's record; a ledger whose schema drifted is never exported."""
-import gzip
+import lzma
 import hashlib
 import re
 import sqlite3
@@ -32,11 +32,11 @@ class ExportTest(unittest.TestCase):
         copy = snapshot(self.db, self.out, self.record("session-01AB__x-001__t__push__nocommit__s1.db", "session_01AB"))
         path = Path(copy["path"])
         self.assertEqual((path.parent, path.name), (self.out.resolve(), copy["title"]))
-        self.assertEqual(copy["title"], "session-01AB__x-001__t__push__nocommit__s1.db.gz")
+        self.assertEqual(copy["title"], "session-01AB__x-001__t__push__nocommit__s1.db.xz")
         self.assertEqual(copy["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
         self.assertEqual(copy["size"], path.stat().st_size)
         plain = self.root / "plain.db"
-        plain.write_bytes(gzip.decompress(path.read_bytes()))
+        plain.write_bytes(lzma.decompress(path.read_bytes()))
         con = sqlite3.connect(plain)
         self.assertEqual(fingerprint(con), pinned())
         self.assertEqual(con.execute("SELECT uid, body FROM pl_logs").fetchall(), [("u", "b")])
@@ -44,12 +44,21 @@ class ExportTest(unittest.TestCase):
         self.assertLess(copy["size"], plain.stat().st_size)
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), [".gitignore", copy["title"]])  # no plain copy left
 
+    def test_the_copy_is_xz_preset_9_with_its_type(self):
+        """p134.xzcopy.ac1: the copy is <name>.db.xz, lzma preset 9, type application/x-xz, and too big is refused."""
+        copy = snapshot(self.db, self.out, self.record("s9__x-001__a.db", "s9"))
+        raw = Path(copy["path"]).read_bytes()
+        self.assertTrue(copy["title"].endswith(".db.xz"))
+        self.assertEqual(raw[:6], b"\xfd7zXZ\x00")
+        self.assertEqual(export.MIME, "application/x-xz")
+        self.assertTrue(lzma.decompress(raw).startswith(b"SQLite format 3"))
+
     def test_a_copy_too_big_for_one_drive_call_is_refused_with_its_size(self):
         """s1.export.too-big"""
         with mock.patch.object(export, "MOST", 10):
             with self.assertRaises(LedgerError) as e:
                 snapshot(self.db, self.out, self.record("s1__x-001__a.db"))
-        self.assertIn("bytes gzipped, over the 10 one Drive call carries", str(e.exception))
+        self.assertIn("bytes packed (xz), over the 10 one Drive call carries", str(e.exception))
         self.assertEqual([p.name for p in self.out.iterdir()], [".gitignore"])  # nothing is left to upload
 
     def test_an_older_copy_of_the_session_goes_and_git_never_sees_the_folder(self):
@@ -79,7 +88,7 @@ class ExportTest(unittest.TestCase):
         copy = snapshot(self.db, self.out, self.record("s1__x-001__a.db"))
         text = upload_call(copy, "folder-id-123", ("", "plan-folder-456"))
         for line in (f"  title: {copy['title']}", "  parentId: plan-folder-456",
-                     "  contentMimeType: application/gzip", "  disableConversionToGoogleType: true",
+                     "  contentMimeType: application/x-xz", "  disableConversionToGoogleType: true",
                      f"  base64Content: sha256:{copy['sha256']}:{copy['path']}"):
             self.assertIn(line, text.splitlines())
         self.assertNotIn("First find", text)
@@ -131,10 +140,10 @@ class CopyCallTest(unittest.TestCase):
         kept = self.kept(text)
         title = re.search(r"Exported the ledger: (\S+) ", text).group(1)
         self.assertEqual(kept["title"], title)
-        self.assertTrue(title.endswith(".db.gz"))
-        self.assertEqual(kept["contentMimeType"], "application/gzip")
+        self.assertTrue(title.endswith(".db.xz"))
+        self.assertEqual(kept["contentMimeType"], "application/x-xz")
         self.assertIs(kept["disableConversionToGoogleType"], True)
-        self.assertRegex(kept["base64Content"], r"^sha256:[0-9a-f]{64}:.+\.db\.gz$")
+        self.assertRegex(kept["base64Content"], r"^sha256:[0-9a-f]{64}:.+\.db\.xz$")
         self.assertEqual(kept["parentId"], {"storePath": layout.scope_path(None, "turn-end", "")[1]})
 
     def test_a_copy_into_a_folder_given_by_hand_keeps_its_id(self):
@@ -147,13 +156,13 @@ class CopyCallTest(unittest.TestCase):
         """p97.copyfill.ac4: the Stop hook's turn-end copy gives the same short call."""
         text = copies.turn_end(self.port, "s1", str(self.into))
         self.short(text)
-        self.assertEqual(self.kept(text)["contentMimeType"], "application/gzip")
+        self.assertEqual(self.kept(text)["contentMimeType"], "application/x-xz")
 
     def test_a_copy_with_no_session_gives_the_long_call(self):
         """p97.copyfill.ac5: a copy made with no session id gives the long call as before."""
         text = copies.make(self.port, "", "turn-end", self.into)
         self.assertIn("  base64Content: sha256:", text)
-        self.assertIn("  contentMimeType: application/gzip", text)
+        self.assertIn("  contentMimeType: application/x-xz", text)
         self.assertNotIn("  title: harness-fill:", text)  # the upload is said whole (folder-level tags stay as before)
         self.assertIn("  title: session-", text)
 
@@ -171,5 +180,5 @@ class StorefixExportTest(unittest.TestCase):
         Ledger.open(port.path).close()
         with mock.patch("os.getcwd", return_value=str(clone)), mock.patch.dict("os.environ", {store.ENV: "1Root0000000001"}):
             copies.make(port, "s1", "manual", clone)
-        self.assertTrue(any(work.joinpath(".harness-export").glob("*.db.gz")))
+        self.assertTrue(any(work.joinpath(".harness-export").glob("*.db.xz")))
         self.assertFalse(clone.joinpath(".harness-export").exists())

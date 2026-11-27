@@ -60,7 +60,7 @@ class DbQuery(McpAction):
 class Join(McpAction):
     """ledger.join: one memory from ledger copies (utils/ledger/join.py)."""
     block, name, effect = "ledger", "join", WRITE
-    summary = ("Join ledger copies (.db or .db.gz, as downloaded from the store's db/ folder) into one memory beside "
+    summary = ("Join ledger copies (.db, .db.xz or .db.gz, as downloaded from the store's db/ folder) into one memory beside "
                "the ledger, each row once; read it with db_query and memory true")
     args_schema = {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "string"}}},
                    "required": ["files"]}

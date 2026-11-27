@@ -33,6 +33,10 @@ class CopiesTest(unittest.TestCase):
             "INSERT INTO pl_plan_events (plan_id, n, sid, event, rev, step, steps, ref, mirrored, at) "
             "VALUES (?, ?, 's1', 'approved', 1, 0, 0, 0, 0, ?)", (plan, n, at)))
 
+    def test_short_name_is_an_xz_name(self):
+        """p134.xzcopy.ac2: short_name gives <scope>-<why>-<UTC date>-<time>-<number>.db.xz."""
+        self.assertEqual(layout.short_name("child", "handback", 0, 12), "child-handback-1970-01-01-0000-12.db.xz")
+
     def test_ac1_a_session_copy_goes_to_the_project_sessions_folder(self):
         """AC1: scope_path with no plan open gives ('session', [<project>, 'sessions']): session copies go to <project>/sessions/"""
         self.assertEqual(layout.scope_path(None, "turn-end", REPO), ("session", ["AISDLC", "sessions"]))

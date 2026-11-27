@@ -1,7 +1,7 @@
 """Synced: a delegated plan is done only when every child that ended has its database in the store (the user's rule of
 2026-11-16; docs/05b-orchestra-cloud.md). Harness code cannot call Google Drive; the hook can read Drive's own answer.
 So the parent's model searches the store folder, and seen() reads the answer of that search (not the model's words):
-each child copy, "child-<why>-<UTC date>-<time>-<number>.db.gz" (utils/ledger/layout.short_name), is kept on the crew
+each child copy, "child-<why>-<UTC date>-<time>-<number>.db.xz (or .db.gz, older)" (utils/ledger/layout.short_name), is kept on the crew
 entry of the child whose folder holds it (layout.run_path; the folder's id as the hook kept it). That folder is the
 child's own, so the folder tells whose copy it is. A copy older than the child's handback does not count; the name
 says the minute, so a minute of slack.
@@ -26,7 +26,7 @@ from harness.utils.shapes import PlanStore, Ticket
 if TYPE_CHECKING:
     from harness.utils.ledger.recorder import Recorder
 
-COPY = re.compile(r"^child-[a-z-]+-(?P<stamp>\d{4}-\d\d-\d\d-\d{4})-\d+\.db\.gz$")  # layout.short_name of a child
+COPY = re.compile(r"^child-[a-z-]+-(?P<stamp>\d{4}-\d\d-\d\d-\d{4})-\d+\.db\.(?:xz|gz)$")  # layout.short_name of a child
 SLACK_MS = 60 * 1000  # a copy's name says the minute: one minute of slack against the handback
 WAIVER = re.compile(r"^Close plan (?P<draft>pd-[a-z0-9-]+) without the database of (?P<name>[a-z0-9-]+) "
                     r"\[(?P<code>w[0-9a-f]{12})\]\?$")
