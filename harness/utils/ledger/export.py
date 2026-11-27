@@ -3,15 +3,15 @@ it). The copy is made with SQLite's own backup, so a ledger in use copies whole;
 exactly the one schema.sql gives, so every copy a store holds reads the same way. Its name and its record inside the
 ledger are the store's (store.py): <session>__<ledger>-<number>__<UTC time>__<reason>__<newest commit>__s<schema>.db.
 Copies with the same last part have the same schema. An older copy of the same session in the folder is taken away.
-The file uploaded is that copy gzipped, <name>.db.gz: one Drive connector call carries about 3 MB of file, and the
-ledger grows past that; a gzipped copy still over MOST bytes is refused with its size.
+The file uploaded is that copy xz-packed, <name>.db.xz: one Drive connector call carries about 3 MB of file, and the
+ledger grows past that; a xz copy still over MOST bytes is refused with its size.
 
 The copy goes to <the session's working folder>/.harness-export/: the Drive tool reads a file by reference only from
 the folders a session works in (a temp folder is refused). The folder ignores itself for git (its own .gitignore), so
 a copy is never committed with the work."""
 from __future__ import annotations
 
-import gzip
+import lzma
 import hashlib
 import re
 import shutil
@@ -24,9 +24,9 @@ from harness.utils.ledger.store import session_part
 from harness.utils.shapes import ExportCopy, StoreRecord
 
 FOLDER_ID = re.compile(r"^[A-Za-z0-9_-]{10,}$")
-MIME = "application/gzip"
+MIME = "application/x-xz"
 FOLDER = ".harness-export"
-GZ = ".gz"
+GZ = ".xz"
 MOST = 3_000_000  # bytes of a gzipped copy one Drive connector call carries (its limit is about 3.1 MB of files)
 
 
@@ -92,18 +92,18 @@ def snapshot(db_path: str | Path, out_dir: str | Path, record: StoreRecord, sinc
             work.unlink(missing_ok=True)
     if not same:
         raise LedgerError("the ledger's schema is not the harness's (schema.sql): it is not exported")
-    for old in [*out_dir.glob(f"{session}__*.db"), *out_dir.glob(f"{session}__*.db{GZ}")]:
+    for old in [*out_dir.glob(f"{session}__*.db"), *out_dir.glob(f"{session}__*.db{GZ}"), *out_dir.glob(f"{session}__*.db.gz")]:
         old.unlink()
     path = out_dir / (record["title"] + GZ)
     try:
-        with open(work, "rb") as raw, gzip.open(path, "wb", compresslevel=9) as packed:
+        with open(work, "rb") as raw, lzma.open(path, "wb", preset=9) as packed:
             shutil.copyfileobj(raw, packed)
     finally:
         work.unlink(missing_ok=True)
     data = path.read_bytes()
     if len(data) > MOST:
         path.unlink()
-        raise LedgerError(f"the copy is {len(data)} bytes gzipped, over the {MOST} one Drive call carries: it is not "
+        raise LedgerError(f"the copy is {len(data)} bytes packed (xz), over the {MOST} one Drive call carries: it is not "
                           "uploaded; tell the user")
     return {"path": path.resolve().as_posix(), "title": path.name, "sha256": hashlib.sha256(data).hexdigest(),
             "size": len(data)}
@@ -111,7 +111,7 @@ def snapshot(db_path: str | Path, out_dir: str | Path, record: StoreRecord, sinc
 
 def kept_call(copy: ExportCopy, parent: str | dict[str, list[str]]) -> dict[str, Any]:
     """The whole create_file call that uploads a copy, as the harness keeps it (utils/forge/fill.py): the copy's title,
-    gzip, no conversion, its sha256 reference, and parentId: the folder's Drive id, or {"storePath": [...]} for the
+    xz, no conversion, its sha256 reference, and parentId: the folder's Drive id, or {"storePath": [...]} for the
     store folder the path names (the harness puts its id in when Drive's answer records it).
 
     Args:

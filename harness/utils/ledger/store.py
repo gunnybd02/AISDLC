@@ -236,7 +236,7 @@ def uploaded(port: PlanStore, event: Event) -> list[str]:
     if len(parts) < 3 or parts[0] != "mcp" or parts[-1] != "create_file":
         return []
     title = str((event.input or {}).get("title") or "")
-    name = title[:-3] if title.endswith(".db.gz") else title  # a gzipped copy (export.py) is the copy of its name
+    name = title[:-3] if title.endswith((".db.gz", ".db.xz")) else title  # a gzipped copy (export.py) is the copy of its name
     made = port.rows("SELECT key FROM pl_notes WHERE kind = ? AND target = ?", (EXPORT, name)) if title else []
     made = made or (port.rows("SELECT key FROM pl_notes WHERE kind = ? AND text LIKE ? ESCAPE '!' ORDER BY at DESC",
                               (EXPORT, '%"name": ' + re.sub(r"([!%_])", r"!\1", json.dumps(title)) + "%"))

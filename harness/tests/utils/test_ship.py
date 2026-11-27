@@ -215,7 +215,7 @@ class MergeTest(unittest.TestCase):
         self.assertIn("merge commit " + "m" * 12, text)
         self.assertIn("is delivered", text)
         self.assertIn("plan-close", text)
-        self.assertEqual(len(list(self.into.glob("**/*plan-close*.db.gz"))), 1)
+        self.assertEqual(len(list(self.into.glob("**/*plan-close*.db.xz"))), 1)
 
     def test_ac4_red_or_not_green_ci_is_refused_naming_the_failed_checks(self):
         """AC4 (s1.merge.ci-gate): red names the failed checks; running, and a workflow with no run yet, wait;

@@ -124,7 +124,7 @@ class ChildWaitTest(unittest.TestCase):
             with self.subTest(tool=tool):
                 self.assertIn("child.stopped", self.kinds(tool, given))
         for tool, given in (("mcp__harness__run", {"block": "ledger", "action": "export", "effect": "write"}),
-                            ("mcp__Google_Drive__create_file", {"title": "x.db.gz"}),
+                            ("mcp__Google_Drive__create_file", {"title": "x.db.xz"}),
                             ("Read", {"file_path": str(self.repo / "a.py")})):
             with self.subTest(tool=tool):
                 self.assertNotIn("child.stopped", self.kinds(tool, given))

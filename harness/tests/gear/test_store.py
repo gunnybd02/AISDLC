@@ -51,13 +51,13 @@ class StoreGuardTest(unittest.TestCase):
         self.assertIn("Upload it now, once, with the Google Drive tool create_file, exactly", words)
         code = re.search(r"^  title: harness-fill:([0-9a-f]{12})$", words, re.M).group(1)  # the upload's tag, not a folder's
         self.assertIn("sha256:", fill.kept(self.port, code)["call"]["base64Content"])  # the kept call names the copy
-        self.assertEqual(len(list((here / ".harness-export").glob("*turn-end*.db.gz"))), 1)
+        self.assertEqual(len(list((here / ".harness-export").glob("*turn-end*.db.xz"))), 1)
         row = Decide.load(CODE_DIR).rules["store.unsaved"]
         self.assertIn("The harness made the copy: upload it", row["why"])
         held = Verdict("refuse", "why", (Finding("store.unsaved", detail),))
         Act(self.port).run(Event("Stop", "", {"stop_hook_active": False}, "s1", str(here)), {}, held)
         self.assertEqual(self.stop(folder="1AbCdEfGhIjKlMnOpQrSt", cwd=str(here)), [])  # once: no second copy
-        self.assertEqual(len(list((here / ".harness-export").glob("*turn-end*.db.gz"))), 1)
+        self.assertEqual(len(list((here / ".harness-export").glob("*turn-end*.db.xz"))), 1)
 
     def test_no_folder_no_work_or_no_look_never_holds_a_turn(self):
         self.assertEqual(self.stop(folder=""), [])  # the store is off

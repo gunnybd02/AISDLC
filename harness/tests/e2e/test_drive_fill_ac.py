@@ -30,7 +30,7 @@ class DriveFillAcceptanceTest(unittest.TestCase):
         self.repo = git_repo(self, {"a.py": "X = 1\n"})
         self.port = LedgerPort(self.claude_dir)
         self.port.touch_session("s1")
-        self.file = tree(self, {}) / "c.db.gz"
+        self.file = tree(self, {}) / "c.db.xz"
         self.file.write_bytes(DATA)
         self.ref = f"sha256:{hashlib.sha256(DATA).hexdigest()}:{self.file.as_posix()}"
         layout.path_words(self.port, "s1", ["proj"])  # the harness asks for the folder proj; Drive answers it
@@ -41,7 +41,7 @@ class DriveFillAcceptanceTest(unittest.TestCase):
 
     def call(self, path, content):
         """A kept create_file call into the store folder of path, with content."""
-        return {"title": "c.db.gz", "parentId": {"storePath": path}, "contentMimeType": "application/gzip",
+        return {"title": "c.db.xz", "parentId": {"storePath": path}, "contentMimeType": "application/x-xz",
                 "disableConversionToGoogleType": True, "base64Content": content}
 
     def hook(self, given, tool=TOOL):
@@ -72,10 +72,10 @@ class DriveFillAcceptanceTest(unittest.TestCase):
         self.assertEqual(answer.get("permissionDecision"), "deny", answer)
         self.assertIn(self.file.name, answer["permissionDecisionReason"])
         self.assertNotIn("updatedInput", answer)
-        gone = fill.keep(self.port, "s1", "create_file", self.call(["proj"], self.ref.replace("c.db.gz", "none.db.gz")))
+        gone = fill.keep(self.port, "s1", "create_file", self.call(["proj"], self.ref.replace("c.db.xz", "none.db.xz")))
         answer = self.hook({"title": gone})
         self.assertEqual(answer.get("permissionDecision"), "deny", answer)
-        self.assertIn("none.db.gz", answer["permissionDecisionReason"])
+        self.assertIn("none.db.xz", answer["permissionDecisionReason"])
 
     def test_ac4_a_kept_call_with_neither_fills_as_before(self):
         call = {"title": "Orchestra p7: api", "prompt": "the whole brief", "model": sessions.DEFAULT_MODEL,
