@@ -155,9 +155,9 @@ class Spawn(McpAction):
             pr = drafts.open_draft(ctx.ports["plans"], sid, card, unit, ctx.ports["github"])
         except drafts.DraftError as e:
             raise ActionError(str(e)) from e
+        anchor, since = orders.chain_for(ctx.ports["plans"], sid, card["name"])  # the child gets no key, only the anchor
         prompt = briefs.brief(plan, draft, card, sid, unit, fresh.get("note", ""), rounds=limits["rounds"], start=start,
-                              issue=issue, ticket_file=made, pr=pr, cloud=briefs.cloud_id(),
-                              key=orders.key_for(ctx.ports["plans"], sid, card["name"]),
+                              issue=issue, ticket_file=made, pr=pr, cloud=briefs.cloud_id(), anchor=anchor, since=since,
                               locks={p: h for p, h in locked.locked_files(ticket).items()
                                      if p in card.get("acTests", [])},  # the child's harness refuses a drifted test
                               store_path=layout.run_path(tickets.numbered(ticket) or {}, card["name"]),  # stop copy

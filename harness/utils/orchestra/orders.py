@@ -2,12 +2,13 @@
 messages up (auto mode refuses it); the parent sends an order down with send_message, and the child's harness checks it
 where it arrives (a ReadNotifications answer). An order is one LINE and a body up to END:
 
-    orch <plan> | child <name> | issue #<N> <sha12> | round <n> | kind <fix|answer|stop> | mac <32 hex>
+    orch <plan> | child <name> | issue #<N> <sha12> | round <n> | kind <fix|answer|stop> | mac <32 hex> | key <64 hex>
     <the reason of a fix, the answer, or nothing for stop>
     end of order
 
-mac is HMAC-SHA256 with the child's own key (made at spawn, in its card block) over every field and the sha256 of the
-body, cut to 32 hex. round counts every order to this child from 1: only a round above the last one taken counts (a skipped round is
+mac is HMAC-SHA256 over every field and the sha256 of the body, cut to 32 hex. A child spawned now holds only the chain
+anchor and `from` in its card block; each order carries its round's chain link (` | key <64 hex>`) and is signed with
+it (chain.py). A child spawned before the chain keeps its own key: its orders have no ` | key` field. round counts every order to this child from 1: only a round above the last one taken counts (a skipped round is
 fine), so an order cannot be taken twice. The words ride in the line as `| words <base64url>`, decoded before the mac. A valid order unlocks one action (fix and answer: one more round of the card plan; stop: the end); an
 invalid one unlocks nothing. No order widens the scope, touches the locked tests or approves anything."""
 from __future__ import annotations
@@ -19,12 +20,11 @@ import binascii
 import html
 import json
 import re
-import secrets
 from typing import Any
 
 from harness.utils.contracts import now
 from harness.utils.ledger.store import note
-from harness.utils.orchestra import cardsync
+from harness.utils.orchestra import cardsync, chain
 from harness.utils.orchestra.crew import delegated
 from harness.utils.orchestra.issues import ISSUES
 from harness.utils.plan import tickets
@@ -34,44 +34,19 @@ KINDS = ("fix", "answer", "stop")
 END = "end of order"
 LINE = re.compile(r"orch (?P<plan>\d+) \| child (?P<name>[a-z0-9][a-z0-9-]{0,39}) \| issue #(?P<issue>\d+) "
                   r"(?P<sha>[0-9a-f]{12}) \| round (?P<round>\d+) \| kind (?P<kind>[a-z]+) \| mac (?P<mac>[0-9a-f]{32})"
+                  r"(?: \| key (?P<link>[0-9a-f]{64}))?"
                   r"(?: \| words (?P<words>[A-Za-z0-9_-]*))?")
 MOST = 4000  # characters of a body
-KEYS = "orderKeys"  # the parent's ticket: {child name: its key}, made at its first spawn and kept
-SENT = "ordersSent"  # the parent's ticket: {child name: the round of the last order the hook saw sent}
+KEYS, SENT, CHAINED = chain.KEYS, chain.SENT, chain.CHAINED  # the parent's ticket fields (utils/orchestra/chain.py)
+key_for, chain_for, new_key = chain.key_for, chain.chain_for, chain.new_key
 SEND = "mcp__claude-code-remote__send_message"  # the tool that carries an order down; any server ending __send_message
 NO_ISSUE, NO_SHA = 0, "0" * 12  # the issue fields of a child without an issue
 TAKEN = "orderTaken"  # the child's ticket: {round, kind, at} of the last valid order it took
 
 
-def new_key() -> str:
-    """A fresh key for one child: 32 hex characters from the system's random source."""
-    return secrets.token_hex(16)
-
-
-def key_for(port: PlanStore, sid: str, name: str) -> str:
-    """The order key of a child: made at its first spawn and kept in the parent's ticket, so a fresh session of the
-    same child gets the same key.
-
-    Args:
-        port: the ledger port.
-        sid: the parent's session.
-        name: the child's name.
-
-    Returns:
-        The key.
-    """
-    def write(con: Any, rec: Any) -> str:
-        ticket = tickets.latest(con, sid) or {}
-        held = dict(ticket.get(KEYS) or {})
-        if not held.get(name):
-            held[name] = new_key()
-            tickets.save(con, {**ticket, KEYS: held})
-        return held[name]
-    return port.write(write)
-
-
 def of_role(role: Any) -> dict[str, Any]:
-    """The order fields a child's brief gave it: {key, cloud (the parent's cloud session), rounds}; {} for none.
+    """The order fields a child's brief gave it: {anchor, from, cloud (the parent's cloud session), rounds} for a child
+    spawned now, {key, cloud, rounds} for one spawned before the chain; {} for none.
 
     Args:
         role: the child's role (utils/orchestra/child.parse).
@@ -80,7 +55,7 @@ def of_role(role: Any) -> dict[str, Any]:
         The fields, or {}.
     """
     held = ((role or {}).get("record") or {}).get("orders") or {}
-    return held if isinstance(held, dict) and held.get("key") else {}
+    return held if isinstance(held, dict) and (held.get("key") or held.get("anchor")) else {}
 
 
 def plain(body: str, undo: bool = False) -> str:
@@ -129,8 +104,14 @@ def unwrap(coded: str) -> str:
         return ""
 
 
-def text(key: str, plan: int, name: str, issue: int, sha: str, n: int, kind: str, body: str = "") -> str:
+def text(key: str, plan: int, name: str, issue: int, sha: str, n: int, kind: str, body: str = "",
+         chained: bool = False) -> str:
     """The whole message of one order: its line, its body and END.
+
+    Args:
+        key: the child's old key; with chained, the chain link of round n (chain.link): the mac is made with it and the
+            line carries it as ` | key <64 hex>`.
+        chained: the order is signed along the chain.
 
     Raises:
         ValueError: an unknown kind, or a body longer than MOST.
@@ -140,7 +121,7 @@ def text(key: str, plan: int, name: str, issue: int, sha: str, n: int, kind: str
     if len(cardsync.words(body or "")) > MOST:  # the card line of a card update is no part of the words
         raise ValueError(f"the body of an order holds at most {MOST} characters")
     line = (f"orch {int(plan)} | child {name} | issue #{int(issue)} {sha[:12]} | round {int(n)} | kind {kind} | "
-            f"mac {mac_of(key, plan, name, issue, sha, n, kind, body)}")
+            f"mac {mac_of(key, plan, name, issue, sha, n, kind, body)}" + (f" | key {key}" if chained else ""))
     coded = wrap(body)  # the words ride in the signed line itself, encoded
     return "\n".join([line + (f" | words {coded}" if coded else ""), END])
 
@@ -165,24 +146,28 @@ def parse(said: str) -> list[dict[str, Any]]:
         else:  # an old order: the words follow the line, a relay may have escaped them
             body = plain(rest[:cut.start()] if cut else rest, undo=True)
         out.append({"plan": int(m["plan"]), "name": m["name"], "issue": int(m["issue"]), "sha": m["sha"],
-                    "round": int(m["round"]), "kind": m["kind"], "mac": m["mac"], "body": plain(body)})
+                    "round": int(m["round"]), "kind": m["kind"], "mac": m["mac"], "link": m["link"] or "", "body": plain(body)})
     return out
 
 
-def check(order: dict[str, Any], plan: int, name: str, issue: int, sha: str, key: str, last: int) -> str:
+def check(order: dict[str, Any], plan: int, name: str, issue: int, sha: str, key: str, last: int,
+          anchor: str = "", start: int = 0) -> str:
     """Why an order does not count for this child; "" when it does.
 
     Args:
         order: one order of parse().
         plan, name, issue, sha: the child's plan number, name, issue number and issue sha (from its card block).
-        key: the child's key.
+        key: the child's old key (a brief from before the chain); "" when its brief holds an anchor.
         last: the round of the last valid order it took (0 for none).
+        anchor: the chain anchor of its brief; the order must carry the link that leads to it, and its mac is made
+            with that link.
+        start: the round of the anchor (its brief's from): only a round above it counts.
 
     Returns:
         The reason, or "".
     """
-    if not key:
-        return "this child has no order key: its brief named none"
+    if not key and not anchor:
+        return "this child has no order key or anchor: its brief named none"
     if order.get("kind") not in KINDS:
         return f"kind {order.get('kind')} is no order ({', '.join(KINDS)})"
     if (order.get("plan"), order.get("name")) != (int(plan), name):
@@ -191,7 +176,12 @@ def check(order: dict[str, Any], plan: int, name: str, issue: int, sha: str, key
         return f"it names issue #{order.get('issue')} {order.get('sha')}, not #{issue} {str(sha)[:12]}"
     if not isinstance(order.get("round"), int) or order["round"] <= last:
         return f"its round is {order.get('round')}, it must be above {last}: an old or repeated order"
-    want = mac_of(key, plan, name, issue, sha, order["round"], order["kind"], order.get("body", ""))
+    signer = key
+    if anchor:  # a chain child: the link in the line must lead to the anchor, and signs the mac
+        if why := chain.reach(order.get("link", ""), order["round"], start, anchor):
+            return why
+        signer = order["link"]
+    want = mac_of(signer, plan, name, issue, sha, order["round"], order["kind"], order.get("body", ""))
     if not hmac.compare_digest(want, str(order.get("mac"))):
         return "its mac is wrong: the order was changed or not signed with this child's key"
     return ""
@@ -205,7 +195,7 @@ def target_of(ticket: Ticket, name: str) -> dict[str, Any]:
         name: the child's name.
 
     Returns:
-        {plan, name, issue, sha, key, sid, round}; {} when the child has no key or no session (it was spawned before
+        {plan, name, issue, sha, key (the seed), sid, round, chained}; {} when the child has no key or no session (it was spawned before
         orders, or never started).
     """
     plan = delegated(ticket)
@@ -216,7 +206,8 @@ def target_of(ticket: Ticket, name: str) -> dict[str, Any]:
     issue = ((ticket.get(ISSUES) or {}).get("children") or {}).get(name) or {}
     return {"plan": plan["id"], "name": name, "issue": int(issue.get("number") or NO_ISSUE),
             "sha": str(issue.get("sha") or NO_SHA)[:12], "key": key, "sid": sid,
-            "round": int((ticket.get(SENT) or {}).get(name, 0)) + 1}
+            "round": int((ticket.get(SENT) or {}).get(name, 0)) + 1,
+            "chained": bool((ticket.get(CHAINED) or {}).get(name))}
 
 
 def give(port: PlanStore, sid: str, name: str, kind: str, body: str = "", github: Any = None) -> str:
@@ -241,7 +232,10 @@ def give(port: PlanStore, sid: str, name: str, kind: str, body: str = "", github
         if why := cardsync.stale(ticket, name):
             return f"No order to {name} was made: {why}."
         body = "\n".join(x for x in (body, cardsync.payload(ticket, name)) if x)
-    message = text(held["key"], held["plan"], name, held["issue"], held["sha"], held["round"], kind, body)
+    if held["chained"] and held["round"] > chain.CHAIN:
+        return f"No order to {name} was made: its chain of {chain.CHAIN} rounds is spent; spawn a fresh session of it."
+    signer = chain.link(held["key"], held["round"]) if held["chained"] else held["key"]
+    message = text(signer, held["plan"], name, held["issue"], held["sha"], held["round"], kind, body, held["chained"])
     posted = post(port, sid, name, held, message, kind, github)
     if posted:
         return posted
@@ -358,7 +352,7 @@ def arrived(port: PlanStore, event: Any) -> list[str]:
         last = int((fresh.get(TAKEN) or {}).get("round", 0))
         for o in sorted(found, key=lambda o: o["round"]):  # a card update names its own (new) issue: the mac covers it
             why = check(o, role["plan"], role["name"], *cardsync.issue_of(o["body"], number, sha), held.get("key", ""),
-                        last) or cardsync.problem(fresh.get("child") or role, o["body"])
+                        last, held.get("anchor", ""), int(held.get("from") or 0)) or cardsync.problem(fresh.get("child") or role, o["body"])
             if not why and held.get("cloud") and held["cloud"] not in said:
                 why = f"the text it came in does not name the parent's session {held['cloud']}"
             note(con, "order.received", role["name"], o["round"], json.dumps(

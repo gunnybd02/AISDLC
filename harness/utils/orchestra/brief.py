@@ -98,7 +98,8 @@ def card_block(plan: int, card: Card, parent_sid: str, draft: str, unit: dict[st
         issue: its issue {repo, number, url, sha} (utils/orchestra/issues.py); None for none.
         ticket_file: the child's ticket file {title, sha256} in its subtask folder of the store; None for none.
         pr: its draft pull request {repo, number, url} (utils/orchestra/draft.py); None for none.
-        orders: what it checks the parent's orders with, {key, cloud, rounds} (utils/orchestra/orders.py); None.
+        orders: what it checks the parent's orders with, {anchor, from, cloud, rounds} (utils/orchestra/chain.py), or
+            {key, cloud, rounds} for a child spawned before the chain; None.
         locks: the content hash of each locked acceptance test of the card ({path: hash}, locked.locked_files); the
             child's take and push refuse a file that drifted from it.
         store_path: its subtask folder in the store, from the store folder down (layout.plan_path); its stop copy
@@ -115,7 +116,7 @@ def card_block(plan: int, card: Card, parent_sid: str, draft: str, unit: dict[st
             **({"issue": {k: issue.get(k) for k in ("repo", "number", "url", "sha")}} if issue else {}),
             **({"ticket": {k: ticket_file.get(k) for k in ("title", "sha256")}} if ticket_file else {}),
             **({"pr": {k: pr.get(k) for k in ("repo", "number", "url")}} if pr else {}),
-            **({"orders": {k: orders.get(k) for k in ("key", "cloud", "rounds")}} if orders else {}),
+            **({"orders": {k: orders[k] for k in ("key", "anchor", "from", "cloud", "rounds") if k in orders}} if orders else {}),
             **({"locks": dict(locks)} if locks else {}),
             **({"store": {"path": list(store_path)}} if store_path else {}),
             **({"control": {k: control.get(k) for k in ("repo", "number")}} if control else {})}
@@ -138,7 +139,7 @@ def listed(label: str, paths: list[str]) -> str:
 def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, Any] | None = None,
           resume: str = "", *, rounds: int, start: str = "", issue: dict[str, Any] | None = None,
           ticket_file: dict[str, Any] | None = None, pr: dict[str, Any] | None = None, cloud: str = "",
-          key: str = "", locks: dict[str, str] | None = None, store_path: list[str] | None = None,
+          key: str = "", anchor: str = "", since: int = 0, locks: dict[str, str] | None = None, store_path: list[str] | None = None,
           control: dict[str, Any] | None = None) -> str:
     """The first prompt of a child: who it is, its work, how it is approved, that nobody is at its keyboard, its
     permissions, how it asks and hands back, its files and criteria, and the card block.
@@ -159,7 +160,9 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
         ticket_file: the child's ticket file {title, sha256} in its subtask folder of the store; None for none.
         pr: its draft pull request {repo, number, url}; None for none.
         cloud: the parent's cloud session id (cloud_id), named beside parent_sid; "" outside the cloud.
-        key: the child's order key (utils/orchestra/orders.key_for); "" for none.
+        key: the old order key of a child spawned before the chain; "" for none.
+        anchor: the end of the child's order chain (utils/orchestra/chain.py); it signs nothing; "" for none.
+        since: the round of the last order sent before this brief (the chain's "from"): only a later round counts.
         locks: {path: hash} of the card's locked acceptance tests (card_block); None for none.
         store_path: its subtask folder in the store (card_block); None for none.
         control: the parent's control pull request {repo, number, ...}; the card block names it, and the brief says
@@ -244,7 +247,8 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
         permits,
         f"{judged} It may send you back at most {rounds} times; then the user decides.\n" + "\n".join(acs),
         card_block(plan, card, parent_sid, draft, spec, start, issue, ticket_file, pr,
-                   {"key": key, "cloud": cloud, "rounds": rounds} if key else None, locks, store_path, control),
+                   ({"anchor": anchor, "from": int(since), "cloud": cloud, "rounds": rounds} if anchor else
+                    {"key": key, "cloud": cloud, "rounds": rounds} if key else None), locks, store_path, control),
     ]
     return "\n\n".join(p for p in parts if p)
 
