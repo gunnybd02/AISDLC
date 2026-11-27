@@ -58,11 +58,24 @@ class RegisterTest(unittest.TestCase):
         old = self.text.replace("2026-11-18T00:00:00Z", "2026-11-01T00:00:00Z")
         (note,) = self.drive({"content": base64.b64encode(old.encode()).decode()})
         got = hashlib.sha256(old.encode()).hexdigest()
-        self.assertIn(f"the downloaded ticket.csv has sha256 {got}, the brief's has {self.made['sha256']}", note)
-        result = register.ticket_result(self.port, "c1", self.made["title"])
-        self.assertEqual(len(result["problems"]), 1)
-        self.assertIn(got, result["problems"][0])
+        self.assertIn(f"has sha256 {got}, not your brief's {self.made['sha256']}", note)
+        self.assertIsNone(register.ticket_result(self.port, "c1", self.made["title"]))  # not a RESULT: soft
         self.assertEqual(self.drive({"content": "not a ticket"}), [])  # something else is not a ticket
+
+    def test_ac3_take_still_asks_to_register_naming_both_hashes_then_the_right_download_registers(self):
+        """p138.ticketfolder.ac3: AC3: the wrong download is a soft note; take says 'Register first' naming both
+        hashes; the right download then registers."""
+        old = self.text.replace("2026-11-18T00:00:00Z", "2026-11-01T00:00:00Z")
+        got = hashlib.sha256(old.encode()).hexdigest()
+        self.drive({"content": base64.b64encode(old.encode()).decode()})
+        with self.assertRaises(register.RegisterError) as e:
+            register.check(self.port, "c1", "/w", github_of(self.body))
+        text = str(e.exception)
+        self.assertTrue(text.startswith("Register first: "))
+        self.assertIn(got, text)
+        self.assertIn(self.made["sha256"], text)
+        self.drive({"content": base64.b64encode(self.text.encode()).decode()})
+        self.assertTrue(register.check(self.port, "c1", "/w", github_of(self.body)).startswith("Registered"))
 
     def test_the_role_keeps_the_issue_and_the_ticket_file(self):
         self.assertEqual(self.role["record"], {"issue": self.issue, "ticket": self.made})
@@ -277,7 +290,7 @@ class TicketWordsTest(unittest.TestCase):
         self.assertIn(f"2. search_files with the query: title = 'api' and mimeType = '{folder}' and parentId = "
                       "'<the id Drive gave for P7-orders>'.", words)
         self.assertIn("3. search_files with the query: title = 'ticket.csv' and parentId = '<the id Drive gave for "
-                      "api>' and orderBy modifiedTime desc (the newest one is the ticket). 4. download_file_content "
+                      "api>', and orderBy: modifiedTime desc. 4. download_file_content "
                       "with the id of the first file Drive gave.", words)  # p138.ticketfolder.ac2: AC2
         self.assertNotIn("AISDLC", words)  # the project's name may be on many folders
         self.assertEqual(register.ticket_words("pd-x__api__abc.csv", None),
