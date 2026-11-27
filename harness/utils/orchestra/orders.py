@@ -2,12 +2,13 @@
 messages up (auto mode refuses it); the parent sends an order down with send_message, and the child's harness checks it
 where it arrives (a ReadNotifications answer). An order is one LINE and a body up to END:
 
-    orch <plan> | child <name> | issue #<N> <sha12> | round <n> | kind <fix|answer|stop> | mac <32 hex>
+    orch <plan> | child <name> | issue #<N> <sha12> | round <n> | kind <fix|answer|stop> | mac <32 hex> | key <64 hex>
     <the reason of a fix, the answer, or nothing for stop>
     end of order
 
-mac is HMAC-SHA256 with the child's own key (made at spawn, in its card block) over every field and the sha256 of the
-body, cut to 32 hex. round counts every order to this child from 1: only a round above the last one taken counts (a skipped round is
+mac is HMAC-SHA256 over every field and the sha256 of the body, cut to 32 hex. A child spawned now holds only the chain
+anchor and `from` in its card block; each order carries its round's chain link (` | key <64 hex>`) and is signed with
+it (chain.py). A child spawned before the chain keeps its own key: its orders have no ` | key` field. round counts every order to this child from 1: only a round above the last one taken counts (a skipped round is
 fine), so an order cannot be taken twice. The words ride in the line as `| words <base64url>`, decoded before the mac. A valid order unlocks one action (fix and answer: one more round of the card plan; stop: the end); an
 invalid one unlocks nothing. No order widens the scope, touches the locked tests or approves anything."""
 from __future__ import annotations
@@ -33,7 +34,7 @@ KINDS = ("fix", "answer", "stop")
 END = "end of order"
 LINE = re.compile(r"orch (?P<plan>\d+) \| child (?P<name>[a-z0-9][a-z0-9-]{0,39}) \| issue #(?P<issue>\d+) "
                   r"(?P<sha>[0-9a-f]{12}) \| round (?P<round>\d+) \| kind (?P<kind>[a-z]+) \| mac (?P<mac>[0-9a-f]{32})"
-                  r"(?:, key (?P<link>[0-9a-f]{64}))?"
+                  r"(?: \| key (?P<link>[0-9a-f]{64}))?"
                   r"(?: \| words (?P<words>[A-Za-z0-9_-]*))?")
 MOST = 4000  # characters of a body
 KEYS, SENT, CHAINED = chain.KEYS, chain.SENT, chain.CHAINED  # the parent's ticket fields (utils/orchestra/chain.py)
@@ -44,7 +45,8 @@ TAKEN = "orderTaken"  # the child's ticket: {round, kind, at} of the last valid 
 
 
 def of_role(role: Any) -> dict[str, Any]:
-    """The order fields a child's brief gave it: {key, cloud (the parent's cloud session), rounds}; {} for none.
+    """The order fields a child's brief gave it: {anchor, from, cloud (the parent's cloud session), rounds} for a child
+    spawned now, {key, cloud, rounds} for one spawned before the chain; {} for none.
 
     Args:
         role: the child's role (utils/orchestra/child.parse).
@@ -108,7 +110,7 @@ def text(key: str, plan: int, name: str, issue: int, sha: str, n: int, kind: str
 
     Args:
         key: the child's old key; with chained, the chain link of round n (chain.link): the mac is made with it and the
-            line carries it as `, key <64 hex>`.
+            line carries it as ` | key <64 hex>`.
         chained: the order is signed along the chain.
 
     Raises:
@@ -119,7 +121,7 @@ def text(key: str, plan: int, name: str, issue: int, sha: str, n: int, kind: str
     if len(cardsync.words(body or "")) > MOST:  # the card line of a card update is no part of the words
         raise ValueError(f"the body of an order holds at most {MOST} characters")
     line = (f"orch {int(plan)} | child {name} | issue #{int(issue)} {sha[:12]} | round {int(n)} | kind {kind} | "
-            f"mac {mac_of(key, plan, name, issue, sha, n, kind, body)}" + (f", key {key}" if chained else ""))
+            f"mac {mac_of(key, plan, name, issue, sha, n, kind, body)}" + (f" | key {key}" if chained else ""))
     coded = wrap(body)  # the words ride in the signed line itself, encoded
     return "\n".join([line + (f" | words {coded}" if coded else ""), END])
 

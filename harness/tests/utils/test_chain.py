@@ -57,14 +57,14 @@ class Parent(LockedScenario):
         self.assertEqual(orders.check(order(3, chain.link(seed, 3)), *ARGS, "", 0, anchor, since), "")
 
     def test_ac2_an_order_of_round_n_carries_its_link_and_a_mac_made_with_it(self):
-        """AC2: an order of round n carries that round's chain link in its line (, key <64 hex>) and a mac made with
+        """AC2: an order of round n carries that round's chain link in its line ( | key <64 hex>) and a mac made with
         that link"""
         seed = orders.key_for(self.port, "s1", "api")
         orders.chain_for(self.port, "s1", "api")
         link = chain.link(seed, 1)
         message = orders.text(link, *ARGS, 1, "fix", "do it", True)
-        self.assertRegex(message.splitlines()[0], r"\| mac [0-9a-f]{32}, key [0-9a-f]{64}( \||$)")
-        self.assertIn(f", key {link}", message)
+        self.assertRegex(message.splitlines()[0], r"\| mac [0-9a-f]{32} \| key [0-9a-f]{64}( \||$)")
+        self.assertIn(f" | key {link}", message)
         (found,) = orders.parse(message)
         self.assertEqual(found["link"], link)
         self.assertEqual(found["mac"], orders.mac_of(link, *ARGS, 1, "fix", "do it"))

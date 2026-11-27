@@ -68,7 +68,7 @@ def reach(held: str, n: int, start: int, anchor: str) -> str:
     if n > CHAIN:
         return f"its round is {n}: the chain holds {CHAIN} rounds"
     if not isinstance(held, str) or not HEX64.fullmatch(held):
-        return "it carries no chain link (, key <64 hex>) in its line"
+        return "it carries no chain link ( | key <64 hex>) in its line"
     walked = held
     for _ in range(n - start):
         walked = step(walked)
