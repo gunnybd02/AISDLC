@@ -324,5 +324,17 @@ class HandoverTest(unittest.TestCase):
                      "did not change ($0.53, $22.95)"):
             self.assertIn(part, row)
 
+    def test_s1_docs_handover_plan_129_says_it_is_revised_to_prove_plan_128(self):
+        """s1.docs.handover (plan 129): its row (#287) says the plan is revised on purpose to prove plan 128, the two nits it
+        fixes and plan 128's live results; next item 3 no longer lists the AC_WORD nit."""
+        text = read_handover()
+        self.assertIn("| #287 | Plan 129", text)
+        row = text[text.index("| #287 | Plan 129"):]
+        row = row[:row.index("\n")]
+        for part in ("revised once on purpose (rev 2, id 130)", "`AC_WORD =re.compile`", "`SED_RUNS`",
+                     "#285 is on plan 126 ($4.77)", "`plan_status` still prints a revision's id"):
+            self.assertIn(part, row)
+        self.assertNotIn("lacks a space", " ".join(what_comes_next(text).split()))
+
 if __name__ == "__main__":
     unittest.main()

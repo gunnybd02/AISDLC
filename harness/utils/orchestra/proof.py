@@ -26,7 +26,7 @@ from harness.utils.shapes import Card, PlanStore, Ticket
 TEST = "proof.test"  # pl_notes of the parent: target = the test's path, key = its hash, text = it
 PROOF = "proof"  # the ticket's key: {child name: {"AC<n>": {path: hash}}}
 UNLISTED = "the branch files could not be listed (git failed), so nothing was compared"
-AC_WORD =re.compile(r"^\s*AC\s*(\d+)\s*[:.)-]", re.I)
+AC_WORD = re.compile(r"^\s*AC\s*(\d+)\s*[:.)-]", re.I)
 
 
 def tests_by_ac(receipt: dict[str, Any], card: Card) -> dict[int, list[str]]:
