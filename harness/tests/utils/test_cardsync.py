@@ -81,6 +81,51 @@ class Parent(LockedScenario):
         self.assertEqual(cardsync.changed(self.port.ticket("s1")), {})
         self.assertNotIn(cardsync.CARD_TAG, self.sent()[1])
 
+    def mark_fresh(self):
+        """What reject and answer do before they make the order: the child's entry holds a fresh note."""
+        def mark(con, rec):
+            t = plan_tickets.latest(con, "s1")
+            entry = {**t["crew"]["hello"], "fresh": {"note": "n", "words": "w", "url": "", "at": ""}}
+            plan_tickets.save(con, {**t, "crew": {**t["crew"], "hello": entry}})
+        self.port.write(mark)
+
+    def taken(self, kind):
+        """A revision, tickets, the fresh mark, then the order of kind: (its message, the check of the child)."""
+        self.revise()
+        Tickets().run(self.ctx(self.github), {"into": str(self.work)})
+        self.mark_fresh()
+        _, message = self.sent(kind)
+        (order,) = orders.parse(message)
+        found, ticket = cardsync.carried(order["body"]), self.port.ticket("s1")
+        why = orders.check(order, orders.target_of(ticket, "hello")["plan"], "hello", found["issue"]["number"],
+                           found["issue"]["sha"], ticket[orders.KEYS]["hello"], 0)
+        return found, why or cardsync.problem(ticket["crew"]["hello"] and {"name": "hello"}, order["body"])
+
+    def test_an_answer_after_a_revision_carries_the_card(self):
+        """p138.cardride.ac1: AC1: the child is marked fresh as answer does it; the answer's order still carries the
+        new card and issue."""
+        found, why = self.taken("answer")
+        self.assertEqual((found["card"]["change"], why), (NEW["change"], ""))
+        self.assertTrue(found["issue"]["sha"])
+
+    def test_a_fix_after_a_revision_carries_the_card_and_is_taken(self):
+        """p138.cardride.ac2: AC2: reject's fix order carries the new card; AC3: its checks give no reason."""
+        found, why = self.taken("fix")
+        self.assertEqual((found["card"]["ac"], why), (NEW["ac"], ""))
+
+    def test_an_order_without_a_changed_card_carries_none(self):
+        """p138.cardride.ac4: AC4: a fresh-marked child whose card did not change gets no card-sync line."""
+        self.mark_fresh()
+        self.assertNotIn(cardsync.CARD_TAG, self.sent("fix")[1])
+
+    def test_changed_files_stay_short(self):
+        """p138.cardride.ac5: AC5: each changed file has at most 400 lines."""
+        import pathlib
+        root = pathlib.Path(__file__).resolve().parents[3]
+        for f in ("harness/utils/orchestra/cardsync.py", "harness/utils/orchestra/review.py",
+                  "harness/mcp/actions/orchestra_parent.py", "harness/tests/utils/test_cardsync.py"):
+            self.assertLessEqual(len((root / f).read_text().splitlines()), 400, f)
+
     def test_tickets_updates_the_issue_and_the_ticket_row_of_a_changed_card(self):
         """p116.cardsync.ac4: after an approved revision, tickets patches the issue of the changed card with its new
         card, keeps the new block sha, and writes its ticket row with the new files; a second call changes nothing."""
