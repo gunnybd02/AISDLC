@@ -20,7 +20,7 @@ from harness.utils.ledger.store import note
 from harness.utils.ledger.writes import content_hash
 from harness.utils.orchestra import crew
 from harness.utils.orchestra.card import unit_spec
-from harness.utils.orchestra.fetch import same_repo
+from harness.utils.orchestra.fetch import in_unit, on_origin, same_repo  # noqa: F401  (they live in fetch.py)
 from harness.utils.plan import tickets
 from harness.utils.shapes import Card, PlanStore, Ticket
 
@@ -30,38 +30,6 @@ FILE = "lock.file"  # pl_notes of the parent: target = the path as the card name
 
 class LockError(ValueError):
     """The acceptance tests cannot be locked; the message says why."""
-
-
-def in_unit(spec: dict[str, Any], path: str) -> str:
-    """The path of a card's file in its unit's repository.
-
-    Args:
-        spec: the unit's spec {repo, path, ...}.
-        path: the file's path, as the card names it.
-
-    Returns:
-        The path from the top of the repository.
-    """
-    folder = str(spec.get("path") or ".").strip("/")
-    return path if folder in ("", ".") else f"{folder}/{path}"
-
-
-def on_origin(spec: dict[str, Any], repo: str, ref: str) -> bool:
-    """Whether a branch is on the unit's origin.
-
-    Args:
-        spec: the unit's spec.
-        repo: the parent's repository root.
-        ref: the branch.
-
-    Returns:
-        True when the remote has it.
-    """
-    remote = "origin" if same_repo(spec, repo) else spec["repo"]
-    try:
-        return bool(git(repo, "ls-remote", "--heads", remote, ref).strip())
-    except GitError:
-        return False
 
 
 def lock(port: PlanStore, sid: str, units: dict[str, Any]) -> str:

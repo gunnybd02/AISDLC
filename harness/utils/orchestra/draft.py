@@ -1,10 +1,9 @@
 """Draft: the draft pull request of a child (docs/system.md section 13, part 5), the place of its talk with the
 parent (comments, utils/orchestra/talk.py). At spawn, the parent's harness makes the child's branch from the unit's
-base with one start commit "#N <name>: start" that adds the child's locked acceptance tests (utils/orchestra/
-locked.texts; with none it is empty: GitHub opens no pull request without a commit) and opens one draft pull request
-from it into the unit's base; it is kept in the ticket (DRAFTS). There is no plan branch. The parent watches it
+base with one empty start commit "#N <name>: start" (GitHub opens no pull request without a commit) and opens one
+draft pull request from it into the unit's base; it is kept in the ticket (DRAFTS). There is no plan branch. The parent watches it
 (mcp__claude-code-remote__subscribe_pr_activity), so a CI result on any push of the child wakes it: the hook records
-that watch from the tool's answer (watch_seen), and started waits for it when the plan is locked (unwatched). accept
+that watch from the tool's answer (watch_seen), and started waits for it when the child has an issue (unwatched). accept
 makes the draft ready (ready) and merges it into the base."""
 from __future__ import annotations
 
@@ -22,7 +21,7 @@ from harness.utils.ledger.recorder import Recorder
 from harness.utils.orchestra.brief import branch, subject
 from harness.utils.orchestra.fetch import FetchError, put_files
 from harness.utils.orchestra.issues import ISSUES
-from harness.utils.orchestra.locked import LOCK, in_unit, on_origin, texts
+from harness.utils.orchestra.fetch import on_origin
 from harness.utils.plan import tickets
 from harness.utils.shapes import Card, PlanStore, Ticket
 
@@ -39,8 +38,7 @@ class DraftError(ValueError):
 
 
 def open_draft(port: PlanStore, sid: str, card: Card, unit: dict[str, Any], github: Callable[..., Any]) -> dict[str, Any]:
-    """The child's draft pull request into its unit's base: opened once, after the start commit that adds the child's
-    locked tests (empty when it has none), and kept. Every child gets one.
+    """The child's draft pull request into its unit's base: opened once, after its empty start commit, and kept. Every child gets one.
 
     Args:
         port: the ledger port.
@@ -53,29 +51,24 @@ def open_draft(port: PlanStore, sid: str, card: Card, unit: dict[str, Any], gith
         The draft {repo, number, url, node}.
 
     Raises:
-        DraftError: a locked plan's child with no issue yet, no repository URL, the start commit cannot be pushed, or
+        DraftError: no repository URL, the start commit cannot be pushed, or
             GitHub refuses.
     """
     ticket, name = port.ticket(sid), card["name"]
     held = (ticket.get(DRAFTS) or {}).get(name)
     if held:
         return dict(held)
-    lock = bool(ticket.get(LOCK))
     issue = ((ticket.get(ISSUES) or {}).get("children") or {}).get(name) or {}
-    if lock and not issue:
-        raise DraftError(f"{name} has no issue yet: lock, then tickets, then spawn")
     into = unit.get("base") or "main"
-    tests = {in_unit(unit, p): text for p, text in texts(port, ticket).items() if p in card.get("acTests", [])}
     plan, root = ticket["plan"], top(ticket["plan"]["root"]) or ""
     url = unit.get("repo") or (git(root, "config", "--get", "remote.origin.url").strip() if root else "")
     ref, number = branch(tickets.number(ticket), name), issue.get("number")
     if not on_origin(unit, root, ref):
         message = (f"{subject(number, name, 'start') if number else name + ': start'}\n\nThe orchestrator made this "
-                   f"branch from {into} so its draft pull request could open"
-                   + ("; it adds the locked acceptance tests." if tests else "; it changes no file.")
+                   f"branch from {into} so its draft pull request could open; it changes no file."
                    + (f" Issue #{number}: {issue.get('url')}" if number else ""))
         try:
-            put_files(unit, root, into, tests, message, target=ref)  # GitHub needs a commit to open the draft
+            put_files(unit, root, into, {}, message, target=ref)  # GitHub needs a commit to open the draft
         except FetchError as e:
             raise DraftError(f"the start commit of {name} was not pushed: {str(e)[-300:]}") from e
     try:
@@ -250,17 +243,16 @@ def child_watch_seen(port: PlanStore, event: Event, role: dict[str, Any], slug: 
 
 
 def unwatched(ticket: Ticket, name: str) -> str:
-    """Why a child of a plan with locked tests may not be recorded as started yet: its draft is not watched.
+    """Why a child with an issue may not be recorded as started yet: its draft is not watched.
 
     Args:
         ticket: the parent's ticket.
         name: the child's name.
 
     Returns:
-        The refusal with the call to make; "" when the plan has neither a lock nor an issue for this child (a child
-        registered by its issue with no lock is held to the watch too), or the draft is watched.
+        The refusal with the call to make; "" when the plan has no issue for this child, or the draft is watched.
     """
-    if not ticket.get(LOCK) and not ((ticket.get(ISSUES) or {}).get("children") or {}).get(name):
+    if not ((ticket.get(ISSUES) or {}).get("children") or {}).get(name):
         return ""
     held = (ticket.get(DRAFTS) or {}).get(name)
     if not held:

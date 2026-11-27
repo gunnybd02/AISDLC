@@ -1,6 +1,6 @@
-"""Sessions part 5, the draft pull request (utils/orchestra/draft.py): for a plan with locked tests, spawn makes the
-child's branch from the base with one start commit that adds its locked tests, opens one draft pull request into the
-base (a fake GitHub here, a real origin), and gives the call that watches it."""
+"""Sessions part 5, the draft pull request (utils/orchestra/draft.py): spawn makes the child's branch from the base with
+one empty start commit, opens one draft pull request into the base (a fake GitHub here, a real origin), and gives the
+call that watches it. The plan is registered by its issues alone."""
 import json
 import unittest
 
@@ -35,7 +35,7 @@ class FakeGitHub:
 
 
 class DraftScenario(LockedScenario):
-    """A locked plan whose child has its issue and has not started yet."""
+    """A plan whose child has its issue and has not started yet."""
 
     def setUp(self):
         super().setUp()
@@ -55,22 +55,18 @@ class DraftScenario(LockedScenario):
 
 
 class DraftTest(DraftScenario):
-    def test_spawn_opens_one_draft_after_a_start_commit_and_gives_the_watch_call(self):
-        """s6.start.tests: the start commit is cut from the base and adds the locked tests (the parent's copy, from
-        the ledger); then one draft into the base, kept. No plan branch."""
+    def test_spawn_opens_one_draft_after_an_empty_start_commit_and_gives_the_watch_call(self):
+        """p141.lockparent.ac4: AC4: the start commit is cut from the base and is always empty; then one draft into
+        the base, kept. No plan branch. The brief holds no locks."""
         text = self.spawn()
         ref, into = f"orch/p{self.plan}/hello", "work"
         self.assertEqual(git(self.origin, "log", "--format=%s", f"{into}..{ref}").splitlines(), ["#41 hello: start"])
-        self.assertEqual(git(self.origin, "show", "--name-only", "--format=", ref).split(),
-                         ["orch-probe/test_hello_ac.py"])  # the locked test, nothing else (no .harness file)
-        from harness.tests.utils.test_review import AC_TEST
-        self.assertEqual(git(self.origin, "show", f"{ref}:orch-probe/test_hello_ac.py"), AC_TEST)
-        from harness.utils.orchestra import locked
+        self.assertEqual(git(self.origin, "show", "--name-only", "--format=", ref).split(), [])  # empty
         from harness.utils.orchestra.brief import CARD_CLOSE, CARD_OPEN
         prompt = json.loads(text[text.index("\n{") + 1:])["prompt"]
         block = json.loads(prompt[prompt.index(CARD_OPEN) + len(CARD_OPEN):prompt.index(CARD_CLOSE)])
-        self.assertEqual(block["locks"], locked.locked_files(self.port.ticket("s1")))  # the hashes the child guards
-        self.assertEqual(list(block["locks"]), ["orch-probe/test_hello_ac.py"])
+        self.assertNotIn("locks", block)  # p141.lockparent.ac2: AC2: the brief holds no locks
+        self.assertNotIn("locked", prompt)
         self.assertIn("Issue #41: https://github.com/o/r/issues/41", git(self.origin, "log", "-1", "--format=%B", ref))
         (method, path, fields), = self.github.pulls()
         self.assertEqual((method, path), ("POST", "repos/o/r/pulls"))
@@ -85,13 +81,12 @@ class DraftTest(DraftScenario):
         self.assertEqual(len(self.github.pulls()), 1)
         self.assertEqual(len(git(self.origin, "log", "--format=%s", f"{into}..{ref}").splitlines()), 1)
 
-    def test_a_child_of_a_plan_without_locked_tests_gets_a_draft_into_its_base(self):
-        """s2.start.empty: no lock and no issue: the empty start is "<name>: start" and the draft goes into the base."""
+    def test_a_child_with_no_issue_gets_a_draft_into_its_base(self):
+        """s2.start.empty: no issue: the empty start is "<name>: start" and the draft goes into the base."""
         from harness.tests.utils.test_review import LOCKED_UNITS
         from harness.utils.orchestra.issues import ISSUES
-        from harness.utils.orchestra.locked import LOCK
         ticket = self.port.ticket("s1")
-        self.port.write(lambda con, rec: plan_tickets.save(con, {**ticket, LOCK: {}, ISSUES: {}}))
+        self.port.write(lambda con, rec: plan_tickets.save(con, {**ticket, ISSUES: {}}))
         card = {"name": "hello", "goal": "Add a hello module", "change": ["hello.py"]}
         pr = draft.open_draft(self.port, "s1", card, LOCKED_UNITS["probe"], self.github)
         ref = f"orch/p{self.plan}/hello"
@@ -101,6 +96,23 @@ class DraftTest(DraftScenario):
         self.assertEqual((fields["head"], fields["base"], fields["draft"]), (ref, "work", True))
         self.assertNotIn("issue", fields["body"])
         self.assertEqual(pr["number"], 5)
+
+    def test_a_plan_is_registered_by_its_issues_alone(self):
+        """p141.lockparent.ac4: AC4: draft.unwatched reads the issues alone, never ticket[lock]."""
+        ticket = self.port.ticket("s1")
+        self.assertIn("has no draft pull request yet", draft.unwatched(ticket, "hello"))  # an issue registers it
+        self.assertEqual(draft.unwatched({**ticket, "lock": {"units": []}, draft.ISSUES: {}}, "hello"), "")
+        import inspect
+        self.assertNotIn("LOCK", inspect.getsource(draft))
+
+    def test_in_unit_and_on_origin_live_in_fetch_and_locked_takes_them_from_there(self):
+        """p141.lockparent.ac5: AC5: fetch.py owns in_unit and on_origin; locked.py (register.py's import) re-exports."""
+        from harness.utils.orchestra import fetch, locked
+        self.assertIs(locked.in_unit, fetch.in_unit)
+        self.assertIs(locked.on_origin, fetch.on_origin)
+        self.assertIs(draft.on_origin, fetch.on_origin)
+        self.assertEqual(fetch.in_unit({"path": "u/"}, "a.py"), "u/a.py")
+        self.assertEqual(fetch.in_unit({"path": "."}, "a.py"), "a.py")
 
     def watch(self, response, number=5, repo="r"):
         """The hook's Act on the answer of the watch call in the parent's session."""

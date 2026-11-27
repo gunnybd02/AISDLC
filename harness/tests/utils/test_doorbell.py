@@ -383,7 +383,7 @@ class WaitingCiTest(review_tests.LockedScenario):
         self.hand_back()
         self.gh.draft = True
         ready_calls = lambda: [c for c in self.gh.calls if c[1] == "graphql" or "ready_for_review" in c[1]]
-        with mock.patch("harness.utils.orchestra.review.rerun") as rerun:
+        with mock.patch("harness.utils.orchestra.proof.rerun") as rerun:
             with self.assertRaisesRegex(review.ReviewError, "it is ready now"):
                 self.check()
             self.assertFalse(self.gh.draft)

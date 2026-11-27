@@ -41,6 +41,38 @@ def same_repo(unit: dict[str, Any], repo: str) -> bool:
     return norm(origin) == norm(unit["repo"])
 
 
+def in_unit(spec: dict[str, Any], path: str) -> str:
+    """The path of a card's file in its unit's repository.
+
+    Args:
+        spec: the unit's spec {repo, path, ...}.
+        path: the file's path, as the card names it.
+
+    Returns:
+        The path from the top of the repository.
+    """
+    folder = str(spec.get("path") or ".").strip("/")
+    return path if folder in ("", ".") else f"{folder}/{path}"
+
+
+def on_origin(spec: dict[str, Any], repo: str, ref: str) -> bool:
+    """Whether a branch is on the unit's origin.
+
+    Args:
+        spec: the unit's spec.
+        repo: the parent's repository root.
+        ref: the branch.
+
+    Returns:
+        True when the remote has it.
+    """
+    remote = "origin" if same_repo(spec, repo) else spec["repo"]
+    try:
+        return bool(git(repo, "ls-remote", "--heads", remote, ref).strip())
+    except GitError:
+        return False
+
+
 @contextmanager
 def checkout(unit: dict[str, Any], repo: str, ref: str) -> Iterator[str]:
     """A temporary checkout of a branch of the unit's repository, removed afterwards: a detached worktree of the

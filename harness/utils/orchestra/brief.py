@@ -83,8 +83,7 @@ def child_subject(role: dict[str, Any], what: str) -> str:
 def card_block(plan: int, card: Card, parent_sid: str, draft: str, unit: dict[str, Any] | None = None,
                start: str = "", issue: dict[str, Any] | None = None, ticket_file: dict[str, Any] | None = None,
                pr: dict[str, Any] | None = None, orders: dict[str, Any] | None = None,
-               locks: dict[str, str] | None = None, store_path: list[str] | None = None,
-               control: dict[str, Any] | None = None) -> str:
+               store_path: list[str] | None = None, control: dict[str, Any] | None = None) -> str:
     """The card as the child's harness reads it: one JSON object between CARD_OPEN and CARD_CLOSE.
 
     Args:
@@ -100,8 +99,6 @@ def card_block(plan: int, card: Card, parent_sid: str, draft: str, unit: dict[st
         pr: its draft pull request {repo, number, url} (utils/orchestra/draft.py); None for none.
         orders: what it checks the parent's orders with, {anchor, from, cloud, rounds} (utils/orchestra/chain.py), or
             {key, cloud, rounds} for a child spawned before the chain; None.
-        locks: the content hash of each locked acceptance test of the card ({path: hash}, locked.locked_files); the
-            child's take and push refuse a file that drifted from it.
         store_path: its subtask folder in the store, from the store folder down (layout.plan_path); its stop copy
             goes there. None for none.
         control: the parent's control pull request; the block keeps {repo, number} as "control". None for none.
@@ -117,7 +114,6 @@ def card_block(plan: int, card: Card, parent_sid: str, draft: str, unit: dict[st
             **({"ticket": {k: ticket_file.get(k) for k in ("title", "sha256")}} if ticket_file else {}),
             **({"pr": {k: pr.get(k) for k in ("repo", "number", "url")}} if pr else {}),
             **({"orders": {k: orders[k] for k in ("key", "anchor", "from", "cloud", "rounds") if k in orders}} if orders else {}),
-            **({"locks": dict(locks)} if locks else {}),
             **({"store": {"path": list(store_path)}} if store_path else {}),
             **({"control": {k: control.get(k) for k in ("repo", "number")}} if control else {})}
     return "\n".join([CARD_OPEN, json.dumps(body, ensure_ascii=False, sort_keys=True), CARD_CLOSE])
@@ -139,7 +135,7 @@ def listed(label: str, paths: list[str]) -> str:
 def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, Any] | None = None,
           resume: str = "", *, rounds: int, start: str = "", issue: dict[str, Any] | None = None,
           ticket_file: dict[str, Any] | None = None, pr: dict[str, Any] | None = None, cloud: str = "",
-          key: str = "", anchor: str = "", since: int = 0, locks: dict[str, str] | None = None, store_path: list[str] | None = None,
+          key: str = "", anchor: str = "", since: int = 0, store_path: list[str] | None = None,
           control: dict[str, Any] | None = None) -> str:
     """The first prompt of a child: who it is, its work, how it is approved, that nobody is at its keyboard, its
     permissions, how it asks and hands back, its files and criteria, and the card block.
@@ -163,7 +159,6 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
         key: the old order key of a child spawned before the chain; "" for none.
         anchor: the end of the child's order chain (utils/orchestra/chain.py); it signs nothing; "" for none.
         since: the round of the last order sent before this brief (the chain's "from"): only a later round counts.
-        locks: {path: hash} of the card's locked acceptance tests (card_block); None for none.
         store_path: its subtask folder in the store (card_block); None for none.
         control: the parent's control pull request {repo, number, ...}; the card block names it, and the brief says
             orders come as reviews; None for none.
@@ -186,14 +181,8 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
               if issue else "")
     name, spec = card["name"], unit or dict(HOME_SPEC)
     parent = f"{cloud} (harness id {parent_sid})" if cloud and cloud != parent_sid else parent_sid
-    into, locked = start or spec["base"], list(card.get("acTests", []))
-    held = (f"Acceptance tests (locked): {', '.join(locked)}. The orchestrator wrote them; its start commit put them on "
-            f"your branch, cut from {into}. Make them pass and never change them: the harness refuses an edit, and "
-            "take and push refuse a test that differs from its locked hash. The orchestrator runs its own copy."
-            ) if locked else ""
-    judged = ("The orchestrator reads no code: it checks that the locked acceptance tests are unchanged on your branch "
-              "and runs them, and only them, with your unit's test command." if locked else
-              "The orchestrator reads no code: it checks that each criterion has a registered behaviour whose "
+    into = start or spec["base"]
+    judged = ("The orchestrator reads no code: it checks that each criterion has a registered behaviour whose "
               "description starts with \"AC<n>:\" and runs its tests again.")
     where = f"the unit {card['unit']}" + (f", in the folder {spec['path']} of its repository" if spec["path"] != "."
                                           else "")
@@ -201,9 +190,7 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
             else "Never push another branch, never merge; no merge request is approved for you.")
     common = ("A test file is one in a tests, test or __tests__ folder, or named test_*, *_test.*, *.test.* or "
               "*.spec.*. A code file outside your card's change is refused: the harness refuses that edit.")
-    permits = (f"Those locked acceptance tests are never changed. You may write and change the other test files of "
-               f"your unit. {common}" if locked else
-               f"You may write and change any test file of your unit with no question. {common}")
+    permits = f"You may write and change any test file of your unit with no question. {common}"
     acs = [f"AC{n}: {a}  (behaviour {behaviour_id(plan, name, n)})" for n, a in enumerate(card["ac"], 1)]
     parts = [
         f"You are {HEAD.format(name=name, plan=plan)}, approved by the user in the orchestrator session {parent}.",
@@ -214,7 +201,6 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
         f"branch becomes a pull request into {into}.",
         record,
         spoken,
-        held,
         "How you are approved: the user approved your card with the parent plan. First call "
         "run('orchestra', 'take'); it opens your card plan. Never present a plan of your own.",
         "Nobody is at this keyboard: never call AskUserQuestion and never wait for an approval form.",
@@ -248,7 +234,7 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
         f"{judged} It may send you back at most {rounds} times; then the user decides.\n" + "\n".join(acs),
         card_block(plan, card, parent_sid, draft, spec, start, issue, ticket_file, pr,
                    ({"anchor": anchor, "from": int(since), "cloud": cloud, "rounds": rounds} if anchor else
-                    {"key": key, "cloud": cloud, "rounds": rounds} if key else None), locks, store_path, control),
+                    {"key": key, "cloud": cloud, "rounds": rounds} if key else None), store_path, control),
     ]
     return "\n\n".join(p for p in parts if p)
 

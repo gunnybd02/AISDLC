@@ -20,7 +20,7 @@ PINNED = {
     "plan.step_done": WRITE, "plan.step_skip": WRITE, "plan.plan_close": READ,
     "verify.run": WRITE,
     "git.run": WRITE, "git.commit": WRITE, "git.push": WRITE, "git.mr_open": WRITE,
-    "orchestra.lock": WRITE, "orchestra.tickets": WRITE, "orchestra.spawn": WRITE, "orchestra.started": WRITE, "orchestra.status": READ, "orchestra.take": WRITE,
+    "orchestra.tickets": WRITE, "orchestra.spawn": WRITE, "orchestra.started": WRITE, "orchestra.status": READ, "orchestra.take": WRITE,
     "orchestra.push": WRITE, "orchestra.question": WRITE, "orchestra.handback": WRITE, "orchestra.check": WRITE,
     "orchestra.accept": WRITE, "orchestra.reject": WRITE, "orchestra.answer": WRITE, "orchestra.forget": WRITE,
     "orchestra.read": READ, "orchestra.close": WRITE, "orchestra.release": WRITE, "orchestra.remove": WRITE,
@@ -36,6 +36,17 @@ def entries():
 class ActionRegistryTest(unittest.TestCase):
     def test_the_actions_of_the_server_are_the_pinned_ones(self):
         self.assertEqual({f"{b}.{n}": cls.effect for b, n, cls in entries()}, PINNED)
+
+    def test_the_lock_action_is_gone_from_the_actions_and_their_rules(self):
+        """p141.lockparent.ac1: AC1: no orchestra.lock in the actions or their rules; tickets locks nothing first."""
+        import inspect
+        import json
+        from harness.mcp.actions import orchestra
+        self.assertNotIn("orchestra.lock", {f"{b}.{n}" for b, n, _ in entries()})
+        rules = json.loads((CODE_DIR / "harness" / "gear" / "rules" / "actions.json").read_text(encoding="utf-8"))["rules"]
+        self.assertEqual([r["code"] for r in rules if "orchestra.lock" in r["code"]], [])
+        self.assertNotIn("locked", inspect.getsource(orchestra.Tickets))
+        self.assertNotIn("locked", inspect.getsource(orchestra.Spawn))
 
     def test_each_action_matches_its_entry(self):
         self.assertEqual(action_problems(entries()), [])

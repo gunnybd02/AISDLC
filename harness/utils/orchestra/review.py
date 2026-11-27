@@ -19,12 +19,12 @@ from harness.utils.contracts import now
 from harness.utils.git.facts import top
 from harness.utils.git.github import GitHubError
 from harness.utils.git.run import git, run_git
-from harness.utils.orchestra import crew, locked, proof, talk
+from harness.utils.orchestra import crew, proof, talk
 from harness.utils.orchestra.brief import branch
 from harness.utils.orchestra.card import card_of, unit_spec
 from harness.utils.orchestra.doorbell import NONE, WAITING, ci_state
 from harness.utils.orchestra.draft import DRAFTS, ready
-from harness.utils.orchestra.fetch import TAIL, checkout, git_or_empty, rerun
+from harness.utils.orchestra.fetch import TAIL, checkout, git_or_empty
 from harness.utils.plan import tickets
 from harness.utils.shapes import Card, CrewEntry, PlanStore, Ticket
 
@@ -181,9 +181,8 @@ def merged_with(folder: str, base: str) -> str:
 def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: list[str], github: Callable[..., Any],
           timeout_min: int = 10) -> str:
     """Check a handed-back child: its handback comment (the receipt) at the head of its pull request, the project's CI
-    (gate), then its branch merged with the newest base (merged_with) and the tests run there: for a card with locked
-    acceptance tests (acTests) the parent's OWN copy (a changed copy on the branch is named and red), for any other
-    card the coverage of its criteria and its registered tests.
+    (gate), then its branch merged with the newest base (merged_with) and the tests run there: the coverage of each
+    criterion by a registered behaviour, and the tests that proved each (utils/orchestra/proof.py).
 
     Args: the ledger port, the parent's session, the child's name, the declared units by name, the config's test
     command (the home's, for a home child), the GitHub call, the minutes each test run may take (1 to 30).
@@ -212,35 +211,24 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
     if entry.get("sentBackAt") and int(receipt.get("at", 0)) <= int(entry["sentBackAt"]):
         raise ReviewError(f"{name} has not handed back since it was sent back")
     gate(port, sid, name, card, entry, (ticket.get(DRAFTS) or {}).get(name) or entry.get("pr") or {}, said, github)
-    into, own = unit.get("base", "main"), locked.texts(port, ticket)  # own: the parent's copy, from the ledger
+    into = unit.get("base", "main")
     with checkout(unit, repo, ref) as folder:
         if said.get("sha") != git(folder, "rev-parse", "HEAD").strip():
             raise ReviewError(f"the tip of {ref} is not its receipt's commit: the receipt does not describe the code "
                               "after it")
         dirty = list(receipt.get("uncommitted") or [])
         root = folder if unit.get("path", ".") in ("", ".") else str(Path(folder) / unit["path"])
-        touched = locked.changed(root, ticket, card) if card.get("acTests") else []
-        by_ac = {} if card.get("acTests") else proof.tests_by_ac(receipt, card)
-        by_ac and proof.keep(port, sid, name, root, by_ac)  # no locked test: keep what proved each AC
-        base_sha, bad = merged_with(folder, into), {}
-        older = [] if card.get("acTests") else proof.older(folder, base_sha, said["sha"], str(unit.get("path", ".")))
-        out = proof.outside(folder, base_sha, said["sha"], card, str(unit.get("path", ".")))  # locked or not
-        if card.get("acTests"):  # the parent's own copy judges it, whatever the branch holds
-            for test in card["acTests"]:
-                (Path(root) / test).write_text(own[test], encoding="utf-8")
-            missing, (ok, tail) = [], rerun(root, command, list(card["acTests"]), int(timeout_min) * 60)
-        else:
-            missing = covered(receipt, card)
-            ok, bad, tail = proof.judge(root, command, by_ac, older, int(timeout_min) * 60)
-    green = ok and not missing and not dirty and not touched and not out and receipt.get("verify") == "ok"
+        by_ac = proof.tests_by_ac(receipt, card)
+        by_ac and proof.keep(port, sid, name, root, by_ac)  # keep what proved each AC
+        base_sha = merged_with(folder, into)
+        older = proof.older(folder, base_sha, said["sha"], str(unit.get("path", ".")))
+        out = proof.outside(folder, base_sha, said["sha"], card, str(unit.get("path", ".")))
+        missing = covered(receipt, card)
+        ok, bad, tail = proof.judge(root, command, by_ac, older, int(timeout_min) * 60)
+    green = ok and not missing and not dirty and not out and receipt.get("verify") == "ok"
     place = f"in the {unit.get('path', '.')} folder of {ref} merged with the newest {into}: {'green' if ok else 'RED'}."
-    if card.get("acTests"):
-        state = "CHANGED on the branch (red; the parent's own copy ran): " + ", ".join(touched) if touched else "unchanged"
-        how = "they run alone" if any("{test}" in w for w in command) else "the unit's suite, which holds them, runs"
-        lines = [f"The locked acceptance tests are {state}; {how} {place}"]
-    else:
-        lines = [f"AC {len(card['ac']) - len(missing)} of {len(card['ac'])} covered by a registered behaviour; the "
-                 f"tests run again {place}"] + proof.lines(bad, older, command)
+    lines = [f"AC {len(card['ac']) - len(missing)} of {len(card['ac'])} covered by a registered behaviour; the "
+             f"tests run again {place}"] + proof.lines(bad, older, command)
     lines += [f"missing: AC{n}" for n in missing] + [f"uncommitted at handback: {f}" for f in dirty]
     lines += [f"outside its card: {p}" for p in out]
     lines += [] if receipt.get("verify") == "ok" else [f"the child's own verify was {receipt.get('verify')}"]

@@ -1,10 +1,8 @@
 """orchestra: the parent's side of a delegated plan (docs/05-orchestra.md, for the cloud as docs/05b-orchestra-cloud.md
 says). The user approved the plan with its children once, in the form; these actions start the children.
 
-- lock: the acceptance tests the cards name (acTests), written by the parent, their text and hashes kept in the
-  ledger (utils/orchestra/locked.py); each child's start commit adds them; spawn needs it for a card with acTests.
-- tickets: locks the acceptance tests first when they are not locked yet, then one GitHub issue per child with a
-  machine block and its hash, and the ticket file (utils/orchestra/issues.py).
+- tickets: one GitHub issue per child with a machine block and its hash, and the ticket file
+  (utils/orchestra/issues.py).
 - spawn {name}: the brief of a child and the create_session call that opens it, on the model type its card names
   (sonnet when none), which the user approved with the plan: spawn keeps that exact call's pass, so no second form is
   asked (utils/forge/sessions.plan_pass). Harness code cannot open a cloud session; the model does, then gives the new
@@ -35,14 +33,14 @@ from harness.utils.forge import fill, sessions
 from harness.utils.git.run import GitError, git
 from harness.utils.ledger import layout, store
 from harness.utils.orchestra import brief as briefs
-from harness.utils.orchestra import autopilot, crew, issues, locked, orders, register, work
+from harness.utils.orchestra import autopilot, crew, issues, orders, register, work
 from harness.utils.orchestra import draft as drafts  # draft is also the desk id of a plan here
 from harness.utils.orchestra.card import card_of, in_force, model_of, plan_units, unit_spec
 from harness.utils.plan import tickets
 from harness.utils.plan.item_checks import run_limits
 from harness.utils.shapes import PlanStore, Ticket
 
-ACTIONS = [("orchestra.lock", "Lock"), ("orchestra.tickets", "Tickets"), ("orchestra.spawn", "Spawn"),
+ACTIONS = [("orchestra.tickets", "Tickets"), ("orchestra.spawn", "Spawn"),
            ("orchestra.started", "Started"),
            ("orchestra.status", "Status"),
            ("orchestra.take", "Take"), ("orchestra.push", "Push"), ("orchestra.question", "Question"),
@@ -140,16 +138,11 @@ class Spawn(McpAction):
             raise ActionError(f"{card['name']}'s card names the session {card['session']!r} to adopt; adopting an open "
                               "session is not built yet: revise the card without session, or start it by hand")
         ticket = ctx.ports["plans"].ticket(sid)
-        waiting = locked.unlocked(ticket, card)
-        if waiting:
-            raise ActionError(f"{card['name']}'s acceptance tests are not locked yet ({', '.join(waiting)}): write them, "
-                              "then run('orchestra', 'lock', {}) before any child starts")
         unit = unit_spec(card, plan_units(own, ctx.ports["units"]()))
         url = unit["repo"] or source_url(ticket["plan"].get("root") or os.getcwd())
         fresh = ((ticket.get("crew") or {}).get(card["name"]) or {}).get("fresh") or {}
-        start = ""  # no plan branch: every child starts from its unit's base, its tests in its start commit
-        # a plan with a lock, or a child that has an issue (tickets ran, with no acTests to lock), starts by its issue
-        registered = ticket.get(locked.LOCK) or ((ticket.get(issues.ISSUES) or {}).get("children") or {}).get(card["name"])
+        start = ""  # no plan branch: every child starts from its unit's base, its start commit empty
+        registered = ((ticket.get(issues.ISSUES) or {}).get("children") or {}).get(card["name"])
         issue, made = self.recorded(ctx.ports["plans"], ticket, card["name"]) if registered else ({}, {})
         try:  # the draft comes first, for every child: the brief names it, and the talk goes there (talk.py)
             pr = drafts.open_draft(ctx.ports["plans"], sid, card, unit, ctx.ports["github"])
@@ -158,8 +151,6 @@ class Spawn(McpAction):
         anchor, since = orders.chain_for(ctx.ports["plans"], sid, card["name"])  # the child gets no key, only the anchor
         prompt = briefs.brief(plan, draft, card, sid, unit, fresh.get("note", ""), rounds=limits["rounds"], start=start,
                               issue=issue, ticket_file=made, pr=pr, cloud=briefs.cloud_id(), anchor=anchor, since=since,
-                              locks={p: h for p, h in locked.locked_files(ticket).items()
-                                     if p in card.get("acTests", [])},  # the child's harness refuses a drifted test
                               store_path=layout.run_path(tickets.numbered(ticket) or {}, card["name"]),  # stop copy
                               control=ticket.get(drafts.CONTROL) or None)  # orders come as reviews there
         call = briefs.create_call(plan, card, prompt, url)
@@ -178,7 +169,7 @@ class Spawn(McpAction):
 
     @staticmethod
     def recorded(port: PlanStore, ticket: Ticket, name: str) -> tuple[dict[str, Any], dict[str, Any]]:
-        """The issue of a child and its ticket file: a plan with locked tests starts a child only with both.
+        """The issue of a child and its ticket file: a child starts only with both.
 
         Args:
             port: the ledger port.
@@ -194,7 +185,7 @@ class Spawn(McpAction):
         held = ticket.get(issues.ISSUES) or {}
         issue = (held.get("children") or {}).get(name)
         if not issue:
-            raise ActionError(f"{name} has no issue yet: run('orchestra', 'tickets', {{}}) after lock, then spawn")
+            raise ActionError(f"{name} has no issue yet: run('orchestra', 'tickets', {{}}), then spawn")
         made = (held.get("files") or {}).get(name) or {}
         if store.folder() and not store.ticket_held(port, made.get("title", "")):
             raise ActionError(f"the ticket file {made.get('title') or '(not written)'} is not in the store yet: upload "
@@ -202,56 +193,27 @@ class Spawn(McpAction):
         return dict(issue), dict(made)
 
 
-class Lock(McpAction):
-    """orchestra.lock: the acceptance tests of the cards, their text and hashes kept in the ledger; nothing pushed."""
-    block, name, effect = "orchestra", "lock", WRITE
-    summary = ("Lock the acceptance tests the cards name (acTests, written by you first): keep their text and hashes "
-               "in the ledger, before any child starts; spawn needs it. Each child's start commit adds them; nothing "
-               "is pushed and no CI file is written")
-    args_schema = {"type": "object", "properties": {}}
-    needs = ("plans", "session", "units")
-
-    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Lock the acceptance tests of the delegated plan in force (utils/orchestra/locked.py). ActionError for no
-        delegated plan, no card with acTests, a started child, a test not written yet, or a push that fails."""
-        sid = session_of(ctx)
-        units = plan_units(in_force(ctx.ports["plans"], sid), ctx.ports["units"]())
-        try:
-            return locked.lock(ctx.ports["plans"], sid, units)
-        except locked.LockError as e:
-            raise ActionError(str(e)) from e
-
-
 class Tickets(McpAction):
     """orchestra.tickets: one GitHub issue per child, and the ticket file of the delegated plan."""
     block, name, effect = "orchestra", "tickets", WRITE
-    summary = ("Lock the acceptance tests first when they are not locked yet (write them before), then open one GitHub "
-               "issue per child of the delegated plan (before spawn), each with its card and a machine block with its "
-               "hash, then write each child's ticket file (its CSV row) and give the Drive calls that upload it into "
+    summary = ("Open one GitHub issue per child of the delegated plan (before spawn), each with its card and a "
+               "machine block with its hash, then write each child's ticket file (its CSV row) and give the Drive calls that upload it into "
                "its subtask folder of the store; a second call opens none again, it updates each changed card's issue")
     args_schema = {"type": "object", "properties": {"into": {"type": "string"}}}
     needs = ("plans", "session", "units", "github")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Lock the acceptance tests when no lock is kept yet (utils/orchestra/locked.py), then open the issues and
-        write the ticket file (utils/orchestra/issues.py) into <into>/.harness-export/ (the working folder by default).
-        ActionError for no delegated plan, a test not written yet, a started child, a unit with no repository URL,
-        GitHub refusing, or into not a folder."""
+        """Open the issues and write the ticket file (utils/orchestra/issues.py) into <into>/.harness-export/ (the
+        working folder by default). ActionError for no delegated plan, a started child, a unit with no repository
+        URL, GitHub refusing, or into not a folder."""
         sid, port = session_of(ctx), ctx.ports["plans"]
         own = in_force(port, sid)
         units = plan_units(own, ctx.ports["units"]())
         into = str(args.get("into") or os.getcwd())  # the Drive tool reads files only from the session's own folders
         if not os.path.isdir(into):
             raise ActionError(f"into is a folder of this session's working folder; {into} is not a folder")
-        first = []
-        if any(c.get("acTests") for c in own.get("children", []) if isinstance(c, dict)) and \
-                not (port.ticket(sid) or {}).get(locked.LOCK):
-            try:  # one call does both: the lock comes before any issue names the tests
-                first = [locked.lock(port, sid, units).replace(" Now spawn the children.", "")]
-            except locked.LockError as e:
-                raise ActionError(str(e)) from e
         try:
-            lines = first + issues.open_issues(port, sid, units, ctx.ports["github"])
+            lines = issues.open_issues(port, sid, units, ctx.ports["github"])
             files = issues.write_ticket(port, sid, into)
         except issues.IssueError as e:
             raise ActionError(str(e)) from e
@@ -276,7 +238,7 @@ class Started(McpAction):
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
         """Write the child's crew entry (running, its session) and a story row in one transaction. ActionError for a
         session id of the wrong shape, this session's own id, a session that is another child already, a child of a
-        plan with locked tests whose draft pull request is not watched yet (utils/orchestra/draft.py), or any reason
+        child whose draft pull request is not watched yet (utils/orchestra/draft.py), or any reason
         spawn refuses."""
         sid = session_of(ctx)
         own = in_force(ctx.ports["plans"], sid)
