@@ -10,6 +10,7 @@ from harness.tests import tree
 from harness.tests.e2e import copy_tree
 from harness.tests.mcp import caller
 from harness.tests.utils.test_costrange import D1, D2, DAY, fill
+from harness.tests.utils.test_stories import children_fill
 from harness.utils.contracts import ActionContext, ActionError
 from harness.utils.git.github import GitHubError
 from harness.utils.ledger import join
@@ -142,6 +143,46 @@ class ReportTest(unittest.TestCase):
         self.assertIn("no password gate until its own assets/gate.js", self.run_action())
         self.assertIn('"slug": "abc-123"', self.run_action(slug="abc-123"))
         self.assertIn("base_version", self.run_action(slug="abc-123"))
+
+    def test_p138_childpage_ac1_report_children_for_a_plan_writes_the_page_and_its_data_into_the_folder(self):
+        """p138.childpage.ac1: AC1: report children for plan 136 writes children.html and children.json in
+        .harness-export/report/ of the working folder."""
+        self.port.write(children_fill)
+        answer = self.call("report", "children", into=str(self.folder), plan=136)
+        self.assertFalse(answer.is_error, answer.text)
+        html, data = self.files() / "children.html", self.files() / "children.json"
+        self.assertTrue(html.is_file() and data.is_file())
+        kept = json.loads(data.read_text(encoding="utf-8"))
+        self.assertEqual([c["name"] for c in kept["children"]], ["alpha", "beta"])
+        self.assertIn("Children of plan 136", html.read_text(encoding="utf-8"))
+
+    def test_p138_childpage_ac5_a_plan_with_no_children_is_refused_naming_its_number(self):
+        """p138.childpage.ac5: AC5: a plan with no children is refused, naming its number; the action has its rule
+        action.report.children."""
+        self.port.write(children_fill)
+        answer = self.call("report", "children", into=str(self.folder), plan=999)
+        self.assertTrue(answer.is_error)
+        self.assertIn("plan 999 has no children", answer.text)
+        self.assertFalse((self.files() / "children.html").exists())
+        from harness.tests import CODE_DIR
+        rules = json.loads((CODE_DIR / "harness" / "gear" / "rules" / "actions.json").read_text(encoding="utf-8"))["rules"]
+        self.assertIn("action.report.children", [r["code"] for r in rules])
+
+    def test_p138_childpage_ac6_the_answer_gives_the_totals_and_the_publish_calls_as_mr_cost_does(self):
+        """p138.childpage.ac6: AC6: the answer gives totals (children, USD, working minutes) and the publish calls as mr_cost
+        does."""
+        self.port.write(children_fill)
+        answer = self.call("report", "children", into=str(self.folder), plan=136)
+        self.assertIn("2 child(ren)", answer.text)
+        self.assertIn("$2.5000", answer.text)
+        self.assertIn("20.0 working minute(s)", answer.text)
+        self.assertIn("mcp__claude-artifacts__publish_files", answer.text)
+        self.assertIn('"as": "index.html"', answer.text)
+        self.assertNotIn('"as": "children.json"', answer.text)
+        updated = self.call("report", "children", into=str(self.folder), plan=136, slug="abc-123")
+        self.assertIn("get_artifact", updated.text)
+        self.assertIn('"slug": "abc-123"', updated.text)
+        self.assertIn("base_version", updated.text)
 
     def test_the_action_refuses_a_folder_that_is_not_one(self):
         self.assertTrue(self.call("report", "mr_cost", into=str(self.folder / "nope")).is_error)

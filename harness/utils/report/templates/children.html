@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>{{title}}</title>
+<script src="assets/gate.js"></script></head><body>
+<h1>{{title}}</h1>
+<p>Plan {{int:plan}}: {{int:count}} child(ren), {{minutes}} working minute(s), {{usd:usd}} at list prices. Times are UTC.</p>
+<table><thead><tr><th>Child</th><th>Model</th><th>Last state</th><th>Rounds</th><th>First (UTC)</th><th>Last (UTC)</th><th>Working minutes</th><th>USD</th></tr></thead>
+<tbody>
+<!--each children--><tr><td>{{name}}</td><td>{{model}}</td><td>{{state}}</td><td>{{rounds}}</td><td>{{first}}</td><td>{{last}}</td><td>{{minutes}}</td><td>{{usd:usd}}</td></tr>
+<!--end children-->
+</tbody></table>
+<!--each children--><h2>{{name}}</h2>
+<table><thead><tr><th>#</th><th>State</th><th>Round</th><th>Model</th><th>At (UTC)</th></tr></thead>
+<tbody>
+<!--each story--><tr><td>{{n}}</td><td>{{state}}</td><td>{{round}}</td><td>{{model}}</td><td>{{at}}</td></tr>
+<!--end story-->
+</tbody></table>
+<!--end children-->
+</body></html>
