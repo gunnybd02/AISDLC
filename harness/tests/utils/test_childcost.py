@@ -7,7 +7,8 @@ from unittest import mock
 from harness.assemble.engine.ports import LedgerPort
 from harness.tests.e2e import copy_tree
 from harness.utils.contracts import Event
-from harness.utils.ledger import childcost, costs
+from harness.utils.ledger import childcost, costrange, costs
+from harness.utils.ledger.store import note
 from harness.utils.orchestra import doorbell
 
 SONNET = "claude-sonnet-5-5"
@@ -32,6 +33,12 @@ class ChildCostTest(unittest.TestCase):
                     "VALUES ('pd-b', 1, 's', 'approved', 1, 20, 0, 5000)")
         con.execute("INSERT INTO pl_children (uid, plan_id, name, unit, state, round, sid, model, goal, ac, at) "
                     "VALUES ('u1', 20, 'kid1', 'u', 'running', 0, ?, '', '', '', 5100)", (KID,))
+
+    def restart(self, sid, at=5300):
+        """The child restarted in a second session: its story gets a new row of that session."""
+        self.port.write(lambda con, rec: con.execute(
+            "INSERT INTO pl_children (uid, plan_id, name, unit, state, round, sid, model, goal, ac, at) "
+            "VALUES (?, 20, 'kid1', 'u', 'running', 1, ?, '', '', '', ?)", (f"u-{sid}", sid, at)))
 
     def see(self, tool, sid, response):
         childcost.keep(self.port, Event(kind="PostToolUse", tool=tool, input={"session_id": sid}, response=response))
@@ -151,6 +158,51 @@ class ChildCostTest(unittest.TestCase):
         stored = json.dumps(self.port.rows("SELECT * FROM pl_notes WHERE kind = ?", (childcost.KIND,)))
         for word in ("Lead words", "secret words", "nobody keeps"):
             self.assertNotIn(word, stored)
+
+    def test_p133_runsum_ac1_keep_stores_the_record_under_its_session_id_and_a_newer_answer_of_it_replaces_it(self):
+        """p133.runsum.ac1: AC1: keep stores a child's platform record under its session id, a newer answer of the same
+        session replaces that record."""
+        self.see(GET, KID, answer(KID, cost=1.0))
+        self.assertEqual([(r["key"], json.loads(r["text"])["cost_usd"]) for r in self.port.rows(
+            "SELECT key, text FROM pl_notes WHERE kind = ?", (childcost.KIND,))], [(KID, 1.0)])
+        self.see(ARCHIVE, KID, answer(KID, cost=6.0))
+        self.assertEqual(childcost.record(self.port, 20, "kid1")["cost_usd"], 6.0)  # the newer answer replaces it
+
+    def test_p133_runsum_ac2_the_record_of_a_child_sums_the_newest_record_of_each_of_its_sessions(self):
+        """p133.runsum.ac2: AC2: childcost.record sums the newest record of each session of the child: tokens by model and
+        type, and cost_usd."""
+        second = "session_02SECONDKID"
+        self.see(GET, KID, answer(KID, cost=1.0))
+        self.see(GET, KID, answer(KID, cost=2.0))  # the first session's newest record replaces its older one
+        self.restart(second)
+        self.see(GET, second, answer(second, cost=0.5, model="claude-opus-5-5", input_tokens=10))
+        kept = childcost.record(self.port, 20, "kid1")
+        self.assertEqual(kept["cost_usd"], 2.5)
+        self.assertEqual(kept["tokens"], {
+            SONNET: {"input": 1000, "output": 200, "cache_read": 5000, "cache_write": 300},
+            "claude-opus-5-5": {"input": 10, "output": 200, "cache_read": 5000, "cache_write": 300}})
+        self.assertEqual(self.row()["kid"]["usd"], 2.5)
+
+    def test_p133_runsum_ac3_a_legacy_record_under_the_key_cost_counts_only_while_no_session_record_is_kept(self):
+        """p133.runsum.ac3: AC3: an older record kept under the key cost counts only while the child has no session-keyed
+        record."""
+        legacy = json.dumps({"tokens": {SONNET: {"input": 7}}, "cost_usd": 9.0})
+        self.port.write(lambda con, rec: note(con, childcost.KIND, "20/kid1", "cost", legacy, None, 5200))
+        self.assertEqual(childcost.record(self.port, 20, "kid1")["cost_usd"], 9.0)  # no session record yet: the legacy one
+        self.see(GET, KID, answer(KID, cost=1.5))
+        kept = childcost.record(self.port, 20, "kid1")
+        self.assertEqual(kept["cost_usd"], 1.5)  # the session-keyed record only: the legacy one is left out
+        self.assertEqual(kept["tokens"][SONNET]["input"], 1000)
+
+    def test_p133_runsum_ac4_cost_report_and_cost_range_read_the_summed_record(self):
+        """p133.runsum.ac4: AC4: costs.report and costrange.collect read the summed record as they read one record now."""
+        second = "session_02SECONDKID"
+        self.see(GET, KID, answer(KID, cost=1.0))
+        self.restart(second)
+        self.see(GET, second, answer(second, cost=0.5))
+        self.assertEqual(self.row()["kid"]["usd"], 1.5)
+        self.assertEqual(self.row()["kid"]["tokens"]["input"], 2000)
+        self.assertAlmostEqual(costrange.collect(self.port, 0, 10**13)["child_usd"], 1.5)
 
     def row(self):
         return next(r for r in costs.report(self.port) if r["child"] == "kid1")
