@@ -145,12 +145,12 @@ checked by its mac and its round. Since plan 119 its words travel encoded in its
 and a child takes any round above the last one it took, so a refused or skipped order no longer blocks the next; an
 old or repeated round is still refused. A child started on an older release still wants the very next round and its
 words plain: write those with no angle brackets or braces (plan 116: such an order failed its mac).
-Seen in plan 136, not fixed yet: an answer or fix order after a revision carries no card, since the step marks the
-child `fresh` before the order is made and `cardsync.changed` leaves a `fresh` child out; the child then refuses the
-order (its issue sha differs). Spawning it again does not help yet: after a revision, tickets uploads the ticket file
-into a folder named after the revision's plan id (`P<id>-...`), while the child's take looks in the plan's number
-folder (`P<number>-...`), so the fresh session cannot register. Until both are fixed, a revision that changes a
-started child's card cannot reach it: forget the child and build its card in a later plan.
+Plan 136 found two bugs that kept a revision from a started child; plan 138 fixed both. `cardsync.changed` no
+longer leaves out a child marked `fresh` (reject and answer mark it before the order is made), so the order carries
+the card (seen live in plan 138). After a revision, tickets uploads the ticket files into the plan's number folder
+(`P<number>-...`, `tickets.numbered`), where a child spawned again looks; its take searches the newest `ticket.csv`
+(`orderBy: modifiedTime desc`, an argument of `search_files`), and a download that is not its brief's is only named
+in "Register first" (a soft note: it never refuses). Only the uploads made before that merge went to `P<id>-...`.
 **A question keeps the child's work** (plan 116): a child's question commits its changed card files and its test
 files in its signal commit, so a new session of the child continues from its branch; any other changed file is named.
 

@@ -229,6 +229,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #300-#301 | Plan 134, two children, both gate cards (notes below). `portsplit` (Haiku, #301): `GitView` moved to `assemble/engine/git_view.py`, `PlanState` and its helpers to `plan_state.py`, byte for byte (the parent compared their hashes), imported back into `ports.py` (376 to 231 lines). `xzcopy` (Sonnet, #300): ledger copies are `.db.xz` (lzma preset 9, `application/x-xz`, about half a gzip's size); the short name, the `create_file` hook, `synced` and `join` take `.db.xz` and the older `.db.gz` alike; its 12 changed older tests only swap `.gz` for `.xz`. #299, the parent's own: the store and orchestrate skills and the handover |
 | #302 | Plan 135, the parent's own, no children: the handover tests of plans 124 to 134 moved word for word from `tests/nets/test_handover.py` (399 of 400 lines) into `tests/nets/test_handover_plans.py`, which imports `read_handover` and `what_comes_next` from the first; each new plan adds its handover test to `test_handover_plans.py` (`tests/nets/` takes any file name). Plan 134 after its merge: the close found both children's `.db.gz` copies, and its plan-close copy, the first `.db.xz`, uploaded whole (259,344 bytes, `application/x-xz`) and was recorded as copy 177 |
 | #307-#308 | Plan 136, two gate children merged, each sent back once after the parent read its code, and one child dropped (notes below). `heredocguard` (Sonnet, #307): the commit gate reads git in the text a program is fed by a heredoc or a here-string (`<<<`) as `git run by another program`; only `cat` or `tee` alone on the line writes such text (`TEXT_WRITERS`), and piped or joined it is refused; the reason for an unquoted heredoc that runs `$( )` or a backtick says to quote its end word. `orderchain` (Sonnet, #308): `utils/orchestra/chain.py`, a one-way sha256 chain of 64 rounds per child: the parent keeps the seed, a child spawned now holds only the anchor and `from`, each order carries its round's link (` \| key <64 hex>`) and is signed with it, so a child can check an order but cannot make the next one; a fresh session's anchor is the last round sent; a child briefed with a key keeps it. `childpage` (Haiku, #309, not merged): dropped by the user's choice after two harness bugs (notes). #306, the parent's own: the locked-test removal design (`.claude/docs/locked-tests-removal.md`, for the user to agree on), the orchestrate and refused skills and the handover |
+| #314-#316 | Plan 138, three children, all merged (notes below). `cardride` (Sonnet, gate, #314): `cardsync.changed` no longer leaves out a child marked `fresh`, so an answer or fix order after a revision carries the changed card (reject and answer mark the child before `orders.give` makes the order); `crew.start` writes the card in force into a fresh session's entry, so a child spawned again stops counting as changed. `ticketfolder` (Sonnet, gate, #315, sent back once): `issues.upload_words` names the ticket folder with `tickets.numbered` (the plan's number, not a revision's id); take searches the newest `ticket.csv` (`orderBy: modifiedTime desc`, its own argument of `search_files`); a downloaded `ticket.csv` that is not the brief's is a soft note (`child.ticket.wrong`) named in "Register first", never a refusal; the nets skip `.harness-export` folders as they skip `__pycache__` (rev 2). `childpage` (Haiku, #316): `run("report", "children", {plan})` writes the page of one plan's children (`utils/orchestra/stories.collect`, `templates/children.html`, the rule `action.report.children`). #313, the parent's own: the orchestrate skill and the handover |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -577,6 +578,25 @@ tickets` names the ticket upload folder after the revision's plan id (`P137-...`
 `P137-...` folder with its revised `ticket.csv` (the store only grows). Costs from the platform's records: heredocguard
 $1.05, orderchain $1.90, childpage $0.58 and $0.02. The order chain itself was not used: this plan's children were
 briefed with keys before orderchain merged. Left for after this merge: the heredoc refusal seen live, the plan-close copy.
+After the merge (plan 138's start): `python3 - <<'EOF'` and `python3 <<< '...'` naming git were refused before they
+ran (`git run by another program (its heredoc or here-string names git)`), `cat <<'EOF'` alone printed its text; on
+main 1127 tests passed and the doctor found 0 errors; the plan-close copy (294,960 bytes) was recorded as copy 181.
+
+**Plan 138, live** (2026-11-27, `cardride` and `ticketfolder` Sonnet, `childpage` Haiku): the children were spawned
+on the release with orderchain, so each brief held a chain anchor. cardride's stop order (round 1) was the first chain
+order: its harness took it and uploaded its stop copy. ticketfolder was sent back once (a wrong download was kept as a
+refused registration, which would end the child; `orderBy` was written inside the query text) and took that fix order
+(round 1). Its local verify then failed on its own ledger export in `harness/.harness-export/` (the layout net read
+every file under `harness/`), which the write gate would not let it delete; the user approved a revision (rev 2) that
+added the nets' skip to its card. The parent published main (cardride merged) before answering, and the answer
+(round 2) carried the revised card: ticketfolder took it, edited `harness/nets/__init__.py` and handed back, so
+cardride's fix was seen live. childpage added a judge rule without `gate: true`; the parent checked it alone and read
+its code first. `report.children` for plan 136: 3 children, $3.5481 (the platform's records: $1.05, $1.90, $0.58 and
+$0.02), 84.1 working minutes; its rows follow the story, and childpage's 66.3 minutes count its blocked fresh
+session as work (working time is an estimate). The rev-2 ticket uploads were skipped (they would have made a `P139`
+folder). Costs: cardride $0.92, ticketfolder $2.23, childpage $0.64. Left: a file force-added inside a
+`.harness-export` folder would escape the nets (it is git-ignored and outside every card); an export made from
+`harness/` as the working folder still lands in `harness/.harness-export/`.
 
 ## What comes next, in this order
 
@@ -590,12 +610,13 @@ briefed with keys before orderchain merged. Left for after this merge: the hered
    uploads by file reference (plan 110) land whole (checkhand's stop copy, 43,422 bytes in its export and in Drive),
    and none was refused as exfiltration. Still to see: a `plan.merge` that waits for GitHub (plan 109) when GitHub is slow after a push.
 3. **The plan after 133**: done in plan 136: a key per child (the order chain: a child holds only its anchor) and a
-   heredoc holding the word `git` (read as git run by another program, unless `cat` or `tee` alone writes it). Next,
-   the user's word (2026-11-27): fix the two bugs plan 136 found (an answer or fix order after a revision carries no
-   card; tickets names the upload folder after the revision's plan id), then build the children page again
-   (`report.children`, plan 136's `childpage` card; its branch `orch/p136/childpage` holds its first work). See live:
-   the order chain's first orders; a check red on a change outside a card; a copy from a folder with no repository
-   in the harness project's `sessions/`; no second `AISDLC` folder.
+   heredoc holding the word `git` (read as git run by another program, unless `cat` or `tee` alone writes it). Done in
+   plan 138, the user's word (2026-11-27): fix the two bugs plan 136 found (an answer or fix order after a revision
+   now carries the card; tickets name the upload folder by the plan's number), then build the children page again
+   (`report.children`). Seen in plan 138: the order chain's first orders, and a revised card taken by a running
+   child. Next: see live a child spawned again after a revision register from the plan's number folder; an export
+   made from `harness/` should go to the working folder. See live: a check red on a change outside a card; a copy
+   from a folder with no repository in the harness project's `sessions/`; no second `AISDLC` folder.
    Seen in plan 134: gate cards stopped by the shell autopilot. From plan 123: more report tools, each
    one data function beside its owner and one template in `utils/report/templates/`, joined in the `report` block.
    From plan 125: a child that worked across midnight UTC is split as if it spent evenly over its working time (an
