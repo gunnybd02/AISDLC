@@ -92,3 +92,6 @@ A plug-in plan adds its block, its rules and its tests, and names in this map wh
 4. **Plug-ins**: the gateway for other MCP servers, then each block the user names.
 
 Each is one total plan, approved in one form, built step by step through the harness.
+
+Removing the old locked-test way (`acTests`, `lock`, `locked.py`) has its design in `locked-tests-removal.md`
+(plan 136): it waits for the user's agreement, then goes in steps, each its own plan.

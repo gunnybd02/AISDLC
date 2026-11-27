@@ -3,7 +3,7 @@ the 400-line size limit). Each new plan adds its handover test here; the helpers
 owner."""
 import unittest
 
-from harness.tests.nets.test_handover import read_handover, what_comes_next
+from harness.tests.nets.test_handover import HANDOVER, read_handover, what_comes_next
 
 
 class HandoverPlansTest(unittest.TestCase):
@@ -149,6 +149,44 @@ class HandoverPlansTest(unittest.TestCase):
         section = " ".join(what_comes_next(text).split())
         self.assertIn("since plan 135 each new plan adds its handover test to `tests/nets/test_handover_plans.py`", section)
         self.assertNotIn("split it before the next plan adds its handover test", section)
+
+    def test_s1_docs_handover_plan_136_keeps_its_children_the_two_bugs_and_what_comes_next(self):
+        """s1.docs.handover (plan 136): its row (#307-#308) names the two merged gate children and the dropped one; its
+        notes keep why each was sent back and the two harness bugs that stopped childpage; next items 3 and 6 say what
+        is done, what the user asked for next, and where the locked-test design is."""
+        text = read_handover()
+        row = text[text.index("| #307-#308 | Plan 136"):].split("\n")[0]
+        for part in ("a here-string (`<<<`)", "`TEXT_WRITERS`", "`utils/orchestra/chain.py`", "64 rounds per child",
+                     "a child spawned now holds only the anchor and `from`", "`childpage` (Haiku, #309, not merged)",
+                     "`.claude/docs/locked-tests-removal.md`"):
+            self.assertIn(part, row)
+        notes = " ".join(text[text.index("**Plan 136, live**"):text.index("## What comes next")].split())
+        for part in ("still ran git unseen", "`cardsync.changed` leaves a `fresh` child out",
+                     "`port.ticket(sid)[\"plan\"]` to `issues.upload_words`, not `tickets.numbered`",
+                     "The user chose to drop childpage", "a stray `P137-...` folder", "orderchain $1.90",
+                     "The order chain itself was not used"):
+            self.assertIn(part, notes)
+        section = " ".join(what_comes_next(text).split())
+        for part in ("done in plan 136: a key per child (the order chain", "fix the two bugs plan 136 found",
+                     "build the children page again", "`.claude/docs/locked-tests-removal.md` since plan 136"):
+            self.assertIn(part, section)
+        self.assertNotIn("a child still holds the order key", section)
+
+    def test_s1_docs_lockdesign_names_every_file_its_replacement_and_the_order_of_removal(self):
+        """s1.docs.lockdesign (plan 136): the design of removing the locked-test way is a proposal, names each file of
+        the old way with what it becomes, keeps old data readable, and gives the order of removal, step by step."""
+        design = (HANDOVER.parent / "locked-tests-removal.md").read_text(encoding="utf-8")
+        flat = " ".join(design.split())
+        for part in ("**Status: a proposal for the user to agree on. Plan 136 removes nothing.**", "## The files",
+                     "## Old data stays readable", "## The order of removal", "## For the user to decide"):
+            self.assertIn(part, design)
+        for path in ("`utils/orchestra/locked.py`", "`mcp/actions/orchestra.py`", "`utils/orchestra/review.py`",
+                     "`utils/plan/grants.py`", "`utils/orchestra/draft.py`", "`tests/utils/test_locked.py`"):
+            self.assertIn(path, flat)
+        for part in ("1. **Refuse new `acTests`**", "2. **The parent's side**", "3. **The child's side**", "4. **Docs**",
+                     "`harness-issue/1`", "**keep**"):
+            self.assertIn(part, flat)
+        self.assertLessEqual(len(design.splitlines()), 300)
 
 
 if __name__ == "__main__":

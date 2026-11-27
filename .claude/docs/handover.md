@@ -228,6 +228,7 @@ plan's repo verify is `["{python}", "harness/tests/parallel.py"]`.
 | #294-#296 | Plan 133, three children, each checked alone and its code read before accept (all three touch a gate or a price; none was sent back; notes below). `checkhand` (Sonnet, #294): `talk.heard` owns keeping a child's comments (child.comment, once) and its `handed back` or `asked` story row, moved from the doorbell (its old names stay as aliases); `check` keeps the comments it reads through it, so a check without the doorbell still gives the `Usage:` line's tool calls and ends the work stretch at the handback. `gatecard` (Sonnet, #295): a card's `gate: true` (any value but a bool is refused) shows on form 1, and the shell autopilot checks such a child but stops with "touches a gate: read its code, then accept"; a red check is still sent back. `runsum` (Haiku, #296): `childcost` keeps a child's platform record per session (key: the session id) and `record` sums the newest of each; a record under the old key `cost` counts only while no session-keyed one exists. #293, the parent's own: the orchestrate skill and the handover |
 | #300-#301 | Plan 134, two children, both gate cards (notes below). `portsplit` (Haiku, #301): `GitView` moved to `assemble/engine/git_view.py`, `PlanState` and its helpers to `plan_state.py`, byte for byte (the parent compared their hashes), imported back into `ports.py` (376 to 231 lines). `xzcopy` (Sonnet, #300): ledger copies are `.db.xz` (lzma preset 9, `application/x-xz`, about half a gzip's size); the short name, the `create_file` hook, `synced` and `join` take `.db.xz` and the older `.db.gz` alike; its 12 changed older tests only swap `.gz` for `.xz`. #299, the parent's own: the store and orchestrate skills and the handover |
 | #302 | Plan 135, the parent's own, no children: the handover tests of plans 124 to 134 moved word for word from `tests/nets/test_handover.py` (399 of 400 lines) into `tests/nets/test_handover_plans.py`, which imports `read_handover` and `what_comes_next` from the first; each new plan adds its handover test to `test_handover_plans.py` (`tests/nets/` takes any file name). Plan 134 after its merge: the close found both children's `.db.gz` copies, and its plan-close copy, the first `.db.xz`, uploaded whole (259,344 bytes, `application/x-xz`) and was recorded as copy 177 |
+| #307-#308 | Plan 136, two gate children merged, each sent back once after the parent read its code, and one child dropped (notes below). `heredocguard` (Sonnet, #307): the commit gate reads git in the text a program is fed by a heredoc or a here-string (`<<<`) as `git run by another program`; only `cat` or `tee` alone on the line writes such text (`TEXT_WRITERS`), and piped or joined it is refused; the reason for an unquoted heredoc that runs `$( )` or a backtick says to quote its end word. `orderchain` (Sonnet, #308): `utils/orchestra/chain.py`, a one-way sha256 chain of 64 rounds per child: the parent keeps the seed, a child spawned now holds only the anchor and `from`, each order carries its round's link (` \| key <64 hex>`) and is signed with it, so a child can check an order but cannot make the next one; a fresh session's anchor is the last round sent; a child briefed with a key keeps it. `childpage` (Haiku, #309, not merged): dropped by the user's choice after two harness bugs (notes). #306, the parent's own: the locked-test removal design (`.claude/docs/locked-tests-removal.md`, for the user to agree on), the orchestrate and refused skills and the handover |
 
 The store tree (the store folder is `HARNESS_DRIVE_FOLDER`, named AI-WORKER in Drive):
 ```
@@ -560,6 +561,23 @@ handback the shell autopilot checked the child and stopped with "touches a gate:
 autopilot does not accept it"; the branch stayed unmerged until the parent read the code and accepted it: plan 133's
 gate seen live. Left for after this merge: the plan-close copy as `.db.xz`, its upload and its record in the store.
 
+**Plan 136, live** (2026-11-27, `heredocguard` and `orderchain` Sonnet, `childpage` Haiku): both gate cards were
+checked green and stopped by the shell autopilot for the parent's read, as in plan 134. Each was sent back once after
+that read: heredocguard because a here-string (`python3 <<< "..."`) still ran git unseen (the scanner keeps the word
+after `<<<` as a redirect), orderchain for its line's separator (`, key` where its AC said ` | key`) and docstrings
+that still described the shared key. Both took their fix in the same session and were merged. childpage asked for a
+judge rule (`harness/gear/rules/actions.json`, outside its card: every write action needs one); the user approved a
+revision (rev 2) that added it. Two harness bugs then stopped it. First, the answer's order went out with no card:
+`review.answer` marks the child `fresh` before `with_order` gives the order, and `cardsync.changed` leaves a `fresh`
+child out, so the order named the revised issue (`c5ed66…`) while the child held the old one (`96e4df…`) and refused
+it. Second, the fresh session spawned after archiving that one could not register: after a revision, `orchestra
+tickets` names the ticket upload folder after the revision's plan id (`P137-...`, `mcp/actions/orchestra.py` passes
+`port.ticket(sid)["plan"]` to `issues.upload_words`, not `tickets.numbered`), while the child's take looks in
+`P136-.../childpage`, which holds only the rev-1 ticket. The user chose to drop childpage; the store keeps a stray
+`P137-...` folder with its revised `ticket.csv` (the store only grows). Costs from the platform's records: heredocguard
+$1.05, orderchain $1.90, childpage $0.58 and $0.02. The order chain itself was not used: this plan's children were
+briefed with keys before orderchain merged. Left for after this merge: the heredoc refusal seen live, the plan-close copy.
+
 ## What comes next, in this order
 
 1. **Publish main right after the children merge**: run `cli live update` (on main) once the children are merged, so
@@ -571,10 +589,13 @@ gate seen live. Left for after this merge: the plan-close copy as `.db.xz`, its 
 2. **Autopilot: what is left** (part 3a works end to end since plan 109): seen in plan 133 that
    uploads by file reference (plan 110) land whole (checkhand's stop copy, 43,422 bytes in its export and in Drive),
    and none was refused as exfiltration. Still to see: a `plan.merge` that waits for GitHub (plan 109) when GitHub is slow after a push.
-3. **The plan after 133**: a child still holds the order key (since plan 120 its code is judged against the card, so
-   an order it signs cannot widen its files: a key per child would close it); a heredoc holding the word `git` stays
-   refused as unread (plan 120 left it: it touches a security guard). See live: a check red on a change outside a
-   card; a copy from a folder with no repository in the harness project's `sessions/`; no second `AISDLC` folder.
+3. **The plan after 133**: done in plan 136: a key per child (the order chain: a child holds only its anchor) and a
+   heredoc holding the word `git` (read as git run by another program, unless `cat` or `tee` alone writes it). Next,
+   the user's word (2026-11-27): fix the two bugs plan 136 found (an answer or fix order after a revision carries no
+   card; tickets names the upload folder after the revision's plan id), then build the children page again
+   (`report.children`, plan 136's `childpage` card; its branch `orch/p136/childpage` holds its first work). See live:
+   the order chain's first orders; a check red on a change outside a card; a copy from a folder with no repository
+   in the harness project's `sessions/`; no second `AISDLC` folder.
    Seen in plan 134: gate cards stopped by the shell autopilot. From plan 123: more report tools, each
    one data function beside its owner and one template in `utils/report/templates/`, joined in the `report` block.
    From plan 125: a child that worked across midnight UTC is split as if it spent evenly over its working time (an
@@ -588,8 +609,9 @@ gate seen live. Left for after this merge: the plan-close copy as `.db.xz`, its 
    `AISDLC/.env` and `Aegis/.env` exist. `AISDLC/.env` holds one key, `GH_TOKEN`; the live test the user asked for
    is done (plan 106 notes): every Bash command has it, a read of env.sh is refused, and in the cloud GitHub never
    sees it (the proxy signs GitHub calls with the session's own connection). `Aegis/.env` is not there yet.
-6. Older open items: removing the unused locked-test code (`acTests`, `lock`, `locked.py`): the new way is proven
-   (plans 96 to 107), but it touches over 40 files and needs its own design; spec 05 for the PC
+6. Older open items: removing the unused locked-test code (`acTests`, `lock`, `locked.py`): its design is
+   `.claude/docs/locked-tests-removal.md` since plan 136 (about 50 files, four steps, each its own plan); it waits
+   for the user's agreement, and step 1 (refuse new `acTests`) is recommended first; spec 05 for the PC
    (`docs/05-orchestra.md`) is set aside; `ports.py` has room since plan 134 (231 lines); since plan 135 each new plan adds its
    handover test to `tests/nets/test_handover_plans.py`. Closed (2026-11-25): several children at
    once ran in plans 104 and 107; the shell-write gate follows a `cd` inside the command (`place_ops.shell_places`).

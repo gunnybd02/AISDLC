@@ -125,7 +125,10 @@ names its shell command (plan 119); that command, `python3 <core>/anchor.py cli 
 call: a green check is accepted (merged), a check that is not green is sent back with the check's own lines, red CI is
 sent back with the failed checks. Its lines start `Autopilot:`. The harness posts each order (fix, answer, stop)
 itself, as a review on the child's draft (`orders.give`): the child watches its draft, so the review wakes it, and its
-harness checks the order's mac, round and your session named in it. You send nothing. Only when that post fails (or
+harness checks the order's mac, round and your session named in it. Since plan 136 a child holds no key that signs:
+its brief holds only the end of a one-way sha256 chain (`anchor`, and `from`, the last round sent before it); each
+order carries its round's link (` | key <64 hex>`) and is signed with it (`utils/orchestra/chain.py`, 64 rounds), so
+a child can check an order but cannot make the next one. A child spawned before keeps its key. You send nothing. Only when that post fails (or
 with an older child that does not watch its draft) the answer gives the `send_message` call to make instead. A
 question stays yours to `answer`. A check that cannot go yet, or a send-back the rounds refuse, is said: ring again
 soon, or ask the user. A child whose card touches a gate (the shell guard, the order key, a hook, a price): ring through
@@ -142,6 +145,12 @@ checked by its mac and its round. Since plan 119 its words travel encoded in its
 and a child takes any round above the last one it took, so a refused or skipped order no longer blocks the next; an
 old or repeated round is still refused. A child started on an older release still wants the very next round and its
 words plain: write those with no angle brackets or braces (plan 116: such an order failed its mac).
+Seen in plan 136, not fixed yet: an answer or fix order after a revision carries no card, since the step marks the
+child `fresh` before the order is made and `cardsync.changed` leaves a `fresh` child out; the child then refuses the
+order (its issue sha differs). Spawning it again does not help yet: after a revision, tickets uploads the ticket file
+into a folder named after the revision's plan id (`P<id>-...`), while the child's take looks in the plan's number
+folder (`P<number>-...`), so the fresh session cannot register. Until both are fixed, a revision that changes a
+started child's card cannot reach it: forget the child and build its card in a later plan.
 **A question keeps the child's work** (plan 116): a child's question commits its changed card files and its test
 files in its signal commit, so a new session of the child continues from its branch; any other changed file is named.
 
@@ -168,9 +177,9 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    the branch (a child's changed copy is named and red) and runs with the unit's command. **The card is the limit**
    (plan 120): every file the branch's own commits added, changed or deleted since its fork from the newest base is
    compared with the card: a file outside its `change` list that is not a test file of its unit is named
-   `outside its card: <path>` and the check is red. A child holds the same order key as you, so its code is judged
-   against the card the user approved, not against an order. A child whose card misses a file asks a question; a
-   revision then adds the file.
+   `outside its card: <path>` and the check is red. Its code is judged against the card the user approved, not
+   against an order (a child spawned before plan 136 holds the key that signs its orders). A child whose card misses
+   a file asks a question; a revision then adds the file.
 2. Not green: `run("orchestra", "reject", {"name", "why"})` with the check's words. It posts the words as a comment on
    the child's draft and posts the signed order (fix, its round) as a review there; only when that post fails does the
    answer give the `send_message` call to make. Only if the child's session ended, spawn opens a fresh one. `answer` works the same. Three rounds at
