@@ -166,9 +166,12 @@ def ticket_seen(port: PlanStore, event: Event) -> list[str]:
     found = [(data, None) for data in contents(event.response)]
     found += [(path.read_bytes()[:MOST_SAVED], path) for path in saved_files(event.response)]
     for data, path in found:
-        if hashlib.sha256(data).hexdigest() != want["sha256"]:
+        got = hashlib.sha256(data).hexdigest()
+        if got != want["sha256"] and not data.decode("utf-8", "replace").startswith(",".join(COLUMNS)):
             continue
         plan_sha, problems = row_problems(role, data.decode("utf-8", "replace"))
+        if got != want["sha256"]:  # a ticket.csv that is not the brief's: name both hashes
+            problems.insert(0, f"the downloaded ticket.csv has sha256 {got}, the brief's has {want['sha256']}")
         result = {"sha256": want["sha256"], "planSha": plan_sha, "problems": problems}
         key = "refused" if problems else "ok"
         port.write(lambda con, rec: note(con, RESULT, str(want.get("title", "")), key, json.dumps(result),
@@ -270,8 +273,8 @@ def ticket_words(title: str, path: Optional[list[str]]) -> str:
               f"'<the id Drive gave for {folders[n - 2]}>'." for n, name in enumerate(folders[1:], 2)]
     last = len(folders) + 1
     words.append(f"{last}. search_files with the query: title = '{DRIVE_TICKET}' and parentId = '<the id Drive gave "
-                 f"for {folders[-1]}>'.")
-    return " ".join(words + [f"{last + 1}. download_file_content with the id Drive gave."])
+                 f"for {folders[-1]}>' and orderBy modifiedTime desc (the newest one is the ticket).")
+    return " ".join(words + [f"{last + 1}. download_file_content with the id of the first file Drive gave."])
 
 
 def check(port: PlanStore, sid: str, root: str, github: Callable[..., Any]) -> str:
