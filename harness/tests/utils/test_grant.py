@@ -51,8 +51,7 @@ class ChildScopeTest(unittest.TestCase):
 
     def port(self, record):
         child = {"name": "api", "plan": 7, "record": record,
-                 "card": {"change": ["app/orders.py", "app/views/"], "tests": ["tests/test_orders.py"],
-                          "acTests": ["tests/test_orders_ac.py"]}}
+                 "card": {"change": ["app/orders.py", "app/views/"], "tests": ["tests/test_orders.py"]}}
         return type("Port", (), {"ticket": lambda self, sid: {"child": child}})()
 
     def test_a_registered_child_adds_only_files_of_its_scope(self):
@@ -60,21 +59,20 @@ class ChildScopeTest(unittest.TestCase):
         from harness.utils.plan import grants
         port = self.port({"issue": {"number": 41}})
         for rel in ("app/orders.py", "app/views/list.py", "tests/test_orders.py"):
-            grants.not_locked(port, "c1", rel)  # no refusal
+            grants.in_scope(port, "c1", rel)  # no refusal
         with self.assertRaisesRegex(grants.DoorError, r"app/other\.py is outside the scope of issue #41"):
-            grants.not_locked(port, "c1", "app/other.py")
-        with self.assertRaisesRegex(grants.DoorError, "acceptance test the orchestrator locked"):
-            grants.not_locked(port, "c1", "tests/test_orders_ac.py")
-        grants.not_locked(self.port({}), "c1", "app/other.py")  # a child without an issue keeps the old doors
+            grants.in_scope(port, "c1", "app/other.py")
+        grants.in_scope(port, "c1", "tests/test_orders_ac.py")  # p147.lockchild.ac2: no test is locked, none is refused
+        grants.in_scope(self.port({}), "c1", "app/other.py")  # a child without an issue keeps the old doors
 
     def test_a_registered_child_adds_any_test_file_of_its_unit(self):
         """p96.freetests.ac2: an older test file outside the card passes the scope check of a child with an issue; a
         code file outside it is still refused, and the refusal names it."""
         from harness.utils.plan import grants
         port = self.port({"issue": {"number": 41}})
-        grants.not_locked(port, "c1", "harness/tests/utils/test_old.py")  # no refusal
+        grants.in_scope(port, "c1", "harness/tests/utils/test_old.py")  # no refusal
         with self.assertRaisesRegex(grants.DoorError, r"harness/utils/x\.py is outside the scope of issue #41"):
-            grants.not_locked(port, "c1", "harness/utils/x.py")
+            grants.in_scope(port, "c1", "harness/utils/x.py")
 
 
 class IsTestTest(unittest.TestCase):
@@ -89,10 +87,9 @@ class IsTestTest(unittest.TestCase):
 
 
 class FreeTestsTest(unittest.TestCase):
-    """A child's plan frees its unit's test files (freeTests) but never its locked acceptance tests (lockedTests); a
+    """A child's plan frees its unit's test files (freeTests); a
     plan with no freeTests keeps the old gate (p96.freetests.ac5)."""
-    CHILD = {"files": ["app/orders.py"], "tests": ["tests/test_orders.py"], "freeTests": True,
-             "lockedTests": ["tests/test_orders_ac.py"]}
+    CHILD = {"files": ["app/orders.py"], "tests": ["tests/test_orders.py"], "freeTests": True}
 
     def test_a_child_writes_any_test_of_its_unit_but_no_code_outside_its_card(self):
         """p96.freetests.ac1: a Write of an older test outside the card is allowed; a code file outside it is refused
@@ -102,7 +99,7 @@ class FreeTestsTest(unittest.TestCase):
         root = str(tree(self, {})).replace("\\", "/")
         plan = {**self.CHILD, "root": root, "plan_id": "pd-x", "id": 1}
         self.assertTrue(files.allows(plan, "harness/tests/utils/test_old.py"))
-        self.assertFalse(files.allows(plan, "tests/test_orders_ac.py"))  # locked: never written
+        self.assertTrue(files.allows(plan, "tests/test_orders_ac.py"))  # no test is locked
         writes = {}
         for rel in ("harness/tests/utils/test_old.py", "harness/utils/x.py"):
             facts = {"plan": plan, "state_dir": root + "/.state", "writes": [f"{root}/{rel}"]}

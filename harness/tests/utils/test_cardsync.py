@@ -71,7 +71,10 @@ class Parent(LockedScenario):
         self.assertEqual(found["card"]["change"], NEW["change"])
         self.assertEqual(found["card"]["ac"], NEW["ac"])
         self.assertEqual(found["issue"]["sha"], self.port.ticket("s1")[issues.ISSUES]["children"]["hello"]["sha"])
-        self.assertEqual(found["locks"], {})  # nothing is locked any more
+        self.assertNotIn("locks", found)  # p147.lockchild.ac4: AC4: the line holds no locks
+        old = {**found, "locks": {"tests/a.py": "x"}}  # an old order that holds locks is still read
+        role = cardsync.revised({"plan": 7, "name": "hello", "record": {"locks": {"a": "b"}}}, old)
+        self.assertNotIn("locks", role["record"])
         ticket = self.port.ticket("s1")
         self.assertEqual(orders.check(order, orders.target_of(ticket, "hello")["plan"], "hello",
                                       found["issue"]["number"], found["issue"]["sha"], ticket[orders.KEYS]["hello"], 0), "")

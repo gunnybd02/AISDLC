@@ -62,15 +62,17 @@ class ChildTest(unittest.TestCase):
                           ("p7.api.ac2", "AC2: an unknown user gets 404", "tests/test_orders.py")])
         self.assertEqual(items["steps"][0]["commit"], "List the orders of a user")
 
-    def test_the_card_plan_frees_the_unit_test_files_but_not_the_locked_ones(self):
-        """p96.freetests.ac1: a child's card plan frees every test file of its unit; its locked acceptance tests stay out."""
+    def test_the_card_plan_frees_every_test_file_of_the_unit_and_holds_no_locked_tests(self):
+        """p96.freetests.ac1: p147.lockchild.ac1: AC1: a child's card plan frees every test file of its unit; it has no
+        lockedTests, drifted is gone, and an old brief's acTests are read and ignored."""
         from harness.utils.plan import desk, files
         text = brief.brief(7, "pd-x", {**CARD, "acTests": ["tests/test_orders_ac.py"]}, "session_parent01", rounds=3)
         items = child.card_plan(child.parse(text), "/repo")
         self.assertIs(items["freeTests"], True)
-        self.assertEqual(items["lockedTests"], ["tests/test_orders_ac.py"])
+        self.assertNotIn("lockedTests", items)
+        self.assertFalse(hasattr(child, "drifted") or hasattr(child, "drift_text"))
         self.assertTrue(files.allows(items, "harness/tests/utils/test_old.py"))
-        self.assertFalse(files.allows(items, "tests/test_orders_ac.py"))
+        self.assertTrue(files.allows(items, "tests/test_orders_ac.py"))
         self.assertFalse(files.allows(items, "harness/utils/x.py"))
         self.assertNotIn("freeTests", desk.clean({"title": "x", "freeTests": True, "lockedTests": []}))  # a model cannot set it
 
@@ -307,3 +309,35 @@ class OrderWordsTest(unittest.TestCase):
         self.assertIn("old or repeated", check(order(n=1), last=3)[1][0])
         self.assertIn("mac is wrong", check(order(n=5), last=2, key="f" * 32)[1][0])
         self.assertIn("mac is wrong", check(order(n=5).replace("round 5", "round 6"), last=2)[1][0])
+
+
+class LockedWayGoneTest(unittest.TestCase):
+    """p147.lockchild: the child's side of the locked-test way is gone (docs/locked-tests-removal.md)."""
+    ROOT = __import__("pathlib").Path(__file__).resolve().parents[2]
+    CHANGED = ("utils/orchestra/child.py", "utils/orchestra/work.py", "utils/plan/grants.py", "utils/plan/files.py",
+               "utils/orchestra/register.py", "utils/orchestra/cardsync.py", "utils/shapes.py")
+
+    def test_take_and_push_run_no_drift_check_and_the_doors_refuse_no_locked_test(self):
+        """p147.lockchild.ac2: AC2: work.py names no drift check; grants.py names no locked test."""
+        work = (self.ROOT / "utils/orchestra/work.py").read_text(encoding="utf-8")
+        grants = (self.ROOT / "utils/plan/grants.py").read_text(encoding="utf-8")
+        self.assertNotIn("drift", work)
+        self.assertNotIn("acTests", grants)
+        self.assertNotIn("locked", grants)
+
+    def test_locked_py_and_its_test_are_deleted_and_nothing_imports_it(self):
+        """p147.lockchild.ac5: AC5: locked.py and test_locked.py are gone; no harness file imports it."""
+        self.assertFalse((self.ROOT / "utils/orchestra/locked.py").exists())
+        self.assertFalse((self.ROOT / "tests/utils/test_locked.py").exists())
+        for path in self.ROOT.rglob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            if path != __import__("pathlib").Path(__file__).resolve():
+                self.assertNotIn("orchestra.locked", text, str(path))
+                self.assertNotIn("orchestra import locked", text, str(path))
+
+    def test_shapes_and_grants_name_no_locked_py_and_every_changed_file_is_short(self):
+        """p147.lockchild.ac6: AC6: shapes.py and grants.py do not name locked.py; each changed file has at most 400 lines."""
+        for rel in ("utils/shapes.py", "utils/plan/grants.py"):
+            self.assertNotIn("locked.py", (self.ROOT / rel).read_text(encoding="utf-8"))
+        for rel in self.CHANGED:
+            self.assertLessEqual(len((self.ROOT / rel).read_text(encoding="utf-8").splitlines()), 400, rel)

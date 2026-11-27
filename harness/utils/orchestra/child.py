@@ -11,11 +11,9 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from pathlib import Path
 from typing import Any, Optional
 
 from harness.utils.git.run import GitError, git
-from harness.utils.ledger.writes import content_hash
 from harness.utils.orchestra.brief import CARD_CLOSE, CARD_OPEN, HEAD, branch
 from harness.utils.orchestra.card import HOME, HOME_SPEC, behaviour_id
 from harness.utils.plan import desk, tickets
@@ -33,8 +31,8 @@ def parse(text: str) -> Optional[ChildRole]:
     from (start, "" for the unit's base: there is no plan branch), and its issue, ticket file, draft pull request and
     order fields
     (record, {} when the brief names none; control: the control pull request {repo, number} its question and handback
-    review; orders: utils/orchestra/orders.py; locks: the hash of each locked test;
-    store: {path}, its subtask folder in the store, utils/ledger/layout.py).
+    review; orders: utils/orchestra/orders.py; (an old brief's locks are read and
+    ignored); store: {path}, its subtask folder in the store, utils/ledger/layout.py).
 
     Args:
         text: a prompt.
@@ -139,12 +137,10 @@ def unit_root(role: ChildRole, repo: str) -> str:
 def card_plan(role: ChildRole, root: str) -> PlanItems:
     """The plan a child opens with take, made from its card (spec 05 section 6): title "<name>: <goal>", the goal as
     what, need and the commit, the change paths as files and code, the test paths as tests, one step, one behaviour
-    per criterion (id p<plan>.<name>.ac<n>, what "AC<n>: <criterion>", the first locked acceptance test when the card
-    has one, else its first test; a locked test is never a file or test of the plan, so it cannot be edited), and the
+    per criterion (id p<plan>.<name>.ac<n>, what "AC<n>: <criterion>", the card's first test), and the
     fixed checks, assumption, not doing and risk; verify, the unit's test command, when its unit names one (set here,
     by the server, never by the model). The plan frees every test file of the unit for the child (freeTests; a test
-    file is written and committed without being named) except its locked acceptance tests (lockedTests, which it never
-    changes). Desk.clean drops the keys a model sends, so only this function sets them.
+    file is written and committed without being named). Desk.clean drops the keys a model sends, so only this function sets them.
 
     Args:
         role: the child's role.
@@ -155,7 +151,7 @@ def card_plan(role: ChildRole, root: str) -> PlanItems:
     """
     card, name = role["card"], role["name"]
     goal, change, tests = one_line(card["goal"]), list(card.get("change", [])), list(card.get("tests", []))
-    acs, proof = list(card.get("ac", [])), (list(card.get("acTests", [])) or tests or [""])[0]  # a locked test proves
+    acs, proof = list(card.get("ac", [])), (tests or [""])[0]  # the card's first test proves
     unit = card.get("unit", HOME)
     items: dict[str, Any] = {
         "title": re.sub(r'["]', "", f"{name}: {goal}")[:80].strip(),
@@ -176,9 +172,7 @@ def card_plan(role: ChildRole, root: str) -> PlanItems:
         "branch": role["branch"],
     }
     verify = role.get("unit", HOME_SPEC).get("verify") or []
-    locked = [str(p) for p in card.get("acTests", [])]
-    return {**desk.normalize(items), **({"verify": list(verify)} if verify else {}), "root": root,
-            "freeTests": True, "lockedTests": locked}
+    return {**desk.normalize(items), **({"verify": list(verify)} if verify else {}), "root": root, "freeTests": True}
 
 
 def expected_after(repo: str, ticket: Any, expected: str) -> str:
@@ -241,30 +235,4 @@ def said_of(order: dict[str, Any]) -> str:
     return (f"The orchestrator's order {order['kind']} (round {order['round']}) is valid: your card plan is open for "
             f"one more round.{f' Its words: {said}' if said else ''} The same words are a comment of the orchestrator "
             "on your draft pull request. Do it inside your card, verify, push, and hand back again.")
-
-
-def drifted(role: Any, folder: str) -> list[str]:
-    """The locked acceptance tests of a child that differ from their locked hash, or are missing, in its clone.
-
-    Args:
-        role: the child's role (its record keeps locks {path: hash} from the brief).
-        folder: the child's unit folder (unit_root).
-
-    Returns:
-        The drifted paths, sorted; [] when every locked test is as the orchestrator locked it.
-    """
-    locks = ((role or {}).get("record") or {}).get("locks") or {}
-    out = []
-    for rel, digest in sorted(locks.items()):
-        path = Path(folder) / rel
-        if not path.is_file() or content_hash(str(path)) != digest:
-            out.append(rel)
-    return out
-
-
-def drift_text(paths: list[str]) -> str:
-    """Why take or push refuses a drifted locked test, and the way back."""
-    return (f"{', '.join(paths)}: a locked acceptance test differs from the orchestrator's (or is gone). Put it back as "
-            "the start commit made it (restore the file from your branch's first commit) and never change it; then "
-            "run this again.")
 

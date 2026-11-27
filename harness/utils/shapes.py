@@ -213,7 +213,7 @@ class Ticket(TypedDict, total=False):
     abandoned, superseded); what a superseded ticket carried over (priorCommits, spentPlan); backs how many times a
     write sent it back from deliver to execute, and backTold, set False each time it goes back. A delegated ticket
     (a plan with children) also holds the grant, its crew (the started children by name), the lock of its acceptance
-    tests (orchestra/locked.py) and its issues and ticket file (orchestra/issues.py); a child's ticket holds its role
+    tests and its issues and ticket file (orchestra/issues.py); a child's ticket holds its role
     (child), the questions it asked (asks) and its last handback ({sha, at}) (utils/orchestra)."""
     id: str
     sid: str
