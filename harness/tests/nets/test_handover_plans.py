@@ -188,6 +188,30 @@ class HandoverPlansTest(unittest.TestCase):
             self.assertIn(part, flat)
         self.assertLessEqual(len(design.splitlines()), 300)
 
+    def test_s1_docs_handover_plan_138_keeps_its_three_fixes_what_was_seen_live_and_what_is_left(self):
+        """s1.docs.handover (plan 138): its row (#314-#316) names the three children and what each fixed or built; its
+        notes keep plan 136's live results, the order chain and a revised card seen live, the page's figures and what
+        is left; next item 3 says the two bugs and the page are done; the orchestrate skill drops its not-fixed note."""
+        text = read_handover()
+        row = text[text.index("| #314-#316 | Plan 138"):].split("\n")[0]
+        for part in ("`cardsync.changed` no longer leaves out a child marked `fresh`", "`tickets.numbered`",
+                     "`orderBy: modifiedTime desc`", "`child.ticket.wrong`", "the nets skip `.harness-export` folders",
+                     "`run(\"report\", \"children\", {plan})`", "#313, the parent's own"):
+            self.assertIn(part, row)
+        notes = " ".join(text[text.index("**Plan 138, live**"):text.index("## What comes next")].split())
+        for part in ("cardride's stop order (round 1) was the first chain order", "cardride's fix was seen live",
+                     "3 children, $3.5481", "84.1 working minutes", "working time is an estimate",
+                     "ticketfolder $2.23", "would escape the nets"):
+            self.assertIn(part, notes)
+        before = " ".join(text[text.index("**Plan 136, live**"):text.index("**Plan 138, live**")].split())
+        self.assertIn("the plan-close copy (294,960 bytes) was recorded as copy 181", before)
+        section = " ".join(what_comes_next(text).split())
+        for part in ("Done in plan 138, the user's word (2026-11-27)", "Seen in plan 138: the order chain's first orders"):
+            self.assertIn(part, section)
+        skill = (HANDOVER.parents[2] / "harness" / "mcp" / "skill_docs" / "orchestrate" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("plan 138 fixed both", skill)
+        self.assertNotIn("not fixed yet", skill)
+
 
 if __name__ == "__main__":
     unittest.main()
