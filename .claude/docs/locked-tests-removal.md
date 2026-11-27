@@ -1,8 +1,9 @@
 # Removing the locked-test way: a design (plan 136)
 
 **Status: a proposal for the user to agree on. Plan 136 removes nothing.** Each removal step below is its own plan,
-approved in its own form. **Step 1 is done (plan 140, the user's word "go, step 1"); steps 2 and 3 run in plan 141 as
-children (the user's word "go, steps 2 and 3 with children"); step 4 waits.**
+approved in its own form. **Step 1 is done (plan 140, the user's word "go, step 1"); steps 2 and 3 are done in plans
+141 and 147 as children (the user's words "go, steps 2 and 3 with children" and "go, next plan: fix tickets then step 3
+with a child"); step 4 waits.**
 
 ## What the locked-test way is
 Before plan 96 the parent wrote each child's acceptance tests itself, as files named in the card's `acTests`, and
@@ -70,12 +71,14 @@ Each step is one plan, green on its own, so a half-done removal never breaks a r
    `card.card_problems` refuses a non-empty `acTests` and names the way now (an empty list passes); the orchestrate
    and work skills teach only the way now. Form 1's line for an old card's `acTests` stays until step 3.
 2. **The parent's side** (a child, gate: the orchestra's check): the `lock` action, tickets' lock step, spawn's lock
-   check, the own-copy branch of `review.check`, `locked.py` deleted (two helpers moved to `fetch.py`). Plan 141 runs
-   it as `lockparent`; `locked.py` stays as a re-export of the two helpers until step 3 deletes it.
+   check, the own-copy branch of `review.check`, `locked.py` deleted (two helpers moved to `fetch.py`). Done in plan
+   141 by `lockparent` (#322); `locked.py` stayed as a re-export of the two helpers until step 3 deleted it.
 3. **The child's side** (a child, gate: the write guard): brief, `child.py`, `work.py`, `grants.py`, `files.py`,
-   `register.py`, `issues.py`, `draft.py`, `cardsync.py`, `render.py`, `shapes.py`. Plan 141 runs it as `lockshape`
-   (the card's shape: `shapes.py`, `card.py`, `land.py`, `proof.py`; merged #323) and `lockchild` (the rest, after
-   lockparent merges).
+   `register.py`, `issues.py`, `draft.py`, `cardsync.py`, `render.py`, `shapes.py`. Done in two parts: plan 141's
+   `lockshape` (the card's shape: `shapes.py`, `card.py`, `land.py`, `proof.py`; #323), and plan 147's `lockchild`
+   (#329: no `lockedTests`, no drift check, the door `in_scope`, register and cardsync without the old fields;
+   `locked.py` deleted). Plan 141's own `lockchild` could not register (its issue named an older revision than its
+   ticket) and was stopped; plan 147's `ticketsync` (#328) fixed tickets first.
 4. **Docs**: `system.md`, `05b-orchestra-cloud.md`, the handover.
 
 Steps 2 and 3 change different files and can run as two children of one plan, after step 1 is merged and live.
