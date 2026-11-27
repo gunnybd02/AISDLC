@@ -110,14 +110,11 @@ def covered(receipt: dict[str, Any], card: Card) -> list[int]:
     return [n for n in range(1, len(card.get("ac", [])) + 1) if n not in found]
 
 
-def last_word(ticket: Ticket, entry: CrewEntry, name: str, github: Callable[..., Any]) -> Optional[dict[str, Any]]:
-    """The child's newest question or handback comment on its draft (talk.newest, from the child).
-
-    Args:
-        ticket: the parent's ticket.
-        entry: the child's crew entry.
-        name: the child's name.
-        github: call(method, path, fields?) -> the JSON answer.
+def last_word(ticket: Ticket, entry: CrewEntry, name: str, github: Callable[..., Any], port: Optional[PlanStore] = None,
+              sid: str = "") -> Optional[dict[str, Any]]:
+    """The child's newest question or handback comment on its draft (talk.newest). With a port, the new comments it
+    reads are kept first, once, as the doorbell does (talk.heard).
+    Args: the parent's ticket, the child's crew entry and name, the GitHub call, the ledger port and parent's session.
 
     Returns:
         Its meta with words, sha and receipt; None when the child has said neither yet.
@@ -129,7 +126,9 @@ def last_word(ticket: Ticket, entry: CrewEntry, name: str, github: Callable[...,
     if not where.get("repo") or not where.get("number"):
         raise ReviewError(f"{name} has no draft pull request to read (spawn opens one for every child)")
     try:
-        return talk.newest(talk.comments_of(github, where), name, ("question", "handback"))
+        comments = talk.comments_of(github, where)
+        talk.heard(port, sid, name, entry, comments) if port else None
+        return talk.newest(comments, name, ("question", "handback"))
     except GitHubError as e:
         raise ReviewError(f"the draft #{where['number']} of {name} cannot be read: {str(e)[-200:]}") from e
 
@@ -201,7 +200,7 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
     command = [sys.executable if w == "{python}" else w for w in (unit.get("verify") or verify)]
     if not command:
         raise ReviewError("the unit has no test command: declare verify for it in the config's units")
-    ref, said = branch(tickets.number(ticket), name), last_word(ticket, entry, name, github)
+    ref, said = branch(tickets.number(ticket), name), last_word(ticket, entry, name, github, port, sid)
     if said and said.get("kind") == "question":
         raise ReviewError(f"{name} asked a question and stopped: ({said.get('n')}) {said.get('words')} Answer it with "
                           "run('orchestra', 'answer', {name, text}); a fresh session goes on from the answer.")
@@ -212,8 +211,7 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
         raise ReviewError(f"the receipt on {ref} is not of {name} of this session")
     if entry.get("sentBackAt") and int(receipt.get("at", 0)) <= int(entry["sentBackAt"]):
         raise ReviewError(f"{name} has not handed back since it was sent back")
-    where = (ticket.get(DRAFTS) or {}).get(name) or entry.get("pr") or {}
-    gate(port, sid, name, card, entry, where, said, github)
+    gate(port, sid, name, card, entry, (ticket.get(DRAFTS) or {}).get(name) or entry.get("pr") or {}, said, github)
     into, own = unit.get("base", "main"), locked.texts(port, ticket)  # own: the parent's copy, from the ledger
     with checkout(unit, repo, ref) as folder:
         if said.get("sha") != git(folder, "rev-parse", "HEAD").strip():
@@ -223,7 +221,7 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
         root = folder if unit.get("path", ".") in ("", ".") else str(Path(folder) / unit["path"])
         touched = locked.changed(root, ticket, card) if card.get("acTests") else []
         by_ac = {} if card.get("acTests") else proof.tests_by_ac(receipt, card)
-        proof.keep(port, sid, name, root, by_ac) if by_ac else None  # no locked test: keep what proved each AC
+        by_ac and proof.keep(port, sid, name, root, by_ac)  # no locked test: keep what proved each AC
         base_sha, bad = merged_with(folder, into), {}
         older = [] if card.get("acTests") else proof.older(folder, base_sha, said["sha"], str(unit.get("path", ".")))
         out = proof.outside(folder, base_sha, said["sha"], card, str(unit.get("path", ".")))  # locked or not
