@@ -224,7 +224,28 @@ class HandoverPlansTest(unittest.TestCase):
         self.assertIn("step 1 (refuse new `acTests`) is done in plan 140, the user's word", section)
         self.assertNotIn("step 1 (refuse new `acTests`) is recommended first", section)
         design = " ".join((HANDOVER.parent / "locked-tests-removal.md").read_text(encoding="utf-8").split())
-        for part in ("**Step 1 is done (plan 140", "steps 2 to 4 wait.**", "Done in plan 140: `card.card_problems`"):
+        for part in ("**Step 1 is done (plan 140", "Done in plan 140: `card.card_problems`"):
+            self.assertIn(part, design)
+
+    def test_s2_docs_handover_plan_141_records_steps_2_and_3_so_far_and_the_checks_folder_fix(self):
+        """s2.docs.handover (plan 141): its row (#321-#323) says lockshape merged, lockparent's folder card and the
+        check's fix, and plan 140's results after its merge; the note names the three limits found; the design says
+        steps 2 and 3 run in plan 141; next item 6 says a fix found while children run is the parent's own step."""
+        text = read_handover()
+        row = text[text.index("| #321-#323 | Plan 141, so far"):].split("\n")[0]
+        for part in ("`lockshape` (Haiku, #323, merged)", "the folder `harness/utils/orchestra/`",
+                     "`proof.outside` uses `files.matches`", "the step 4 docs plan finishes it", "recorded as copy 185"):
+            self.assertIn(part, row)
+        note = " ".join(text[text.index("**Plan 141, so far**"):text.index("## What comes next")].split())
+        for part in ("A revision cannot add a child once one has started", "`plan.merge` runs only in Deliver",
+                     "the check runs from the published release"):
+            self.assertIn(part, note)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("run in plan 141 as children (lockshape merged #323; lockparent and lockchild to land)", section)
+        self.assertIn("A fix found while children run is the parent's own step", section)
+        design = " ".join((HANDOVER.parent / "locked-tests-removal.md").read_text(encoding="utf-8").split())
+        for part in ("steps 2 and 3 run in plan 141 as children", "step 4 waits.**",
+                     "the check matches a card's paths with `files.matches`, as the door"):
             self.assertIn(part, design)
 
 

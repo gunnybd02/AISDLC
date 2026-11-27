@@ -1,7 +1,8 @@
 # Removing the locked-test way: a design (plan 136)
 
 **Status: a proposal for the user to agree on. Plan 136 removes nothing.** Each removal step below is its own plan,
-approved in its own form. **Step 1 is done (plan 140, the user's word "go, step 1"); steps 2 to 4 wait.**
+approved in its own form. **Step 1 is done (plan 140, the user's word "go, step 1"); steps 2 and 3 run in plan 141 as
+children (the user's word "go, steps 2 and 3 with children"); step 4 waits.**
 
 ## What the locked-test way is
 Before plan 96 the parent wrote each child's acceptance tests itself, as files named in the card's `acTests`, and
@@ -69,12 +70,17 @@ Each step is one plan, green on its own, so a half-done removal never breaks a r
    `card.card_problems` refuses a non-empty `acTests` and names the way now (an empty list passes); the orchestrate
    and work skills teach only the way now. Form 1's line for an old card's `acTests` stays until step 3.
 2. **The parent's side** (a child, gate: the orchestra's check): the `lock` action, tickets' lock step, spawn's lock
-   check, the own-copy branch of `review.check`, `locked.py` deleted (two helpers moved to `fetch.py`).
+   check, the own-copy branch of `review.check`, `locked.py` deleted (two helpers moved to `fetch.py`). Plan 141 runs
+   it as `lockparent`; `locked.py` stays as a re-export of the two helpers until step 3 deletes it.
 3. **The child's side** (a child, gate: the write guard): brief, `child.py`, `work.py`, `grants.py`, `files.py`,
-   `register.py`, `issues.py`, `draft.py`, `cardsync.py`, `render.py`, `shapes.py`.
+   `register.py`, `issues.py`, `draft.py`, `cardsync.py`, `render.py`, `shapes.py`. Plan 141 runs it as `lockshape`
+   (the card's shape: `shapes.py`, `card.py`, `land.py`, `proof.py`; merged #323) and `lockchild` (the rest, after
+   lockparent merges).
 4. **Docs**: `system.md`, `05b-orchestra-cloud.md`, the handover.
 
 Steps 2 and 3 change different files and can run as two children of one plan, after step 1 is merged and live.
+Plan 141 does so. Its check named the files under a card's folder path outside the card (`proof.outside` compared
+exact paths); the parent's own step fixed it there: the check matches a card's paths with `files.matches`, as the door.
 
 ## Risks
 - A child spawned before step 3 still runs its own release; steps 2 and 3 only remove paths no new card can reach
