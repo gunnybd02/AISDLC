@@ -117,6 +117,19 @@ def why_of(checked: str) -> str:
     return text if len(text) <= MOST else text[:MOST - 3] + "..."
 
 
+def gate_stop(name: str) -> str:
+    """What the autopilot says for a green child whose card touches a gate: it accepts nothing.
+
+    Args:
+        name: the child.
+
+    Returns:
+        One sentence for the parent.
+    """
+    return (f"{name} touches a gate: read its code, then run('orchestra', 'accept', {{name: '{name}'}}). "
+            "The autopilot does not accept it.")
+
+
 def why_red(failed: str) -> str:
     """The reason a child is sent back with when the project's CI is red on its handback.
 

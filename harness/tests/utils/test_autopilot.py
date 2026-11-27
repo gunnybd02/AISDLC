@@ -8,7 +8,7 @@ from unittest import mock
 from harness.mcp.actions.orchestra_parent import Doorbell
 from harness.utils.contracts import ActionContext
 from harness.utils.orchestra import autopilot, doorbell
-from harness.tests.utils.test_doorbell import GREEN, GREEN_CHECK, HANDBACK, HEAD, PARENT, RED_CHECK, Drafts, FakeGitHub, said
+from harness.tests.utils.test_doorbell import GREEN, GREEN_CHECK, HANDBACK, HEAD, PARENT, RED, RED_CHECK, Drafts, FakeGitHub, said
 
 
 class DoorguardTest(Drafts):
@@ -53,6 +53,52 @@ class DoorguardTest(Drafts):
                 mock.patch(PARENT + "with_order", side_effect=lambda done, *a: done):
             self.doorbell(receipt, {"shell": True})
         self.assertIn("uncommitted at handback: __pycache__/", reject.call_args[0][3])
+
+
+class GateCardTest(Drafts):
+    """The autopilot with a card that touches a gate (plan 133, issue #291)."""
+
+    doorbell = DoorguardTest.doorbell
+
+    def shell(self, card, check, github):
+        plan = {"children": [{"name": "api", **card}]} if card is not None else {}
+        with mock.patch(PARENT + "in_force", return_value=plan), mock.patch(PARENT + "review.check",
+                                                                           return_value=check) as chk, \
+                mock.patch(PARENT + "land.accept", return_value="api accepted and merged.") as accept, \
+                mock.patch(PARENT + "review.reject", return_value="api sent back (round 1 of 3).") as reject, \
+                mock.patch(PARENT + "with_order", side_effect=lambda done, *a: done):
+            text = self.doorbell(github, {"shell": True})
+        return text, chk, accept, reject
+
+    def test_ac3_ac4_a_green_gate_card_is_checked_never_accepted(self):
+        """p133.gatecard.ac3: AC3: from the shell the doorbell's autopilot checks a gate card's handback but never
+        accepts it, even when green. p133.gatecard.ac4: AC4: its answer then says the child touches a gate: read its
+        code, then run('orchestra', 'accept', {name})."""
+        text, check, accept, reject = self.shell({"gate": True}, GREEN_CHECK, FakeGitHub(GREEN, comments=[said(HANDBACK)]))
+        check.assert_called_once()
+        accept.assert_not_called()
+        reject.assert_not_called()
+        self.assertIn("api touches a gate: read its code, then run('orchestra', 'accept', {name: 'api'})", text)
+
+    def test_ac5_a_red_gate_card_is_sent_back_as_any_card(self):
+        """p133.gatecard.ac5: AC5: a gate card whose check is red is sent back by the autopilot as any card is."""
+        text, check, accept, reject = self.shell({"gate": True}, RED_CHECK, FakeGitHub(GREEN, comments=[said(HANDBACK)]))
+        accept.assert_not_called()
+        reject.assert_called_once()
+        self.assertIn("uncommitted at handback: __pycache__/", reject.call_args[0][3])
+        text, check, accept, reject = self.shell({"gate": True}, GREEN_CHECK, FakeGitHub(RED, comments=[said(HANDBACK)]))
+        check.assert_not_called()
+        reject.assert_called_once()
+
+    def test_ac6_a_card_with_no_gate_is_checked_and_accepted_as_before(self):
+        """p133.gatecard.ac6: AC6: a card with no gate is checked and accepted by the autopilot as before."""
+        for card in ({}, {"gate": False}, None):
+            with self.subTest(card=card):
+                text, check, accept, reject = self.shell(card, GREEN_CHECK,
+                                                         FakeGitHub(GREEN, comments=[said(HANDBACK)]))
+                check.assert_called_once()
+                accept.assert_called_once()
+                self.assertNotIn("touches a gate", text)
 
 
 REPO = Path(__file__).resolve().parents[3]  # the repository root: harness/tests/utils/<this file>
