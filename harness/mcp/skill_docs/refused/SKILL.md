@@ -49,6 +49,12 @@ or a wildcard, a loop, inline code that may write, a git that changes the work t
 | `commit.banned_word` | a word the plan bans (its `banned` item) | say it another way |
 | `commit.agent_files` | agent files in a unit's commit | `add drop-file` |
 
+A commit the gate cannot see as plain git is refused like a raw one (`git run by another program`): git in another
+program's words (`python3 -c`, `sh -c`), and since plan 136 git in the text a program is fed by a heredoc or a
+here-string (`python3 - <<'EOF'`, `node <<< "..."`). Only `cat` or `tee` alone on the line writes such text (a note
+that names `git status`); piped or joined to another command it is refused too. An unquoted heredoc whose text runs
+`$( )` or a backtick cannot be read whole: quote its end word (`<<'EOF'`) so the text stays text.
+
 ## Google Drive
 `drive.remove`, `drive.move`: a Drive file would be trashed, moved or renamed. The user is asked each time, because
 the ledger store on Drive only grows (`guide("store", "skills")`). Uploading and reading are free.
