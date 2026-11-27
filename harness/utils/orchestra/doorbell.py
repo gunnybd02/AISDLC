@@ -24,28 +24,22 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from collections.abc import Callable
-from datetime import datetime
 from typing import Any
 
 from harness.utils.contracts import Event
 from harness.utils.git.github import GitHubError
-from harness.utils.ledger.mask import mask
-from harness.utils.ledger.store import note
 from harness.utils.orchestra import autopilot
 from harness.utils.orchestra import crew
 from harness.utils.orchestra import orders
 from harness.utils.orchestra import talk
 from harness.utils.orchestra.draft import DRAFTS
-from harness.utils.plan import tickets
 from harness.utils.shapes import PlanStore
 
-RESULT, COMMENT = "ci.result", "child.comment"  # pl_notes kinds of the parent
-SAID = {"handback": crew.HANDED_BACK, "question": crew.ASKED}  # a child's comment kind -> its story row
+RESULT, COMMENT, SAID = "ci.result", talk.COMMENT, talk.STORY  # pl_notes kind of a CI result; the hearing is talk.heard
+heard, posted, told, keep = talk.heard, talk.posted, talk.told, talk.keep  # kept here for older callers
 EVENT = re.compile(r"source=[\"']?github|external-event", re.I)
 NOTIFICATIONS = "ReadNotifications"  # in the cloud a CI result is a notification the model reads with this tool
-MOST = 2000  # characters of a comment the ledger keeps
 RED_RUNS = ("failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale")
 RED_STATUSES = ("failure", "error")
 RED, RUNNING, WAITING, NONE, GREEN, UNKNOWN = "red", "running", "waiting", "none", "green", "unknown"
@@ -241,84 +235,6 @@ def no_ci(port: PlanStore, sid: str, name: str) -> bool:
         if body.get("child") == name:
             return body.get("state") == NONE
     return False
-
-
-def heard(port: PlanStore, sid: str, name: str, entry: dict[str, Any], comments: list[dict[str, Any]]) -> list[str]:
-    """Record each comment not recorded before (COMMENT, target its id): from the child when its harness posted it,
-    from the orchestrator when the parent's harness did (talk.read), else from the GitHub login.
-
-    Args:
-        port: the ledger port.
-        sid: the parent's session.
-        name: the child's name.
-        entry: its crew entry.
-        comments: the pull request's comments as GitHub gives them.
-
-    Returns:
-        The new comments, one short line each.
-    """
-    out = []
-    for c in comments:
-        body, meta = str(c.get("body") or ""), talk.read(c) or {}
-        ours = meta.get("child") == name and meta.get("from") == talk.CHILD
-        mine = meta.get("child") == name and meta.get("from") == talk.PARENT  # never the child's words
-        sender = name if ours else talk.PARENT if mine else f"@{(c.get('user') or {}).get('login', '?')}"
-        kept = {"from": sender, "fromSession": entry.get("sid") if ours else sid if mine else None,
-                "to": entry.get("sid") if mine else sid, "url": c.get("html_url"), "body": mask(body)[:MOST]}
-        if keep(port, sid, COMMENT, str(c.get("id")), name, kept):
-            first = " ".join(body.split("<!--")[0].split())[:300]
-            out.append(f"from {sender}: {first}")
-            if ours and meta.get("kind") in SAID:  # heard the first time: the child stopped here
-                told(port, sid, name, entry, SAID[meta["kind"]], posted(c))
-    return out
-
-
-def posted(comment: dict[str, Any]) -> int:
-    """When GitHub says a comment was made (created_at), ms; now when it gives no readable time."""
-    try:
-        return int(datetime.fromisoformat(str(comment["created_at"]).replace("Z", "+00:00")).timestamp() * 1000)
-    except (KeyError, ValueError, TypeError):
-        return int(time.time() * 1000)
-
-
-def told(port: PlanStore, sid: str, name: str, entry: dict[str, Any], state: str, at: int) -> None:
-    """Append a child's handback or question to its story (crew.story) at the time it was posted.
-
-    Args:
-        port: the ledger port.
-        sid: the parent's session.
-        name: the child's name.
-        entry: its crew entry (its card, rounds, session and model).
-        state: HANDED_BACK or ASKED.
-        at: when it was posted, ms.
-    """
-    def write(con: Any, rec: Any) -> None:
-        number = tickets.number(tickets.latest(con, sid))
-        if number:  # a ticket with no plan has no story to add to
-            crew.story(con, number, {**(entry.get("card") or {}), "name": name}, state, entry.get("backs", 0),
-                       entry.get("sid", ""), entry.get("model", ""), at=at)
-    port.write(write)
-
-
-def keep(port: PlanStore, sid: str, kind: str, target: str, key: str, body: dict[str, Any]) -> bool:
-    """Write one pl_notes row unless the same kind, target and key is there already.
-
-    Args:
-        port: the ledger port.
-        sid: the parent's session.
-        kind: RESULT or COMMENT.
-        target: what it is about.
-        key: what makes it new.
-        body: its text, as JSON.
-
-    Returns:
-        True when the row is new.
-    """
-    if port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ? AND target = ? AND key = ? LIMIT 1", (kind, target, key)):
-        return False
-    port.write(lambda con, rec: note(con, kind, target, key, json.dumps(body, ensure_ascii=False), sid,
-                                     int(time.time() * 1000)))
-    return True
 
 
 def rung(port: PlanStore, event: Event) -> list[str]:

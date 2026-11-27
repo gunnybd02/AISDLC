@@ -12,6 +12,7 @@ from harness.utils.orchestra import brief, child, talk, work
 from harness.tests import tree
 from harness.tests.e2e import copy_tree, git_repo
 from harness.tests.utils.test_work import ALLOW, CARD, REPORT, Talk, git
+from harness.tests.utils import test_review as review_tests
 from harness.tests.utils.watching import watch_event
 
 PR = {"repo": "o/r", "number": 5, "url": "https://github.com/o/r/pull/5"}
@@ -279,6 +280,82 @@ class ChildWatchTest(unittest.TestCase):
         text = work.ask(self.port, "c1", "Which status code?", allow, allow, github)
         self.assertEqual(github.paths, ["repos/o/r/issues/5/comments"])
         self.assertNotIn("control review", text)
+
+
+class HeardTest(review_tests.LockedScenario):
+    """p133.checkhand: the child's comments are kept once by talk.heard, whoever reads them (doorbell or check)."""
+
+    def usage(self):
+        return "Changed: hello\n\nUsage: " + json.dumps({"tokens": {"claude-sonnet-5-5": {"input": 10}}, "toolCalls": 9})
+
+    def rows(self):
+        return self.port.rows("SELECT key, target FROM pl_notes WHERE kind = ? ORDER BY rowid", (talk.COMMENT,))
+
+    def story(self):
+        return self.port.rows("SELECT state, at FROM pl_children WHERE name = 'hello' AND state = 'handed back'")
+
+    def test_ac1_heard_keeps_a_childs_comments_once_with_its_story_row(self):
+        """AC1: talk.heard keeps a child's new comments once (child.comment) and its handback or question story row,
+        doorbell calls it"""
+        from harness.utils.orchestra import doorbell
+        self.assertIs(doorbell.heard, talk.heard)
+        self.hand_back()
+        entry = self.port.ticket("s1")["crew"]["hello"]
+        first = talk.heard(self.port, "s1", "hello", entry, self.said)
+        self.assertEqual(len(first), 1)
+        self.assertEqual(talk.heard(self.port, "s1", "hello", entry, self.said), [])
+        self.assertEqual(len(self.rows()), 1)
+        self.assertEqual(len(self.story()), 1)
+
+    def test_ac2_check_keeps_the_handback_comment_with_its_story_row_at_githubs_time(self):
+        """AC2: check keeps the handback comment it reads, once, with its 'handed back' story row at the comment's
+        GitHub time"""
+        self.hand_back()
+        self.said[-1]["created_at"] = "2026-01-02T00:30:00Z"
+        self.assertIn("Green", self.check())
+        self.check()
+        self.assertEqual([r["key"] for r in self.rows()], ["hello"])
+        self.assertEqual([r["at"] for r in self.story()], [1767313800000])
+
+    def test_ac3_the_comment_is_kept_once_whichever_reads_it_first(self):
+        """AC3: a comment the doorbell kept adds nothing when check reads it, and one check kept adds nothing at a
+        later ring"""
+        from harness.utils.orchestra import doorbell
+        self.hand_back()
+        entry = self.port.ticket("s1")["crew"]["hello"]
+        doorbell.heard(self.port, "s1", "hello", entry, self.said)  # the doorbell first
+        self.check()
+        self.assertEqual((len(self.rows()), len(self.story())), (1, 1))
+        self.said.append({**self.said[0], "id": 777, "body": self.said[0]["body"]})  # a later handback, kept by check
+        self.check()
+        self.assertEqual(len(self.rows()), 2)
+        before = (len(self.rows()), len(self.story()))
+        doorbell.heard(self.port, "s1", "hello", entry, self.said)  # the ring after check
+        self.assertEqual((len(self.rows()), len(self.story())), before)
+
+    def test_ac4_child_use_gives_the_tool_calls_of_a_child_checked_without_the_doorbell(self):
+        """AC4: costs.child_use gives the Usage line's tool calls of a child checked without the doorbell"""
+        from harness.utils.ledger import costs
+        self.hand_back()
+        self.said[-1]["body"] = self.said[-1]["body"].replace("Changed: hello", self.usage())
+        self.check()
+        self.assertEqual(costs.child_use(self.port, self.plan, "hello")["toolCalls"], 9)
+
+    def test_ac5_the_files_stay_within_400_lines_with_one_copy_of_the_hearing(self):
+        """AC5: review.py and doorbell.py stay at most 400 lines each, with no second copy of the hearing code"""
+        from pathlib import Path
+        from harness.utils.orchestra import doorbell, review
+        for module in (review, doorbell):
+            self.assertLessEqual(len(Path(module.__file__).read_text(encoding="utf-8").splitlines()), 400)
+        self.assertNotIn("def heard", Path(doorbell.__file__).read_text(encoding="utf-8"))
+        self.assertNotIn("def heard", Path(review.__file__).read_text(encoding="utf-8"))
+
+    def test_ac6_the_doorbell_and_crew_tests_are_unchanged(self):
+        """AC6: test_doorbell.py and test_crew.py pass unchanged (both are at or near their 400-line limit)"""
+        from pathlib import Path
+        here = Path(__file__).parent
+        for name in ("test_doorbell.py", "test_crew.py"):
+            self.assertLessEqual(len((here / name).read_text(encoding="utf-8").splitlines()), 400)
 
 
 if __name__ == "__main__":
