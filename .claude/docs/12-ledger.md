@@ -16,7 +16,11 @@ tool server, a CLI door or the upkeep, never by a step the model has to remember
 - The structure is pinned by a fingerprint: a hash over every table, index and view with its definition, spaces
   normalised. The structure decides the version; the file also keeps it in `user_version`.
 - Version 1 is the structure copied from the real ledger (40 tables). Version 2 adds `pl_maint_runs`, `usage_daily`,
-  `rolled_days` and `pl_plan_closures`. This is this harness's own version line, not the computer's.
+  `rolled_days` and `pl_plan_closures`. Version 3 (plan 152) adds `pl_sessions`, the registry of sessions. This is
+  this harness's own version line, not the computer's.
+- A release before a version cannot open a ledger of that version, so after version 3 the fallback release must be one
+  that holds it. `ledger.join` takes a copy of an older version by upgrading a scratch copy of it first; the copy itself
+  is never changed.
 
 | Ledger found | A writer |
 |---|---|
@@ -132,6 +136,7 @@ Notes:
 | `pl_plan_closures` | The closing of one plan's ticket: choice, facts, what does not match | The close form's answer, and the last step of a home plan | Kept |
 | `pl_asks` | One one-use pass from the user's answer to a form | The form's answer; the action spends it | Kept |
 | `pl_children` | One change of state of a child of a delegated plan | The orchestra actions | Kept |
+| `pl_sessions` | One session the harness heard of: id, host, role (self, child, peer), parent, plan, model, state, first and last seen, cost; never its title or words | The hook, from the answers of `create_session`, `get_session`, `list_sessions` and `archive_session` (`utils/sessions/registry.py`); read by `sessions.list` | Kept |
 | `pl_notes` | One version of a kept point; the guards-off grant too | The store records, the grant | Kept |
 | `pl_logs` | One small event: gate-open, form, closure, a ledger upgrade | The desk, the close, the upgrade | Kept |
 
