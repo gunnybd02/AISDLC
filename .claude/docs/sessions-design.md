@@ -2,6 +2,7 @@
 
 **Status: a proposal for the user to agree on. Plan 151 writes no code.** Each step of the order below is its own
 plan, approved in its own form. The specs stay the source of truth; this file says how the harness gets there.
+**Agreed by the user on 2026-11-28, as written (the choices at the end). Step 1 is done (plan 152).**
 
 ## What the map asks for
 `map.md` section 1 (Sessions) and section 3 (DB) name four things:
@@ -105,3 +106,17 @@ Each step is one plan, green on its own; none breaks a running child.
    `anchor.py` stay yours either way.
 4. Memory: each child's copy joined at plan close by itself (recommended), or only when you ask.
 5. Request actions: the list in part 3 (recommended), or name others.
+
+**Decided (2026-11-28, the user's answers in the form):** the order of work and the request actions as written; the
+cloud host first, the computer host when the user attaches a machine; children on the harness: `.claude/docs/` only;
+memory: each child's copy joined at plan close by itself.
+
+## Done so far
+- **Step 1, the registry (plan 152, `registry` #335):** schema version 3 adds `pl_sessions`; the hook keeps one row
+  per session from the answers of `create_session`, `get_session`, `list_sessions` and `archive_session`
+  (`utils/sessions/registry.py`); `sessions.list` reads it and names the `list_sessions` call that refreshes it;
+  `ledger.join` takes a copy of an older version through a scratch upgrade. Seen live: a real `list_sessions` answer
+  kept five rows with the right parent, role and plan, and an `archive_session` answer set state, model and cost.
+  Found live: the platform's status words carry a prefix (`SESSION_STATUS_ARCHIVED`,
+  `SESSION_STATUS_BUCKET_COMPLETED`) that the registry does not read yet, so a session only listed has no state; a
+  small fix comes before step 2.

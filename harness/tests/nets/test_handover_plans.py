@@ -316,7 +316,7 @@ class HandoverPlansTest(unittest.TestCase):
         self.assertIn("Done in plan 150: an export after a cd into `harness/` stays in the session's outer", section)
         self.assertNotIn("should go to the working folder", section)
         map_ = " ".join((HANDOVER.parent / "map.md").read_text(encoding="utf-8").split())
-        self.assertIn("9 blocks with 50 actions", map_)
+        self.assertIn("10 blocks with 51 actions", map_)  # plan 152 added the sessions block
         self.assertIn("| 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) |", map_)
         self.assertNotIn("7 blocks with 41 actions", map_)
 
@@ -355,6 +355,28 @@ class HandoverPlansTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("7. **Sessions** (`map.md`'s next part): its design is `.claude/docs/sessions-design.md`", section)
+
+    def test_s1_docs_handover_plan_152_records_the_registry_the_choices_and_the_live_finding(self):
+        """s1.docs.handover (plan 152): the design records the user's choices and step 1 done with the live finding;
+        12-ledger.md names version 3 and pl_sessions; the map counts the sessions block; the handover's row and item 7."""
+        design = " ".join((HANDOVER.parent / "sessions-design.md").read_text(encoding="utf-8").split())
+        for part in ("**Agreed by the user on 2026-11-28, as written", "Step 1 is done (plan 152).**",
+                     "**Decided (2026-11-28, the user's answers in the form):**", "## Done so far",
+                     "`SESSION_STATUS_BUCKET_COMPLETED`"):
+            self.assertIn(part, design)
+        ledger = " ".join((HANDOVER.parent / "12-ledger.md").read_text(encoding="utf-8").split())
+        self.assertIn("Version 3 (plan 152) adds `pl_sessions`, the registry of sessions", ledger)
+        self.assertIn("| `pl_sessions` | One session the harness heard of", ledger)
+        map_ = " ".join((HANDOVER.parent / "map.md").read_text(encoding="utf-8").split())
+        self.assertIn("10 blocks with 51 actions", map_)
+        self.assertIn("The registry of sessions (`pl_sessions`, plan 152)", map_)
+        text = read_handover()
+        row = text[text.index("| #334-#335 | Plan 152"):].split("\\n")[0]
+        for part in ("`registry` (Sonnet, #335, $1.57, not sent back)", "schema version 3 adds `pl_sessions`",
+                     "Seen live: a real `list_sessions` answer kept five rows", "Found live: the platform's status words"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Step 1 (the registry) is done in plan 152", section)
 
 
 if __name__ == "__main__":
