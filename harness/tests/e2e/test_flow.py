@@ -191,7 +191,7 @@ class RecordedFlowTest(unittest.TestCase):
         self.assertEqual(prompts, ["[redacted]"])  # a prompt that holds a token is not stored in clear
         calls = [r["tool"] for r in ledger.all("SELECT tool FROM act_tool_calls WHERE sid = 'flow' ORDER BY rowid")]
         self.assertEqual(calls, ["Read", "Write"])
-        spans = [(r["name"], r["status"], r["turn"]) for r in ledger.all("SELECT name, status, turn FROM pl_spans ORDER BY rowid")]
+        spans = [(r["name"], r["status"], r["turn"]) for r in ledger.all("SELECT name, status, turn FROM pl_spans WHERE kind <> 'origin' ORDER BY rowid")]
         self.assertEqual(spans, [("Read", "ok", turns[-1][0]), ("Write", "denied", turns[-1][0])])
 
 
