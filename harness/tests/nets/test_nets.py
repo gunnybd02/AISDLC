@@ -52,6 +52,19 @@ class LayoutNetTest(unittest.TestCase):
         found = [rel for rel, _ in nets.files(root)]
         self.assertEqual(found, ["harness/.harness-export.py"])
 
+    def test_s2_a_file_git_tracks_inside_a_harness_export_folder_is_read_an_untracked_copy_is_not(self):
+        """s2.nets.tracked (plan 150): the nets read a file git tracks inside a .harness-export folder (force-added,
+        it would otherwise escape every net); the git-ignored copies beside it are still skipped."""
+        import subprocess
+        root = tree(self, {".claude/settings.json": "{}", "harness/.harness-export/a.db.xz": "",
+                           "harness/gear/.harness-export/forced.py": "x = 1\n", "harness/gear/ok.py": ""})  # a repo root
+        run = lambda *a: subprocess.run(["git", "-C", str(root), *a], check=True, capture_output=True)  # noqa: E731
+        run("init", "-q")
+        run("add", "harness/gear/ok.py")
+        run("add", "-f", "harness/gear/.harness-export/forced.py")
+        found = [rel for rel, _ in nets.files(root)]
+        self.assertEqual(found, ["harness/gear/.harness-export/forced.py", "harness/gear/ok.py"])
+
     def test_a_broken_layout_file_is_a_problem_not_a_crash(self):
         bad = tree(self, {"layout.json": "{"})
         self.assertIn("layout.json", " ".join(layout_net.check(tree(self, {}), bad / "layout.json")))
