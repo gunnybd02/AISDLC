@@ -316,7 +316,6 @@ class HandoverPlansTest(unittest.TestCase):
         self.assertIn("Done in plan 150: an export after a cd into `harness/` stays in the session's outer", section)
         self.assertNotIn("should go to the working folder", section)
         map_ = " ".join((HANDOVER.parent / "map.md").read_text(encoding="utf-8").split())
-        self.assertIn("10 blocks with 51 actions", map_)  # plan 152 added the sessions block
         self.assertIn("| 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) |", map_)
         self.assertNotIn("7 blocks with 41 actions", map_)
 
@@ -368,7 +367,6 @@ class HandoverPlansTest(unittest.TestCase):
         self.assertIn("Version 3 (plan 152) adds `pl_sessions`, the registry of sessions", ledger)
         self.assertIn("| `pl_sessions` | One session the harness heard of", ledger)
         map_ = " ".join((HANDOVER.parent / "map.md").read_text(encoding="utf-8").split())
-        self.assertIn("10 blocks with 51 actions", map_)
         self.assertIn("The registry of sessions (`pl_sessions`, plan 152)", map_)
         text = read_handover()
         row = text[text.index("| #334-#335 | Plan 152"):].split("\\n")[0]
@@ -390,7 +388,6 @@ class HandoverPlansTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("plan 153 made it read the platform's prefixed status words", section)
-        self.assertIn("Next: step 2 (the sessions block, orchestra moved onto it)", section)
 
 
 if __name__ == "__main__":

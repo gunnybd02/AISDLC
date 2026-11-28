@@ -25,6 +25,11 @@
 > `acTests` is refused; there is no lock action, no parent's own copy at check, no locked start commit (it is empty),
 > no drift check and no locked-test door; `locked.py` is deleted. An old issue's `acTests` field and an old brief's
 > or order's locks are only read.
+> Changed by the user on 2026-11-28 (plans 152 and 154, `sessions-design.md` steps 1 and 2):
+> **orchestra uses the sessions block**. The platform's session calls (create, send message, archive, list, get
+> session) have one owner, `utils/sessions/cloud.py`; spawn, orders, land and cleanup take them from it, and `release`
+> also marks the session handed over in the registry of sessions (`pl_sessions`). The block's own actions are
+> `sessions.list`, `start`, `message`, `handover` and `close`.
 > Changed by the user on 2026-11-24 (plan 104, PRs 205 to 207, autopilot part 3a): **orders are reviews**. The
 > parent's harness posts each signed order itself as a `COMMENT` review on the child's draft (`orders.give`; the body
 > names the parent's session; `send_message` is only the fallback); a child watches its own draft from take, so the

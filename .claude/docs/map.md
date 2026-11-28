@@ -33,7 +33,7 @@ came from another session.
 
 | Done here | Missing | Next |
 |---|---|---|
-| Orchestra (`docs/05b-orchestra-cloud.md`): a parent plan with children as cloud sessions, each on its own branch and pull request, checked, landed, archived; the child's ledger in the Drive store first. The registry of sessions (`pl_sessions`, plan 152): one row per session the platform's answers showed, read by `sessions.list` | One session layer for the computer and the cloud (list, start, message, hand over, close); orchestra built on it instead of beside it | **The Sessions plan**: one session layer with two hosts; orchestra becomes one user of it |
+| Orchestra (`docs/05b-orchestra-cloud.md`): a parent plan with children as cloud sessions, each on its own branch and pull request, checked, landed, archived; the child's ledger in the Drive store first. The registry of sessions (`pl_sessions`, plan 152): one row per session the platform's answers showed, read by `sessions.list`. The sessions block (plan 154): `utils/sessions/cloud.py` owns the platform's session calls; `sessions.start`, `message`, `handover` and `close`; orchestra takes its calls from it | One session layer for the computer and the cloud (list, start, message, hand over, close); orchestra built on it instead of beside it | **The Sessions plan**: one session layer with two hosts; orchestra becomes one user of it |
 | A child is bound by its brief and cannot ask the user | Children that can work on the harness itself (today a child is refused any change of `.claude/`) | In the same plan |
 | The ledger marks a prompt that is not the user's own words (`docs/12-ledger.md`) | "Only when the user asks" as a general rule for request actions | In the same plan |
 
@@ -66,7 +66,7 @@ judged by the rules; consent comes through a form; the surface reloads when its 
 
 | Done here | Missing | Next |
 |---|---|---|
-| The three tools; 10 blocks with 51 actions (`plan`, `git`, `ledger`, `orchestra`, `maint`, `verify`, `health`, `report`, `secret`, `sessions`); the shell door when the tools do not load; the harness updates itself at session start | A trusted way to plug in other MCP servers (the gateway) | A Plug-ins plan |
+| The three tools; 10 blocks with 55 actions (`plan`, `git`, `ledger`, `orchestra`, `maint`, `verify`, `health`, `report`, `secret`, `sessions`); the shell door when the tools do not load; the harness updates itself at session start | A trusted way to plug in other MCP servers (the gateway) | A Plug-ins plan |
 | 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) | The skills table: work refused until its skills and unit documents are read | With the Units plan |
 
 ## 5. Plug-ins
