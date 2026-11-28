@@ -2,7 +2,8 @@
 its copies go to Drive db/ (export.py); join takes copies (gzipped or plain, as downloaded) and merges their rows into
 MEMORY, a database of the same schema beside the ledger, never the ledger itself:
 
-- a copy whose schema is not the pinned one (schema.sql) is refused, so every row reads the same way;
+- a copy of the pinned schema (schema.sql) is joined as it is; a copy of an older schema version is upgraded first, on a
+  scratch copy of it (the copy itself is never changed); a copy of no version is refused, so every row reads the same way;
 - a row is taken once, by its uid where its table has one, else by its primary key, else by its whole value; a row
   whose key another copy's row already holds is counted as a clash, never written over;
 - the transcripts (tx_*) are not joined: no query reads them;
@@ -19,7 +20,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from harness.utils.ledger.db import HIDDEN, LedgerError, fingerprint, pinned, statements
+from harness.utils.ledger.db import HIDDEN, LedgerError, fingerprint, latest, pinned, statements, version_of
 
 MEMORY = "memory.db"
 COPIES = "mem_copies"
@@ -94,6 +95,33 @@ def take(con: sqlite3.Connection, table: str, columns: list[tuple[str, int]]) ->
     return taken, wanted - taken
 
 
+def current(source: Path, folder: Path) -> Path:
+    """The copy at the latest schema version: itself, or an upgraded scratch copy of it in folder when it is older.
+
+    The upgrade (upgrade.py) runs on the scratch copy only; its own log row is taken out again, so the memory gets the
+    copy's rows and no more. A copy of no version comes back as it is (the caller refuses it)."""
+    check = sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        found = version_of(check)
+    finally:
+        check.close()
+    if not found or found >= latest():
+        return source
+    from harness.utils.ledger.upgrade import upgrade
+    scratch = folder / f"{source.stem}.v{latest()}.db"
+    shutil.copyfile(source, scratch)
+    con = sqlite3.connect(scratch, isolation_level=None)
+    try:
+        before = {r[0] for r in con.execute("SELECT uid FROM pl_logs")}
+        upgrade(con)
+        for (uid,) in con.execute("SELECT uid FROM pl_logs").fetchall():
+            if uid not in before:
+                con.execute("DELETE FROM pl_logs WHERE uid = ?", (uid,))
+    finally:
+        con.close()
+    return scratch
+
+
 def join(ledger: str | Path, files: list[str]) -> list[str]:
     """Merge each copy into the memory beside the ledger.
 
@@ -123,7 +151,7 @@ def one(con: sqlite3.Connection, path: Path, folder: Path) -> str:
     if con.execute(f"SELECT 1 FROM {COPIES} WHERE sha256 = ?", (sha,)).fetchone():
         return f"{path.name}: joined already"
     try:
-        source = plain_copy(path, folder)
+        source = current(plain_copy(path, folder), folder)
         check = sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True)
         try:
             same = fingerprint(check) == pinned()

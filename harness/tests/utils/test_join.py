@@ -59,6 +59,36 @@ class JoinTest(unittest.TestCase):
         self.assertEqual(sorted(r[0] for r in mem.execute("SELECT uid FROM pl_logs")), ["a", "b", "c"])
         mem.close()
 
+    def test_p152_ac5_a_copy_of_an_older_schema_version_joins_through_a_scratch_upgrade(self):
+        """p152.registry.ac5: AC5: join takes a copy of an older schema version by upgrading a scratch copy first, the copy
+        itself is never changed."""
+        from harness.utils.ledger import db
+        old = self.root / "old.db"
+        con = sqlite3.connect(old)
+        for sql in db.statements(2):
+            con.execute(sql)
+        con.execute("PRAGMA user_version = 2")
+        con.execute("INSERT INTO pl_logs (uid, body, at) VALUES ('o1', 'old row', 1)")
+        con.commit()
+        con.close()
+        before = old.read_bytes()
+        text = Join().run(self.ctx, {"files": [str(old)]})
+        self.assertIn("1 rows taken", text)
+        self.assertEqual(old.read_bytes(), before)  # the copy itself is never changed
+        memory = sqlite3.connect(memory_of(self.ledger))
+        try:
+            self.assertEqual([r[0] for r in memory.execute("SELECT uid FROM pl_logs")], ["o1"])  # no upgrade log row
+        finally:
+            memory.close()
+        drifted = self.root / "drifted.db"
+        con = sqlite3.connect(drifted)
+        for sql in db.statements(2):
+            con.execute(sql)
+        con.execute("ALTER TABLE pl_logs ADD COLUMN extra TEXT")
+        con.commit()
+        con.close()
+        self.assertIn("refused", Join().run(self.ctx, {"files": [str(drifted)]}))
+
     def test_copies_merge_into_one_memory_each_row_once(self):
         """s7.join.copies"""
         parent = self.copy_of("parent", [("u1", "plan"), ("u2", "form 1")])
