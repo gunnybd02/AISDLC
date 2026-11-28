@@ -30,6 +30,10 @@
 > session) have one owner, `utils/sessions/cloud.py`; spawn, orders, land and cleanup take them from it, and `release`
 > also marks the session handed over in the registry of sessions (`pl_sessions`). The block's own actions are
 > `sessions.list`, `start`, `message`, `handover` and `close`.
+> Changed by the user on 2026-11-28 (plan 156, `sessions-design.md` step 4):
+> **the close joins the children's copies**. `orchestra.close` (and the autopilot's close) names one Google Drive
+> `download_file_content` call per child copy in the store; the hook joins each downloaded file into the memory beside
+> the ledger (`utils/ledger/fetch.py`) and shows one line in place of the answer.
 > Changed by the user on 2026-11-24 (plan 104, PRs 205 to 207, autopilot part 3a): **orders are reviews**. The
 > parent's harness posts each signed order itself as a `COMMENT` review on the child's draft (`orders.give`; the body
 > names the parent's session; `send_message` is only the fallback); a child watches its own draft from take, so the

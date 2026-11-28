@@ -55,7 +55,7 @@ upkeep keeps totals and backups; the model reads it through one read-only query.
 
 | Done here | Missing | Next |
 |---|---|---|
-| Every call, span, turn, prompt, file write, shell line, skill load and the tokens of each turn are recorded by the harness itself; a schema version with one upgrade door; upkeep; closures; chain check (PR 44, `docs/12-ledger.md`) | One memory across machines: each cloud machine has its own ledger; `ledger.join` (PR 81) joins downloaded copies into a memory beside it, but only by hand, and no flow fetches the store's copies | **In the Sessions plan**: each child's copy fetched and joined at close (`sessions-design.md`, part 5) |
+| Every call, span, turn, prompt, file write, shell line, skill load and the tokens of each turn are recorded by the harness itself; a schema version with one upgrade door; upkeep; closures; chain check (PR 44, `docs/12-ledger.md`) | One memory across machines: each cloud machine has its own ledger; `ledger.join` (PR 81) joins downloaded copies into a memory beside it, but only by hand until plan 156: now each child's copy is downloaded and joined at its plan's close by itself, the memory upgrading itself first; copies of older plans and of other sessions still join by hand | The report and look-back tools reading the memory |
 | The Drive store: a copy at checkpoints, a child's copy before it is archived (`docs/05b-orchestra-cloud.md`) | The transcript archive (raw session content) | Waits for the user's decision: it would go to Drive with every copy |
 | | Tools to look back: trace commits to plans, notes, review annotations by plan | A Look-back plan, after Units |
 
