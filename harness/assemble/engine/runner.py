@@ -24,6 +24,7 @@ from harness.utils.gateway.release import accepts as release_accepts
 from harness.utils.orchestra import child, crew, doorbell, draft, orders, register, synced
 from harness.utils.orchestra.cleanup import removal_accepts
 from harness.utils.plan.request import FORM_ONLY
+from harness.utils.sessions import registry
 from harness.utils.shapes import Facts
 
 BOUND = ("GATE: this session is the child {name} of the delegated plan {plan}: call run('orchestra', 'take') first; "
@@ -189,6 +190,7 @@ class Act:
             notes += sessions.accepts(self.port, facts.get("answers") or {})  # the user allows one costly session
             notes += sessions.used(self.port, event)  # a session opened: its pass is used
             notes += childcost.keep(self.port, event)  # a child's whole session as the platform records it
+            notes += registry.keep(self.port, event)  # the platform's answers about sessions: the registry
             notes += crew.autostart(self.port, event)  # the child spawn's call opened runs from the answer
             notes += orders.sent_seen(self.port, event)  # a parent sent a child its signed order
             notes += orders.arrived(self.port, event)  # a child read its notifications: an order may be in them

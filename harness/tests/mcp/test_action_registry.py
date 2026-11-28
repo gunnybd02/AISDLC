@@ -11,6 +11,7 @@ PINNED = {
     "health.doctor": READ, "health.items": READ,
     "ledger.db_query": READ, "ledger.plans_settle": WRITE, "ledger.export": WRITE, "ledger.store_status": READ,
     "ledger.usage_backfill": WRITE, "ledger.annotate": WRITE, "ledger.chain_check": READ, "ledger.join": WRITE,
+    "sessions.list": READ,
     "report.mr_cost": WRITE,
     "report.children": WRITE,
     "maint.grant": READ, "maint.status": READ,

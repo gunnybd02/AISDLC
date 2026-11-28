@@ -16,6 +16,7 @@
     "harness/utils/report/*.py",
     "harness/utils/report/templates/*.html",
     "harness/utils/secret/*.py",
+    "harness/utils/sessions/*.py",
     "harness/utils/ledger/schema.sql",
     "harness/hooks/*.py",
     "harness/mcp/__init__.py",

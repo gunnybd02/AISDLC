@@ -74,3 +74,6 @@ CREATE TABLE usage_daily (day TEXT NOT NULL, project TEXT NOT NULL DEFAULT '', h
 CREATE TABLE rolled_days (day TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE pl_plan_closures (uid TEXT PRIMARY KEY, sid TEXT NOT NULL, plan_id TEXT NOT NULL, ticket TEXT NOT NULL DEFAULT '', plan_no INTEGER NOT NULL DEFAULT 0, choice TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', facts TEXT NOT NULL DEFAULT '{}', mismatches TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL);
 CREATE INDEX pl_plan_closures_plan ON pl_plan_closures (plan_id, at);
+-- version 3: one registry of the sessions the harness started, adopted or heard of (utils/sessions/registry.py).
+CREATE TABLE pl_sessions (sid TEXT PRIMARY KEY, host TEXT NOT NULL DEFAULT 'cloud', role TEXT NOT NULL DEFAULT 'peer', parent TEXT NOT NULL DEFAULT '', plan TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT '', first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, cost_usd REAL NOT NULL DEFAULT 0);
+CREATE INDEX pl_sessions_last ON pl_sessions (last_at);
