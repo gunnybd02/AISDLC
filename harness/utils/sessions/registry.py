@@ -12,9 +12,8 @@ import re
 import time
 from typing import Any
 
-from harness.utils.ledger import childcost
-from harness.utils.orchestra import doorbell
-from harness.utils.orchestra.brief import cloud_id
+from harness.utils.ledger import childcost, store
+from harness.utils.sessions.cloud import cloud_id
 
 STATES = {"starting": "starting", "pending": "starting", "queued": "starting", "initializing": "starting",
           "running": "running", "working": "running", "active": "running", "in_progress": "running",
@@ -27,6 +26,20 @@ COLUMNS = ("sid", "host", "role", "parent", "plan", "model", "state", "first_at"
 def about_sessions(tool: Any) -> bool:
     """Whether a tool name is the cloud server's create_session, get_session, list_sessions or archive_session."""
     return re.fullmatch(r"mcp__.+__(create|get|archive)_session|mcp__.+__list_sessions", str(tool or ""), re.S) is not None
+
+
+def words(value: Any) -> list[str]:
+    """Every text in a tool's answer, however it is nested."""
+    found, todo = [], [value]
+    while todo:
+        item = todo.pop(0)
+        if isinstance(item, str):
+            found.append(item)
+        elif isinstance(item, dict):
+            todo = list(item.values()) + todo
+        elif isinstance(item, (list, tuple)):
+            todo = list(item) + todo
+    return found
 
 
 def sid_of(value: Any) -> str:
@@ -79,7 +92,7 @@ def sessions(response: Any) -> list[dict[str, Any]]:
     A dict counts as a session when its id (id, session_id) is a platform session id; a dict inside it that is itself
     a session (a list_sessions row) is read on its own."""
     tops = [] if isinstance(response, str) else [response]
-    tops += [top for text in doorbell.words(response) for top in childcost.objects(text)]
+    tops += [top for text in words(response) for top in childcost.objects(text)]
     found: dict[str, dict[str, Any]] = {}
     for top in tops:
         for d in childcost.walk(top):
@@ -156,3 +169,34 @@ def listed(port: Any) -> list[dict[str, Any]]:
     """Every row of the registry, newest seen first, as dicts of COLUMNS."""
     return [{c: r[c] for c in COLUMNS} for r in port.rows(
         f"SELECT {', '.join(COLUMNS)} FROM pl_sessions ORDER BY last_at DESC, sid")]
+
+
+def known(port: Any, sid: str) -> bool:
+    """Whether the registry holds a row for the session."""
+    return bool(port.rows("SELECT 1 AS x FROM pl_sessions WHERE sid = ?", (sid,)))
+
+
+HANDOVER = "session.handover"  # the kind of the note that keeps why a session was handed over
+
+
+def handover(port: Any, sid: str, why: str) -> str:
+    """Mark a registered session handed over (state handed_over) and keep why as a note; nothing is archived.
+
+    Returns:
+        The reason, on one line.
+
+    Raises:
+        ValueError: an empty reason or a session the registry does not know.
+    """
+    text = " ".join(str(why or "").split())
+    if not text:
+        raise ValueError("say why the session is handed over")
+    if not known(port, sid):
+        raise ValueError(f"the registry knows no session {sid!r}")
+    now = int(time.time() * 1000)
+
+    def write(con: Any, _rec: Any) -> None:
+        con.execute("UPDATE pl_sessions SET state = 'handed_over', last_at = MAX(last_at, ?) WHERE sid = ?", (now, sid))
+        store.note(con, HANDOVER, "session", sid, text[:300], None, now)
+    port.write(write)
+    return text
