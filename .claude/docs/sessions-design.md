@@ -1,0 +1,107 @@
+# The Sessions layer: a design (plan 151)
+
+**Status: a proposal for the user to agree on. Plan 151 writes no code.** Each step of the order below is its own
+plan, approved in its own form. The specs stay the source of truth; this file says how the harness gets there.
+
+## What the map asks for
+`map.md` section 1 (Sessions) and section 3 (DB) name four things:
+1. **One session layer for the computer and the cloud**: list, start, message, hand over and close sessions; work side
+   by side on one machine or across machines; orchestra built on it instead of beside it.
+2. **Children that can work on the harness itself** (today a child is refused any change of `.claude/`).
+3. **"Only when the user asks"** as a general rule for request actions: a request only the user may make is refused when
+   the turn came from another session.
+4. **One memory across machines**: the Drive store's ledger copies joined into one memory.
+
+## What exists today
+| Capability | Today | Where |
+|---|---|---|
+| Start | cloud only, as an orchestra child: `spawn` answers the `create_session` call, the model makes it, the hook records the child from the answer | `mcp/actions/orchestra.py` (Spawn), `utils/orchestra/crew.py` |
+| Model of a new session | Sonnet by default; another model needs the user's Allow in a form | `utils/forge/sessions.py` |
+| List | none: the harness keeps its own crew of children; the platform's `list_sessions` is never used | `utils/orchestra/crew.py` |
+| Message down | a signed order (fix, answer, stop), posted as a review on the child's draft; `send_message` is the fallback | `utils/orchestra/orders.py` |
+| Message up | the child's words are comments on its draft pull request; a child never messages its parent | `utils/orchestra/talk.py` |
+| Wake | GitHub events on the watched pull requests and a timed check-in ring the doorbell; the autopilot checks and accepts | `utils/orchestra/doorbell.py`, `utils/orchestra/autopilot.py`, `utils/orchestra/draft.py` |
+| Hand over | `orchestra.release` gives a child's session back to the user | `mcp/actions/orchestra_parent.py` (Release) |
+| Close | `orchestra.close`, then each child's `archive_session` call once its ledger copy is in the store | `utils/orchestra/cleanup.py`, `utils/orchestra/land.py` |
+| Cost | the hook reads `get_session` and `archive_session` answers for a child's cost | `utils/ledger/childcost.py` |
+| Who asked | a prompt that is not the user's own words (a notification, another session's message) is marked `from_peer`; no gate reads the mark | `utils/ledger/activity.py` (`from_others`), `docs/12-ledger.md` |
+| Memory | `ledger.join` merges downloaded copies into a memory beside the ledger, and `db_query` with `memory: true` reads it (PR 81); it runs by hand, on files already downloaded | `utils/ledger/join.py`, `mcp/actions/ledger.py` |
+| Children and `.claude/` | a unit's commit that holds `.claude/`, `CLAUDE.md`, `.mcp.json` or `AGENTS.md` is refused (`commit.agent_files`), so a child cannot change the harness's docs | `gear/rules/git.json`, `gear/translate/git_rules.py` |
+| Computer host | none in code: spec 05 for the PC (`claude --bg`, a worktree per child, respawn) is set aside | `docs/05-orchestra*.md` |
+
+## The design
+### 1. One registry of sessions
+One table in the ledger keeps every session this session started, adopted or heard from: its id, host (cloud,
+computer), role (self, child, peer), plan and card, model, state (starting, running, waiting, ended, archived), parent,
+first and last seen, and cost. The hook fills it from the platform's answers it already reads (`create_session`,
+`get_session`, `archive_session`) and from `list_sessions`. The platform stays the truth for a session's state; the
+registry keeps what the harness saw and when. The crew stays orchestra's view (rounds, checks) and names the session
+by its id. A new table is a schema version with one upgrade door (`docs/12-ledger.md`).
+
+### 2. One sessions block, two hosts
+One block of actions; each answers the one platform call to make, as `spawn` does today (harness code never calls the
+platform itself), and the hook records the answer in the registry:
+
+| Action | Cloud host | Computer host |
+|---|---|---|
+| `sessions.list` | `list_sessions` (children of this session), `get_session` | later |
+| `sessions.start {brief, title, model, plan?}` | `create_session`; the model gate of `forge/sessions.py` applies | later: `claude --bg` in a worktree |
+| `sessions.message {sid, kind, words}` | the signed order as a review (`orders.give`), `send_message` as fallback | the same order format |
+| `sessions.handover {sid, why}` | the session leaves its role and stays for the user (today's `release`) | the same |
+| `sessions.close {sid}` | `archive_session`, once its ledger copy is in the store | later: stop the process |
+
+Orchestra keeps its own rules (cards, checks, rounds, gates) and calls these actions instead of naming the platform's
+tools itself (`crew.py`, `orders.py`, `cleanup.py`, `land.py`).
+
+### 3. Who asked: the request rule
+A turn has an origin: the user (a typed prompt), this session's own check-in (its scheduled task), a GitHub event on a
+watched pull request, or another session (a peer's message). The ledger records it with each turn; today it records
+only `from_peer`. **Request actions** are those only the user may ask for: start a session outside an approved plan's
+cards, hand a session over, close or archive a session no plan of this session started, message a session that is not
+this plan's child, and load keys. One rule refuses them when the turn's origin is a peer, and says the way: ask the
+user. The work an approved plan covers (its cards' spawns, checks, accepts, orders to its children) is no request, so
+the autopilot goes on working on check-ins and GitHub events.
+
+### 4. Children that work on the harness
+A gate card may name paths under `.claude/docs/`: its door and the commit gate allow exactly those paths for that child.
+`.claude/settings.json`, `.mcp.json`, `CLAUDE.md` and `anchor.py` stay the user's word, for every session. The
+harness's skill docs (`harness/mcp/skill_docs/`) are already code paths a card may name.
+
+### 5. One memory
+The join exists; the flow is missing. At `orchestra.close` each child's ledger copy is downloaded from the store by
+reference and joined into the memory, so the report and later look-back tools read one memory. To prove first, in the
+step itself: a Drive download of a `.db.xz` copy lands as a file the harness can read.
+
+### 6. The computer host
+Two ways: (a) the harness runs on the user's computer (Claude Code there): sessions are local processes (`claude --bg`),
+each plan in its own worktree (the lane per plan of `map.md` section 2); (b) a cloud session attaches a folder of the
+user's computer through Remote Control and runs commands there. A cloud session cannot test either without the user's
+machine, so the actions keep a host field from step 2, and the computer host is its own plan once the user attaches a
+machine.
+
+## The order of work
+Each step is one plan, green on its own; none breaks a running child.
+1. **Registry**: the table, the hook filling it from the platform's answers, and `sessions.list`. Orchestra unchanged.
+2. **Sessions block, cloud host**: start, message, hand over, close; orchestra moved onto it with the same behaviour and
+   tests (gate cards, read before accept).
+3. **Request rule**: the origin of each turn, and the rule on request actions.
+4. **Memory flow**: the download proven, then each child's copy joined at close.
+5. **Harness children**: `.claude/docs/` paths in a gate card.
+6. **Computer host**: when the user attaches a machine.
+
+## Risks
+- Orchestra is a set of gates: moving it onto the block (step 2) must keep every test green; the parent reads each
+  gate card's code before accept.
+- A rule on a turn's origin could stop the autopilot: own check-ins and GitHub events stay allowed, and step 3 tests
+  that before the rule is on.
+- The registry repeats what the platform knows: it never decides a session's state alone; the platform's answer does.
+- A child that may change `.claude/docs/` could change the docs that guide the next session: only the paths its gate
+  card names, and the parent reads them before accept.
+
+## For the user to decide
+1. Agree on this order of work, or name another.
+2. Cloud host first and the computer host when you attach a machine (recommended), or both hosts now.
+3. Children on the harness: `.claude/docs/` only (recommended), or more; settings, `.mcp.json`, `CLAUDE.md` and
+   `anchor.py` stay yours either way.
+4. Memory: each child's copy joined at plan close by itself (recommended), or only when you ask.
+5. Request actions: the list in part 3 (recommended), or name others.

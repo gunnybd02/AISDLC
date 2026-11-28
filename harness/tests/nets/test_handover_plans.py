@@ -320,6 +320,42 @@ class HandoverPlansTest(unittest.TestCase):
         self.assertIn("| 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) |", map_)
         self.assertNotIn("7 blocks with 41 actions", map_)
 
+    def test_s1_docs_sessions_plan_151_the_design_names_today_its_parts_order_and_choices(self):
+        """s1.docs.sessions (plan 151): the Sessions design is a proposal; it names each capability of map.md section
+        1 with what exists today and its file, the six parts, their order as six plans, and the user's five choices."""
+        design = " ".join((HANDOVER.parent / "sessions-design.md").read_text(encoding="utf-8").split())
+        self.assertIn("**Status: a proposal for the user to agree on. Plan 151 writes no code.**", design)
+        for part in ("| Start |", "| List |", "| Message down |", "| Message up |", "| Hand over |", "| Close |",
+                     "| Who asked |", "| Memory |", "| Children and `.claude/` |", "| Computer host |"):
+            self.assertIn(part, design)
+        for where in ("`utils/orchestra/crew.py`", "`utils/forge/sessions.py`", "`utils/orchestra/orders.py`",
+                      "`utils/ledger/join.py`", "`gear/rules/git.json`", "`utils/ledger/activity.py`"):
+            self.assertIn(where, design)
+        for part in ("### 1. One registry of sessions", "### 2. One sessions block, two hosts",
+                     "### 3. Who asked: the request rule", "### 4. Children that work on the harness",
+                     "### 5. One memory", "### 6. The computer host"):
+            self.assertIn(part, design)
+        for step in ("1. **Registry**", "2. **Sessions block, cloud host**", "3. **Request rule**",
+                     "4. **Memory flow**", "5. **Harness children**", "6. **Computer host**"):
+            self.assertIn(step, design)
+        choices = design[design.index("## For the user to decide"):]
+        for n in range(1, 6):
+            self.assertIn(f"{n}. ", choices)
+
+    def test_s1_docs_handover_plan_151_records_the_design_and_the_maps_memory_line(self):
+        """s1.docs.handover (plan 151): map.md says the join exists by hand and points to the design; the handover's
+        row (#332) and next item 7 name it."""
+        map_ = " ".join((HANDOVER.parent / "map.md").read_text(encoding="utf-8").split())
+        self.assertIn("`ledger.join` (PR 81) joins downloaded copies into a memory beside it, but only by hand", map_)
+        self.assertNotIn("the Drive store holds whole copies that are never joined", map_)
+        self.assertIn("`sessions-design.md` (plan 151): six steps, each its own plan", map_)
+        text = read_handover()
+        row = text[text.index("| #332 | Plan 151"):].split("\\n")[0]
+        for part in ("`.claude/docs/sessions-design.md`, a proposal", "five choices for the user", "recorded as copy 194"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("7. **Sessions** (`map.md`'s next part): its design is `.claude/docs/sessions-design.md`", section)
+
 
 if __name__ == "__main__":
     unittest.main()
