@@ -14,6 +14,7 @@ from harness.utils.contracts import YES, ActionContext, Event, Verdict
 from harness.utils.orchestra import cardsync, issues, orders
 from harness.utils.plan import tickets as plan_tickets
 from harness.utils.plan.approval import approvals
+from harness.utils.sessions import cloud
 from harness.tests import tree
 from harness.tests.utils.test_issues import FakeIssues
 from harness.tests.utils.test_review import CARD, LOCKED_UNITS, LockedScenario, git
@@ -50,9 +51,9 @@ class Parent(LockedScenario):
     def sent(self, kind="fix"):
         """The order message the parent's harness makes for the child now: the text of orders.give's call."""
         said = orders.give(self.port, "s1", "hello", kind, "AC3 is new.")
-        if orders.SEND not in said:
+        if cloud.MESSAGE not in said:
             return said, ""
-        start = said.index(orders.SEND) + len(orders.SEND) + 1
+        start = said.index(cloud.MESSAGE) + len(cloud.MESSAGE) + 1
         return said, json.JSONDecoder().raw_decode(said[start:])[0]["message"]
 
     def test_an_order_to_a_running_child_carries_its_changed_card(self):
@@ -79,7 +80,7 @@ class Parent(LockedScenario):
         self.assertEqual(orders.check(order, orders.target_of(ticket, "hello")["plan"], "hello",
                                       found["issue"]["number"], found["issue"]["sha"], ticket[orders.KEYS]["hello"], 0), "")
         self.assertIn("AC3 is new.", cardsync.words(order["body"]))
-        orders.sent_seen(self.port, Event("PostToolUse", orders.SEND, {"message": message, "session_id": "x"}, "s1", "/w"))
+        orders.sent_seen(self.port, Event("PostToolUse", cloud.MESSAGE, {"message": message, "session_id": "x"}, "s1", "/w"))
         self.assertEqual(self.port.ticket("s1")["crew"]["hello"]["card"]["change"], NEW["change"])
         self.assertEqual(cardsync.changed(self.port.ticket("s1")), {})
         self.assertNotIn(cardsync.CARD_TAG, self.sent()[1])

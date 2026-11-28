@@ -28,6 +28,7 @@ from harness.utils.orchestra import cardsync, chain
 from harness.utils.orchestra.crew import delegated
 from harness.utils.orchestra.issues import ISSUES
 from harness.utils.plan import tickets
+from harness.utils.sessions import cloud
 from harness.utils.shapes import PlanStore, Ticket
 
 KINDS = ("fix", "answer", "stop")
@@ -39,7 +40,6 @@ LINE = re.compile(r"orch (?P<plan>\d+) \| child (?P<name>[a-z0-9][a-z0-9-]{0,39}
 MOST = 4000  # characters of a body
 KEYS, SENT, CHAINED = chain.KEYS, chain.SENT, chain.CHAINED  # the parent's ticket fields (utils/orchestra/chain.py)
 key_for, chain_for, new_key = chain.key_for, chain.chain_for, chain.new_key
-SEND = "mcp__claude-code-remote__send_message"  # the tool that carries an order down; any server ending __send_message
 NO_ISSUE, NO_SHA = 0, "0" * 12  # the issue fields of a child without an issue
 TAKEN = "orderTaken"  # the child's ticket: {round, kind, at} of the last valid order it took
 
@@ -243,7 +243,7 @@ def give(port: PlanStore, sid: str, name: str, kind: str, body: str = "", github
     after = ("Its harness checks it, uploads its ledger copy and ends." if kind == "stop" else
              "Its harness checks it and lets it go on; it sends nothing back. Only if its session has ended, spawn "
              "opens a fresh session whose brief holds the same words.")
-    return (f"Send {name} its signed order ({kind}, round {held['round']}) now, as it is: {SEND} "
+    return (f"Send {name} its signed order ({kind}, round {held['round']}) now, as it is: {cloud.MESSAGE} "
             f"{json.dumps(call, ensure_ascii=False)}. {after}")
 
 
@@ -296,7 +296,7 @@ def sent_seen(port: PlanStore, event: Any) -> list[str]:
     Returns:
         One line per order recorded; [] for any other call.
     """
-    if event.kind != "PostToolUse" or not str(event.tool or "").endswith(SEND[SEND.rindex("__"):]) or not event.session:
+    if event.kind != "PostToolUse" or not str(event.tool or "").endswith(cloud.MESSAGE[cloud.MESSAGE.rindex("__"):]) or not event.session:
         return []
     ticket = port.ticket(event.session) or {}
     plan = delegated(ticket)

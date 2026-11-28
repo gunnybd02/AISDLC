@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 from harness.utils.orchestra import crew, synced
 from harness.utils.orchestra.review import ReviewError, child_of, set_entry
 from harness.utils.plan import tickets
+from harness.utils.sessions import cloud, registry
 from harness.utils.shapes import PlanStore, Ticket
 
 if TYPE_CHECKING:
@@ -49,6 +50,8 @@ def release(port: PlanStore, sid: str, name: str, why: str) -> str:
         raise ReviewError("say why the session is released")
     _, card, entry = child_of(port, sid, name)
     set_entry(port, sid, name, card, {"state": crew.RELEASED, "releasedWhy": text[:300]}, crew.RELEASED)
+    if registry.known(port, str(entry["sid"])):  # the sessions block's registry marks it handed over too
+        registry.handover(port, str(entry["sid"]), f"released by the parent of its plan: {text}")
     return (f"{name} released: its session {entry['sid']} is the user's again, with its branch and its plan. It is "
             "no longer checked, accepted or merged by this plan.")
 
@@ -175,7 +178,7 @@ def remove(port: PlanStore, sid: str, folder: str = "") -> str:
     for name in ready:
         card = next(c for c in ticket["plan"]["children"] if c["name"] == name)
         set_entry(port, sid, name, card, {"state": crew.REMOVED}, crew.REMOVED)
-        lines.append(f"- {name}: mcp__claude-code-remote__archive_session {{\"session_id\": \"{team[name]['sid']}\"}}")
+        lines.append(f"- {name}: {cloud.ARCHIVE} {{\"session_id\": \"{team[name]['sid']}\"}}")
     wait = ("\nWaiting for their databases before archive: " + ", ".join(later) + ". "
             + synced.ask_text(ticket, folder, [(n, waiting[n]) for n in later])) if later else ""
     return "Removed; archive each session now:\n" + "\n".join(lines) + wait
