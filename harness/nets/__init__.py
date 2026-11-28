@@ -6,14 +6,17 @@ old harness's record of the tests here, until the cutover)."""
 from __future__ import annotations
 
 import ast
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Optional
 
+EXPORT = ".harness-export"  # the harness's local copies: git-ignored, so read only when git tracks a file there
+
 
 def skipped(rel: str) -> bool:
     """Whether a file is one no net reads: under state/, project/behaviors.json, or in a __pycache__ or
-    .harness-export folder (the harness's own git-ignored local copies).
+    .harness-export folder (the harness's own git-ignored local copies; files() still reads one git tracks there).
 
     Args:
         rel: the file's posix path from the .claude folder.
@@ -23,7 +26,24 @@ def skipped(rel: str) -> bool:
     """
     parts = rel.split("/")
     return parts[0] == "state" or rel == "project/behaviors.json" or "__pycache__" in parts \
-        or ".harness-export" in parts
+        or EXPORT in parts
+
+
+def tracked_exports(root: Path) -> set[str]:
+    """The files git tracks inside a .harness-export folder under root: a file force-added there is read by the nets.
+
+    Args:
+        root: the folder read.
+
+    Returns:
+        Their posix paths from root; empty with no git or no repository (a release).
+    """
+    try:
+        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", f":(glob)**/{EXPORT}/**"],
+                             capture_output=True, timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {p for p in out.stdout.decode("utf-8", "replace").split("\0") if p} if out.returncode == 0 else set()
 
 
 INSIDE = ("harness/nets", "harness/tests")  # folders inside harness that a net reads only when it names them
@@ -97,9 +117,10 @@ def files(claude_dir: str | Path, suffixes: tuple[str, ...] = (),
     """
     root = Path(claude_dir)
     walked = root / "harness" if rooted(root) else root  # a repository root: its harness/ only, as in a release
+    tracked = tracked_exports(root) if any(walked.rglob(EXPORT)) else set()  # git is asked only when there is one
     for path in sorted(walked.rglob("*")):
         rel = path.relative_to(root).as_posix()
-        if not path.is_file() or skipped(rel):
+        if not path.is_file() or (skipped(rel) and rel not in tracked):
             continue
         if (tops and not wanted(rel, tops)) or (suffixes and path.suffix not in suffixes):
             continue

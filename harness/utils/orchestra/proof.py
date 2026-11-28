@@ -1,5 +1,5 @@
-"""Proof: what the parent's check keeps and runs for a child whose card has no acTests (the parent wrote no test first).
-Such a child is registered by its issue with no lock; it writes its own tests, and each AC is proved by the active
+"""Proof: what the parent's check keeps and runs for a child (since plan 140 every card: the parent writes no test).
+A child is registered by its issue; it writes its own tests, and each AC is proved by the active
 behaviour whose description starts "AC<n>:" and the tests it names (the receipt). The check
 - keeps the text and the hash of each of those tests in the parent's ledger (keep: pl_notes of kind TEST, the hashes
   also in the ticket's PROOF), taken from the child's branch before the base is merged in;
@@ -143,7 +143,7 @@ def outside(folder: str, base_sha: str, tip: str, card: Card, unit_path: str = "
 
 
 def lines(bad: dict[int, list[str]], changed: list[str], command: list[str]) -> list[str]:
-    """The check's lines for a card with no acTests: each criterion with no green test, and the older test files changed.
+    """The check's lines for a card: each criterion with no green test, and the older test files changed.
 
     Args:
         bad: the criteria with no green test (judge).

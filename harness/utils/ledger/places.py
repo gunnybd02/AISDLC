@@ -55,7 +55,9 @@ def project(repo: str = "") -> str:
 
 
 def keep_working(port: PlanStore, sid: str, folder: str) -> None:
-    """Keep the working folder a hook saw for a session (store.working), when it is a folder and not kept yet.
+    """Keep the working folder a hook saw for a session (store.working), when it is a folder and not kept yet. A folder
+    inside the one kept does not replace it (plan 150): a cd into a subfolder, such as harness/, must not move where the
+    session's copies and ticket files are written; a folder outside it still does.
 
     Args:
         port: the harness ledger.
@@ -63,8 +65,8 @@ def keep_working(port: PlanStore, sid: str, folder: str) -> None:
         folder: the folder (event.cwd).
     """
     here = os.path.realpath(folder) if folder and os.path.isdir(folder) else ""
-    if here and sid and working(port, sid) != here:
-        from harness.utils.ledger.store import note
+    kept = working(port, sid) if here and sid else ""
+    if here and sid and kept != here and not (kept and os.path.isdir(kept) and inside(here, kept)):
         from harness.utils.ledger.store import note
         port.write(lambda con, rec: note(con, WORKING, "cwd", sid, here, sid, int(time.time() * 1000)))
 

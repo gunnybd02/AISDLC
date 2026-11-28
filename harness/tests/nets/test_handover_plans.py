@@ -301,6 +301,25 @@ class HandoverPlansTest(unittest.TestCase):
         for part in ("step 4 is done in plan 149", "the locked-test way is removed.**", "Done in plan 149: `system.md`"):
             self.assertIn(part, design)
 
+    def test_s4_docs_handover_plan_150_records_the_cleanup_and_the_map_counts_the_code(self):
+        """s4.docs.handover (plan 150): its row (#331) records the cleanup and plan 149's results after its merge; item
+        1 says a normal plan was merged by plan.merge; item 3 says the export stays out of harness/; the map counts
+        9 blocks with 50 actions and 7 skills."""
+        text = read_handover()
+        row = text[text.index("| #331 | Plan 150"):].split("\\n")[0]
+        for part in ("`places.keep_working` keeps a new working folder only when it is not inside the one kept",
+                     "a force-added file no longer escapes the nets", "a new issue says its start commit changes no file",
+                     "recorded as copy 193"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Seen in plans 140 and 149: a normal plan (no children) merged by `plan.merge`", section)
+        self.assertIn("Done in plan 150: an export after a cd into `harness/` stays in the session's outer", section)
+        self.assertNotIn("should go to the working folder", section)
+        map_ = " ".join((HANDOVER.parent / "map.md").read_text(encoding="utf-8").split())
+        self.assertIn("9 blocks with 50 actions", map_)
+        self.assertIn("| 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) |", map_)
+        self.assertNotIn("7 blocks with 41 actions", map_)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -66,8 +66,8 @@ judged by the rules; consent comes through a form; the surface reloads when its 
 
 | Done here | Missing | Next |
 |---|---|---|
-| The three tools; 7 blocks with 41 actions (`plan`, `git`, `ledger`, `orchestra`, `maint`, `verify`, `health`); the shell door when the tools do not load; the harness updates itself at session start | A trusted way to plug in other MCP servers (the gateway) | A Plug-ins plan |
-| 5 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`) | The skills table: work refused until its skills and unit documents are read | With the Units plan |
+| The three tools; 9 blocks with 50 actions (`plan`, `git`, `ledger`, `orchestra`, `maint`, `verify`, `health`, `report`, `secret`); the shell door when the tools do not load; the harness updates itself at session start | A trusted way to plug in other MCP servers (the gateway) | A Plug-ins plan |
+| 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) | The skills table: work refused until its skills and unit documents are read | With the Units plan |
 
 ## 5. Plug-ins
 
