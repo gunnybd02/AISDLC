@@ -123,3 +123,13 @@ memory: each child's copy joined at plan close by itself.
 - **The status words (plan 153):** `state_of` reads `session_status` and `status_bucket` without their
   `SESSION_STATUS_` and `SESSION_STATUS_BUCKET_` prefixes; archived wins, then the bucket (working, blocked,
   review_ready, completed, failed), then the status (pending, running, idle). Its test uses the answer shapes seen live.
+- **Step 2, the sessions block (plan 154, `sesscalls` #340, `orchmove` #341):** `utils/sessions/cloud.py` is the one
+  owner of the platform's session calls (create, send message, archive, list, get session) and has its own `cloud_id`;
+  no file under `utils/sessions/` imports orchestra (a test pins it), so orchestra can use it without an import circle.
+  `sessions.start` keeps the `create_session` call (fill) under the same model gate; `sessions.message` answers the
+  `send_message` call to a session the registry knows; `sessions.handover` marks a session handed over with why;
+  `sessions.close` answers the `archive_session` call and refuses a child of this session's plan that still runs.
+  Orchestra's brief, orders, land, cleanup and crew take the calls from `cloud.py`, and `release` also marks the
+  session handed over; `doorbell.py` (`send_later`) and `draft.py` (`subscribe_pr_activity`) still name the server
+  for tools that are not session tools. Seen live: the archive of `orchmove` was given by `sessions.close`, and the
+  registry kept both children of plan 154 from the platform's answers with model, cost and state archived.
