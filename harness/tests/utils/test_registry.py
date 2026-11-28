@@ -128,5 +128,30 @@ class RegistryTest(unittest.TestCase):
             self.assertLessEqual(len((CODE_DIR / rel).read_text(encoding="utf-8").splitlines()), 400, rel)
 
 
+class PlatformWordsTest(unittest.TestCase):
+    def setUp(self):
+        self.port = LedgerPort(copy_tree(self))
+
+    def test_s1_the_platforms_status_words_give_each_listed_session_its_state(self):
+        """s1.registry.words (plan 153): the answer shapes seen live in plan 152: a list_sessions answer {ccr: {data}}
+        with session_status SESSION_STATUS_... and status_bucket SESSION_STATUS_BUCKET_...; archived wins, then the
+        bucket, then the status."""
+        rows = [{"id": KID, "session_status": "SESSION_STATUS_IDLE", "status_bucket": "SESSION_STATUS_BUCKET_COMPLETED",
+                 "parent_session_id": PARENT},
+                {"id": OTHER, "session_status": "SESSION_STATUS_ARCHIVED",
+                 "status_bucket": "SESSION_STATUS_BUCKET_COMPLETED", "parent_session_id": PARENT},
+                {"id": PARENT, "session_status": "SESSION_STATUS_PENDING",
+                 "status_bucket": "SESSION_STATUS_BUCKET_WORKING"}]
+        seen(self.port, "list_sessions", json.dumps({"ccr": {"data": rows, "has_more": False}}))
+        states = {r["sid"]: r["state"] for r in registry.listed(self.port)}
+        self.assertEqual(states, {KID: "ended", OTHER: "archived", PARENT: "running"})
+        for bucket, state in (("BLOCKED", "waiting"), ("REVIEW_READY", "waiting"), ("FAILED", "ended")):
+            seen(self.port, "get_session", json.dumps({"ccr": {"id": KID, "session_status": "SESSION_STATUS_IDLE",
+                                                                "status_bucket": f"SESSION_STATUS_BUCKET_{bucket}"}}), KID)
+            self.assertEqual({r["sid"]: r["state"] for r in registry.listed(self.port)}[KID], state, bucket)
+        seen(self.port, "get_session", json.dumps({"ccr": {"id": KID, "session_status": "SESSION_STATUS_RUNNING"}}), KID)
+        self.assertEqual({r["sid"]: r["state"] for r in registry.listed(self.port)}[KID], "running")
+
+
 if __name__ == "__main__":
     unittest.main()
