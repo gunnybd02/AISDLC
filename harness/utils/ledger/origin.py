@@ -24,7 +24,10 @@ KINDS = ((("github", "pull request", "check run"), GITHUB),
          (("cross-session", "message from session", "another session", "peer"), PEER),
          (("scheduled", "trigger", "cron"), TRIGGER),
          (("background", "agent", "command", "task", "shell", "monitor"), TASK))
-PENDING = ("notification",)  # a notice that only says notifications wait: their answer gives the origins
+PENDING = ("unread notification",)  # a notice that says notifications wait: their answer gives the origins
+QUEUED = "queued-remote-notifications"  # the task-type of such a notice
+HEADER = re.compile(r"^--- Notification \d+ of \d+[^\n]*---[ \t]*$", re.M)  # the live one holds id, origin, times
+HEADER_ORIGIN = re.compile(r"· origin: (.*?)(?: · |\s*---\s*$)")
 
 
 def kinds_of_summary(summary: str) -> list[str]:
@@ -58,10 +61,9 @@ def of_prompt(text: str) -> list[str]:
         return [USER]
     found = SUMMARY.search(text)
     summary = found.group(1) if found else ""
-    kinds = kinds_of_summary(summary)
-    if kinds:
-        return kinds
-    return [] if any(w in summary.lower() for w in PENDING) else [PEER]
+    if QUEUED in text or any(w in summary.lower() for w in PENDING):
+        return []  # notifications wait: the read alone gives each origin
+    return kinds_of_summary(summary) or [PEER]
 
 
 def keep(con: sqlite3.Connection, sid: str, origin: str, via: str) -> None:
@@ -165,7 +167,13 @@ def notifications(answer: Any) -> list[tuple[str, str]]:
                 if isinstance(n, dict)]
     out: list[tuple[str, str]] = []
     for text in activity.texts(answer):
-        out += [(p, "") for p in re.split(r"--- Notification \d+ of \d+ ---", text) if p.strip()]
+        heads = list(HEADER.finditer(text))
+        if not heads:  # no header: the text is one notification
+            out += [(text, "")] if text.strip() else []
+        for i, head in enumerate(heads):  # the text before the first header is the host's preamble: dropped
+            body = text[head.end():heads[i + 1].start() if i + 1 < len(heads) else len(text)]
+            word = HEADER_ORIGIN.search(head.group(0))
+            out.append((body, word.group(1) if word else ""))
     return out
 
 
