@@ -2,7 +2,8 @@
 
 **Status: a proposal for the user to agree on. Plan 151 writes no code.** Each step of the order below is its own
 plan, approved in its own form. The specs stay the source of truth; this file says how the harness gets there.
-**Agreed by the user on 2026-11-28, as written (the choices at the end). Step 1 is done (plan 152).**
+**Agreed by the user on 2026-11-28, as written (the choices at the end). Step 1 is done (plan 152).** Steps 2 and 3
+are done in plans 154 and 155.
 
 ## What the map asks for
 `map.md` section 1 (Sessions) and section 3 (DB) name four things:
@@ -25,7 +26,7 @@ plan, approved in its own form. The specs stay the source of truth; this file sa
 | Hand over | `orchestra.release` gives a child's session back to the user | `mcp/actions/orchestra_parent.py` (Release) |
 | Close | `orchestra.close`, then each child's `archive_session` call once its ledger copy is in the store | `utils/orchestra/cleanup.py`, `utils/orchestra/land.py` |
 | Cost | the hook reads `get_session` and `archive_session` answers for a child's cost | `utils/ledger/childcost.py` |
-| Who asked | a prompt that is not the user's own words (a notification, another session's message) is marked `from_peer`; no gate reads the mark | `utils/ledger/activity.py` (`from_others`), `docs/12-ledger.md` |
+| Who asked | a prompt that is not the user's own words (a notification, another session's message) is marked `from_peer`; no gate reads the mark (plan 151; since plan 155 each turn keeps its origin and a rule reads it: Done so far) | `utils/ledger/activity.py` (`from_others`), `docs/12-ledger.md` |
 | Memory | `ledger.join` merges downloaded copies into a memory beside the ledger, and `db_query` with `memory: true` reads it (PR 81); it runs by hand, on files already downloaded | `utils/ledger/join.py`, `mcp/actions/ledger.py` |
 | Children and `.claude/` | a unit's commit that holds `.claude/`, `CLAUDE.md`, `.mcp.json` or `AGENTS.md` is refused (`commit.agent_files`), so a child cannot change the harness's docs | `gear/rules/git.json`, `gear/translate/git_rules.py` |
 | Computer host | none in code: spec 05 for the PC (`claude --bg`, a worktree per child, respawn) is set aside | `docs/05-orchestra*.md` |
@@ -133,3 +134,19 @@ memory: each child's copy joined at plan close by itself.
   session handed over; `doorbell.py` (`send_later`) and `draft.py` (`subscribe_pr_activity`) still name the server
   for tools that are not session tools. Seen live: the archive of `orchmove` was given by `sessions.close`, and the
   registry kept both children of plan 154 from the platform's answers with model, cost and state archived.
+- **Step 3, the request rule (plan 155, `turnorigin` #345, `reqrule` #346):** each turn keeps its origin as `origin`
+  spans (`utils/ledger/origin.py`): `user` for a typed prompt, `task` for a background command or agent notice, and
+  one word per notification the turn reads: `github`, `peer`, `checkin` (a scheduled task whose id this session's
+  `send_later` or `create_trigger` answer gave, kept as a `mine` span) or `trigger` (any other). A notice that only
+  says notifications wait keeps none, so the read alone gives each origin; a turn with no word the harness can read
+  counts as `peer`. The rule `request.from_peer` (`gear/translate/request.py`, `gear/rules/request.json`) refuses a
+  request action in a turn whose origin holds `peer` or `trigger`: `sessions.start`, `sessions.handover`,
+  `orchestra.release`, `secret.expect`, a `create_session` the harness did not keep, and `sessions.message`,
+  `sessions.close`, `send_message` or `archive_session` to a session that is no child of this session's plan. The
+  work a plan covers (spawn and its kept call, check, accept, orders to and the archive of its children) stays
+  allowed in any turn, and user, check-in, GitHub and task turns refuse nothing new (the design keeps GitHub events
+  and own check-ins allowed). The send-back of `turnorigin`: its first handback read the kinds of a waiting notice's
+  summary, so an own check-in turn would also have read `trigger` and `task`, and its text form missed the live
+  header (`--- Notification 1 of 1 · id: … · origin: … ---`). Seen live: a check-in set before the release read
+  `trigger`, a typed turn `user`, a GitHub event turn `github`, and a check-in set after it kept its id as `mine`
+  and its turn read `checkin`.

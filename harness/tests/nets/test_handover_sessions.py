@@ -14,7 +14,7 @@ def flat(name: str) -> str:
 class HandoverSessionsTest(unittest.TestCase):
     def test_s1_docs_handover_plan_154_records_step_2_the_sessions_block(self):
         """s1.docs.handover (plan 154): the design's Done so far, 05b, the map and the handover's row (#339-#341)
-        record step 2: cloud.py, the four actions, orchestra on it, the send-back; item 7 names step 3 next."""
+        record step 2: cloud.py, the four actions, orchestra on it, the send-back; item 7 keeps step 2 done."""
         design = flat("sessions-design.md")
         for part in ("**Step 2, the sessions block (plan 154, `sesscalls` #340, `orchmove` #341):**",
                      "no file under `utils/sessions/` imports orchestra (a test pins it)",
@@ -31,7 +31,37 @@ class HandoverSessionsTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("Step 2 (the sessions block, orchestra moved onto it) is done in plan 154", section)
-        self.assertIn("Next: step 3 (the request rule on a turn's origin)", section)
+
+    def test_s1_docs_handover_plan_155_records_step_3_the_turns_origin_and_the_request_rule(self):
+        """s1.docs.handover (plan 155): the design's Done so far, 12-ledger, the map and the handover's row (#342-#346)
+        record step 3: the origin spans, the rule request.from_peer, the send-back, the live words; item 7 names step 4
+        next."""
+        design = flat("sessions-design.md")
+        for part in ("Step 1 is done (plan 152).** Steps 2 and 3 are done in plans 154 and 155.",
+                     "**Step 3, the request rule (plan 155, `turnorigin` #345, `reqrule` #346):**",
+                     "a turn with no word the harness can read counts as `peer`",
+                     "user, check-in, GitHub and task turns refuse nothing new",
+                     "Seen live: a check-in set before the release read `trigger`, a typed turn `user`, a GitHub event "
+                     "turn `github`"):
+            self.assertIn(part, design)
+        ledger = flat("12-ledger.md")
+        self.assertIn("Each turn keeps its origin as `origin` spans (plan 155, `utils/ledger/origin.py`)", ledger)
+        self.assertIn("`origin` (one word of a turn's origin), `mine` (the id of a scheduled task this session made)",
+                      ledger)
+        self.assertNotIn("No gate reads the mark yet", ledger)
+        map_ = flat("map.md")
+        self.assertIn("the rule `request.from_peer` refuses a request action in a turn another session", map_)
+        self.assertIn("10 blocks with 55 actions", map_)  # plan 155 adds no action
+        text = read_handover()
+        row = text[text.index("| #342-#346 | Plan 155"):].split("\n")[0]
+        for part in ("`turnorigin` (Sonnet, #345, $1.76, sent back once)", "`reqrule` (Sonnet, #346, $1.30, not sent back)",
+                     "its text form missed the live header", "on main 1208 tests passed", "release f215910 went live",
+                     "kept its id as `mine` and its turn read `checkin`",
+                     "plan-close copy 200"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Step 3 (each turn's origin and the rule `request.from_peer`) is done in plan 155", section)
+        self.assertIn("Next: step 4 (the memory flow at close)", section)
 
 
 if __name__ == "__main__":

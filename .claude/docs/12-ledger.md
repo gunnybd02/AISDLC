@@ -88,7 +88,7 @@ Times are epoch milliseconds, UTC. "Kept" means never deleted.
 | `pl_turns` | One turn: from a prompt to the end of the reply; `plan_id` is the first plan in force in it (0: none) | A prompt opens it, the first call with a plan links it, a Stop that may end closes it | Kept |
 | `pl_prompts` | One prompt under its turn's number, masked, cut at 64 KB, marked when another session sent it | Each prompt | 180 days |
 | `act_tool_calls` | One tool or shell event the harness judged, before it runs | Each `PreToolUse` | 180 days, then only its day total |
-| `pl_spans` | One unit of activity: `gate` (a decision, ok or denied), `tool` (a run of a harness action, ok or error, argument names), `llm` (a reply of the model) | The hook, the `run` tool, the usage reader | Kept |
+| `pl_spans` | One unit of activity: `gate` (a decision, ok or denied), `tool` (a run of a harness action, ok or error, argument names), `llm` (a reply of the model), `peer` (a peer's message: its sender and size), `origin` (one word of a turn's origin), `mine` (the id of a scheduled task this session made) | The hook, the `run` tool, the usage reader | Kept |
 | `act_rule_decisions` | One finding of a call with the word Claude Code was given | Each call with findings | 180 days, then only its day total |
 | `rec_edits` | One content this session gave a file: `wrote:<hash>:<path>`, counted | After each call that wrote a file, a shell line too when its targets can be read | Kept |
 | `pl_maint_runs` | One shell line: a `start` row before it runs, then `ok`, `failed` or `interrupted` | Each shell call, before and after | Kept |
@@ -114,7 +114,13 @@ Notes:
 - A prompt that is not the user's own words is marked (`from_peer` 1): a system notification (it starts with
   `<task-notification>`) or a peer's message. A live session showed that a peer's message arrives this way: the
   prompt is a notification, the message itself is in the answer of the `ReadNotifications` tool. There the harness
-  keeps one `peer` span per message, with its sender and size, never its text. No gate reads the mark yet.
+  keeps one `peer` span per message, with its sender and size, never its text.
+- Each turn keeps its origin as `origin` spans (plan 155, `utils/ledger/origin.py`), the word only: `user` (a typed
+  prompt), `task` (a background command or agent ended), and one per notification the turn reads: `github`, `peer`,
+  `checkin` (a scheduled task this session made: its id is kept as a `mine` span from the `send_later` or
+  `create_trigger` answer) or `trigger` (any other). A notice that only says notifications wait keeps none; a turn
+  with no word the harness can read counts as `peer`. The rule `request.from_peer` reads them: a request action in a
+  turn whose origin holds `peer` or `trigger` is refused (`docs/sessions-design.md`, part 3).
 - `guide` and `find` calls are recorded as `guide.<name>` and `find`.
 
 ### 2.2 Plans and proof
