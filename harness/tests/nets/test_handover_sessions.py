@@ -89,7 +89,33 @@ class HandoverSessionsTest(unittest.TestCase):
         section = " ".join(what_comes_next(text).split())
         self.assertIn("Step 4 (each child's copy joined into the memory at close, the memory upgrading itself) is done "
                       "in plan 156", section)
-        self.assertIn("Next: step 5 (harness children on `.claude/docs/`)", section)
+
+    def test_s1_docs_handover_plan_157_records_step_5_harness_children_on_claude_docs(self):
+        """s1.docs.handover (plan 157): the design's Done so far and its corrected 'today', the map and the handover's
+        row (#350-#352) record step 5: cards narrowed to .claude/docs/ on a gate card, the question and revision, the
+        live commit of 05b by the child; item 7 names step 6 next. 05b is the child's (not on this branch)."""
+        design = flat("sessions-design.md")
+        for part in ("Step 4 is done in plan 156. Step 5 is done in plan 157.",
+                     "found in plan 157: that holds only outside the home's clone",
+                     "**Step 5, harness children (plan 157, `harnesskids` #352):**",
+                     "a card that changes a `.claude/docs/` file must be a gate card",
+                     "the child wrote and committed its own dated entry in `05b-orchestra-cloud.md` from its home's"):
+            self.assertIn(part, design)
+        map_ = flat("map.md")
+        self.assertIn("may change `.claude/docs/` files on a gate card (plan 157)", map_)
+        self.assertNotIn("today a child is refused any change of `.claude/`", map_)
+        self.assertIn("10 blocks with 55 actions", map_)  # plan 157 adds no action
+        text = read_handover()
+        row = text[text.index("| #350-#352 | Plan 157"):].split("\n")[0]
+        for part in ("`harnesskids` (Sonnet, #352, $1.26, not sent back; it asked once)", "`card.agent_path_faults`",
+                     "revision 2, approved in the form, moved it to `test_card.py`", "on main 1222 tests passed",
+                     "release 2e8a4b6 went live", "in its question commit e941a95", "plan-close copy 204",
+                     "the hook joined memflow's copy (380 rows)"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Step 5 (harness children on `.claude/docs/` only, every other agent file refused in a card) is "
+                      "done in plan 157", section)
+        self.assertIn("Next: step 6 (the computer host), when the user attaches a machine", section)
 
 
 if __name__ == "__main__":

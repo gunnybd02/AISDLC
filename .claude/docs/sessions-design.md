@@ -3,7 +3,7 @@
 **Status: a proposal for the user to agree on. Plan 151 writes no code.** Each step of the order below is its own
 plan, approved in its own form. The specs stay the source of truth; this file says how the harness gets there.
 **Agreed by the user on 2026-11-28, as written (the choices at the end). Step 1 is done (plan 152).** Steps 2 and 3
-are done in plans 154 and 155. Step 4 is done in plan 156.
+are done in plans 154 and 155. Step 4 is done in plan 156. Step 5 is done in plan 157.
 
 ## What the map asks for
 `map.md` section 1 (Sessions) and section 3 (DB) name four things:
@@ -28,7 +28,7 @@ are done in plans 154 and 155. Step 4 is done in plan 156.
 | Cost | the hook reads `get_session` and `archive_session` answers for a child's cost | `utils/ledger/childcost.py` |
 | Who asked | a prompt that is not the user's own words (a notification, another session's message) is marked `from_peer`; no gate reads the mark (plan 151; since plan 155 each turn keeps its origin and a rule reads it: Done so far) | `utils/ledger/activity.py` (`from_others`), `docs/12-ledger.md` |
 | Memory | `ledger.join` merges downloaded copies into a memory beside the ledger, and `db_query` with `memory: true` reads it (PR 81); it runs by hand, on files already downloaded | `utils/ledger/join.py`, `mcp/actions/ledger.py` |
-| Children and `.claude/` | a unit's commit that holds `.claude/`, `CLAUDE.md`, `.mcp.json` or `AGENTS.md` is refused (`commit.agent_files`), so a child cannot change the harness's docs | `gear/rules/git.json`, `gear/translate/git_rules.py` |
+| Children and `.claude/` | a unit's commit that holds `.claude/`, `CLAUDE.md`, `.mcp.json` or `AGENTS.md` is refused (`commit.agent_files`), so a child cannot change the harness's docs (plan 151; found in plan 157: that holds only outside the home's clone, and since #137 and #149 `take` moves a harness child whose card names `.claude/` to its home's clone, where the commit passes) | `gear/rules/git.json`, `gear/translate/git_rules.py` |
 | Computer host | none in code: spec 05 for the PC (`claude --bg`, a worktree per child, respawn) is set aside | `docs/05-orchestra*.md` |
 
 ## The design
@@ -161,3 +161,12 @@ memory: each child's copy joined at plan close by itself.
   memory, deletes it and shows one line in its place. A download no close expected, or the file `secret.expect`
   named, stays as before; a copy is joined once. Seen live: on the published main the memory upgraded itself, kept
   its four older copies, and joined turnorigin's stop copy (486 rows), read with `db_query` and `memory: true`.
+- **Step 5, harness children (plan 157, `harnesskids` #352):** found while planning: a child was not refused
+  `.claude/` as this design said (since #137 and #149 `take` moves a harness child whose card names `.claude/` to its
+  home's clone, where `commit.agent_files` lets the commit pass); the gap was the other way: a card could name
+  `CLAUDE.md`, `.mcp.json`, `anchor.py` or `.claude/settings.json`. Now `card.agent_path_faults` refuses at
+  `plan_present`, with why, any `change` path under `.claude/` but `.claude/docs/` files, and `CLAUDE.md`,
+  `CLAUDE.local.md`, `.mcp.json`, `AGENTS.md` and `anchor.py` anywhere; a card that changes a `.claude/docs/` file
+  must be a gate card, so the parent reads it before accept. `read` and `tests` are not narrowed. The orchestrate skill
+  says it. Seen live: the child wrote and committed its own dated entry in `05b-orchestra-cloud.md` from its home's
+  clone, its check was green, I read it and accepted it, and the entry is on main.
