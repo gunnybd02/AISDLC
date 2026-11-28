@@ -72,6 +72,13 @@ call: ask the question in brackets with AskUserQuestion (options Allow, Deny), t
 with the same model, title and prompt. On Deny, use Sonnet. One Allow is one session. A child of an approved plan
 needs no form: send the call `orchestra spawn` gave, exactly.
 
+`request.from_peer`: a request action in a turn another session or a scheduled task caused (its origin holds peer or
+trigger; an origin the harness cannot read counts as peer). The request actions are `sessions.start`,
+`sessions.handover`, `orchestra.release`, `secret.expect`, a `create_session` the harness did not keep, and
+`sessions.message`, `sessions.close`, `send_message`, `archive_session` to a session that is no child of this plan.
+Do not retry it in another shape: ask the user, in a turn they type. Plan-covered work stays allowed in any turn:
+spawn and its kept call, check, accept, orders to and the archive of the plan's children.
+
 ## Fill tags
 `fill.unknown`: the call holds a fill tag (`harness-fill:<12 hex>`) the harness cannot fill: it is unknown, used
 already, or kept for another tool or another session. A tag stands for a whole call the harness kept; it is filled once.

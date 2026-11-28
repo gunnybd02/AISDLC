@@ -6,6 +6,8 @@ import unittest
 
 from harness.assemble.engine.build import run_hook
 from harness.assemble.engine.ports import LedgerPort
+from harness.assemble.engine.runner import Act
+from harness.utils.contracts import Event, Verdict
 from harness.utils.forge import fill, merges, sessions
 from harness.tests.e2e import copy_tree, git_repo
 
@@ -20,6 +22,12 @@ class FillHookTest(unittest.TestCase):
         self.repo = git_repo(self, {"a.py": "X = 1\n"})
         self.port = LedgerPort(self.claude_dir)
         self.port.touch_session("s1")
+        self.typed()
+
+    def typed(self):
+        """The turn the user typed: a request action is refused in a turn another session caused."""
+        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": "go"}, "s1", str(self.repo)), {},
+                           Verdict("allow"))
 
     def hook(self, given, kind="PreToolUse", response=None):
         payload = {"hook_event_name": kind, "tool_name": TOOL, "tool_input": given, "session_id": "s1",
