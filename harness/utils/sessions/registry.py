@@ -12,7 +12,7 @@ import re
 import time
 from typing import Any
 
-from harness.utils.ledger import childcost
+from harness.utils.ledger import childcost, store
 from harness.utils.orchestra import doorbell
 from harness.utils.orchestra.brief import cloud_id
 
@@ -156,3 +156,34 @@ def listed(port: Any) -> list[dict[str, Any]]:
     """Every row of the registry, newest seen first, as dicts of COLUMNS."""
     return [{c: r[c] for c in COLUMNS} for r in port.rows(
         f"SELECT {', '.join(COLUMNS)} FROM pl_sessions ORDER BY last_at DESC, sid")]
+
+
+def known(port: Any, sid: str) -> bool:
+    """Whether the registry holds a row for the session."""
+    return bool(port.rows("SELECT 1 AS x FROM pl_sessions WHERE sid = ?", (sid,)))
+
+
+HANDOVER = "session.handover"  # the kind of the note that keeps why a session was handed over
+
+
+def handover(port: Any, sid: str, why: str) -> str:
+    """Mark a registered session handed over (state handed_over) and keep why as a note; nothing is archived.
+
+    Returns:
+        The reason, on one line.
+
+    Raises:
+        ValueError: an empty reason or a session the registry does not know.
+    """
+    text = " ".join(str(why or "").split())
+    if not text:
+        raise ValueError("say why the session is handed over")
+    if not known(port, sid):
+        raise ValueError(f"the registry knows no session {sid!r}")
+    now = int(time.time() * 1000)
+
+    def write(con: Any, _rec: Any) -> None:
+        con.execute("UPDATE pl_sessions SET state = 'handed_over', last_at = MAX(last_at, ?) WHERE sid = ?", (now, sid))
+        store.note(con, HANDOVER, "session", sid, text[:300], None, now)
+    port.write(write)
+    return text

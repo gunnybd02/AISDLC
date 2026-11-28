@@ -1,15 +1,18 @@
-"""sessions: the registry of sessions (utils/sessions/registry.py), read. The hook keeps it from the platform's answers;
-the harness never calls the platform itself, so the one call that refreshes it is named in the answer."""
+"""sessions: the sessions block. list reads the registry (utils/sessions/registry.py); start, message, handover and close
+answer the one platform call to make (utils/sessions/cloud.py, the cloud host). The harness never calls the platform
+itself; the hook records each answer in the registry."""
 from __future__ import annotations
 
 import json
 from typing import Any
 
-from harness.utils.contracts import READ, ActionContext, McpAction
-from harness.utils.sessions import registry
+from harness.utils.contracts import READ, WRITE, ActionContext, ActionError, McpAction, answered, session_of
+from harness.utils.sessions import cloud, registry
 
-ACTIONS = [("sessions.list", "List")]
-REFRESH = {"tool": "mcp__claude-code-remote__list_sessions", "arguments": {"children": True}}
+ACTIONS = [("sessions.list", "List"), ("sessions.start", "Start"), ("sessions.message", "Message"),
+           ("sessions.handover", "Handover"), ("sessions.close", "Close")]
+REFRESH = {"tool": cloud.LIST, "arguments": {"children": True}}
+SID = {"type": "string", "description": "the platform session id (session_...)"}
 
 
 class List(McpAction):
@@ -25,3 +28,58 @@ class List(McpAction):
         body = "\n".join(json.dumps(r, sort_keys=True) for r in rows) if rows else "(no session is registered yet)"
         return (f"{body}\nTo refresh: call {REFRESH['tool']} with {json.dumps(REFRESH['arguments'])}; the hook updates "
                 "the rows from its answer.")
+
+
+class Start(McpAction):
+    """sessions.start: the create_session call for a new session."""
+    block, name, effect = "sessions", "start", WRITE
+    summary = ("Start a cloud session: the answer is the short create_session call to make (the harness keeps the whole "
+               "brief); Sonnet by default, another model asks the user's Allow first; the hook records the session")
+    args_schema = {"type": "object", "required": ["brief", "title"],
+                   "properties": {"brief": {"type": "string"}, "title": {"type": "string"}, "model": {"type": "string"},
+                                  "plan": {"type": "string", "description": "a plan number to tag the session with"}}}
+    needs = ("ledger", "session")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """The short create_session call (cloud.start)."""
+        return answered((cloud.CloudError,), lambda: cloud.start(
+            ctx.ports["ledger"], session_of(ctx), args["brief"], args["title"], args.get("model", ""), args.get("plan", "")))
+
+
+class Message(McpAction):
+    """sessions.message: the send_message call to a session the registry knows."""
+    block, name, effect = "sessions", "message", WRITE
+    summary = "Message a session the registry knows: the answer is the send_message call to make; empty text is refused"
+    args_schema = {"type": "object", "required": ["sid", "text"], "properties": {"sid": SID, "text": {"type": "string"}}}
+    needs = ("ledger",)
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """The send_message call (cloud.message)."""
+        return answered((cloud.CloudError,), lambda: cloud.message(ctx.ports["ledger"], args["sid"], args["text"]))
+
+
+class Handover(McpAction):
+    """sessions.handover: a session marked handed over, with why."""
+    block, name, effect = "sessions", "handover", WRITE
+    summary = "Hand a registered session over to the user, with why: the registry marks it; it stays, nothing is archived"
+    args_schema = {"type": "object", "required": ["sid", "why"], "properties": {"sid": SID, "why": {"type": "string"}}}
+    needs = ("ledger",)
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Mark the session handed over (registry.handover)."""
+        why = answered((ValueError,), lambda: registry.handover(ctx.ports["ledger"], args["sid"], args["why"]))
+        return f"Session {args['sid']} is handed over ({why}); it stays open and nothing is archived."
+
+
+class Close(McpAction):
+    """sessions.close: the archive_session call."""
+    block, name, effect = "sessions", "close", WRITE
+    summary = ("Close a session: the answer is the archive_session call to make; a child of this session's delegated plan "
+               "that still runs is refused")
+    args_schema = {"type": "object", "required": ["sid"], "properties": {"sid": SID}}
+    needs = ("plans", "session")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """The archive_session call (cloud.close)."""
+        ticket = ctx.ports["plans"].ticket(session_of(ctx))
+        return answered((cloud.CloudError,), lambda: cloud.close(ticket, args["sid"]))
