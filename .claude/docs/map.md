@@ -55,7 +55,7 @@ upkeep keeps totals and backups; the model reads it through one read-only query.
 
 | Done here | Missing | Next |
 |---|---|---|
-| Every call, span, turn, prompt, file write, shell line, skill load and the tokens of each turn are recorded by the harness itself; a schema version with one upgrade door; upkeep; closures; chain check (PR 44, `docs/12-ledger.md`) | One memory across machines: each cloud machine has its own ledger, and the Drive store holds whole copies that are never joined | **In the Sessions plan**: the copies are joined into one ledger by row id |
+| Every call, span, turn, prompt, file write, shell line, skill load and the tokens of each turn are recorded by the harness itself; a schema version with one upgrade door; upkeep; closures; chain check (PR 44, `docs/12-ledger.md`) | One memory across machines: each cloud machine has its own ledger; `ledger.join` (PR 81) joins downloaded copies into a memory beside it, but only by hand, and no flow fetches the store's copies | **In the Sessions plan**: each child's copy fetched and joined at close (`sessions-design.md`, part 5) |
 | The Drive store: a copy at checkpoints, a child's copy before it is archived (`docs/05b-orchestra-cloud.md`) | The transcript archive (raw session content) | Waits for the user's decision: it would go to Drive with every copy |
 | | Tools to look back: trace commits to plans, notes, review annotations by plan | A Look-back plan, after Units |
 
@@ -85,7 +85,8 @@ A plug-in plan adds its block, its rules and its tests, and names in this map wh
 
 1. **Sessions**: one session layer for the computer and the cloud; orchestra on top of it as `system.md` describes
    (issues, the ticket CSV, CI as the gate and the doorbell, signed orders, two forms); children that can work on the
-   harness itself; Drive `db/` copies joined into one memory.
+   harness itself; Drive `db/` copies joined into one memory. Its design, a proposal for the user to agree on, is
+   `sessions-design.md` (plan 151): six steps, each its own plan.
 2. **Repositories by URL** (was "Units"): `project.json` removed; the plan names its repository; the ready check;
    protected branches read from the forge; the skills table.
 3. **Look-back**: trace, notes, reviews, cost by plan.
