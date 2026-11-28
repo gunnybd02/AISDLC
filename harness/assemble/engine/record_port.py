@@ -12,7 +12,7 @@ from harness.assemble.engine.ledger_core import LedgerCore
 from harness.utils.gateway.release import current
 from harness.utils.git.run import GitError, git
 from harness.utils.contracts import CLAUDE_DECISION, Event, Verdict
-from harness.utils.ledger import activity, upkeep, usage, writes
+from harness.utils.ledger import activity, origin, upkeep, usage, writes
 from harness.utils.ledger.recorder import chain_report
 from harness.utils.shapes import Change, Facts
 
@@ -161,6 +161,8 @@ class RecordPort(LedgerCore):
             activity.record_call(con, rec, event, facts.get("plan"), word, verdict.findings)
             writes.record(con, event, facts)
             activity.peers(con, event)
+            origin.remember(con, event)
+            origin.from_answer(con, event)
             load = activity.skill_seen(event, self.skill_names()) if event.session else None
             if load:
                 activity.skill_load(con, event.session, *load)

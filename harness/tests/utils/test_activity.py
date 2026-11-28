@@ -36,10 +36,10 @@ class ActivityTest(unittest.TestCase):
         self.run_event("PreToolUse", "Read", {"file_path": str(self.repo / "a.py")})
         self.assertEqual(self.rows("SELECT sid, tool, plan_id FROM act_tool_calls ORDER BY rowid"),
                          [("s1", "Write", 0), ("s1", "Read", 0)])
-        spans = self.rows("SELECT kind, status, name, turn, done FROM pl_spans ORDER BY rowid")
+        spans = self.rows("SELECT kind, status, name, turn, done FROM pl_spans WHERE kind <> 'origin' ORDER BY rowid")
         self.assertEqual(spans, [("gate", "denied", "Write", 1, 1), ("gate", "ok", "Read", 1, 1)])  # in turn 1
         word = CLAUDE_DECISION[REFUSE]
-        self.assertIn(f'"decision": "{word}"', self.rows("SELECT attrs FROM pl_spans ORDER BY rowid")[0][0])
+        self.assertIn(f'"decision": "{word}"', self.rows("SELECT attrs FROM pl_spans WHERE kind = 'gate' ORDER BY rowid")[0][0])
         decisions = self.rows("SELECT tool, verdict FROM act_rule_decisions WHERE verdict = '%s'" % word)
         self.assertEqual(decisions, [("Write", word)])  # each finding with the word Claude Code was given
 

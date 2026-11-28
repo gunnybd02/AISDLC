@@ -7,7 +7,7 @@ import sqlite3
 from typing import Optional
 
 from harness.utils.contracts import YES
-from harness.utils.ledger import activity
+from harness.utils.ledger import activity, origin
 from harness.utils.plan.render import REFINE_LABEL
 
 # Words a user may type to agree, in English and Vietnamese: recognised in a prompt, never shown.
@@ -44,3 +44,4 @@ def record_prompt(con: sqlite3.Connection, sid: str, text: Optional[str]) -> Non
     n = activity.turn_open(con, sid, len(text))
     if text:
         activity.prompt(con, sid, n, text)
+    origin.from_prompt(con, sid, text)
