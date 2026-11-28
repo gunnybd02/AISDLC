@@ -24,7 +24,7 @@ class CloudTest(unittest.TestCase):
         call = cloud.create_call("do it", "A title", plan=154)
         self.assertEqual((call["prompt"], call["tags"]), ("do it", ["sessions", "plan:154"]))
         self.assertIn("send_message", cloud.message.__doc__)
-        self.assertIn(cloud.ARCHIVE, cloud.close(None, KID))
+        self.assertIn(cloud.ARCHIVE, cloud.close({}, KID))
         self.assertIn("list_sessions", cloud.refresh())
         self.assertIn(KID, cloud.refresh(KID))
         self.assertIn("get_session", cloud.refresh(KID))
@@ -46,13 +46,20 @@ class CloudTest(unittest.TestCase):
 
     def test_p154_ac5_close_refuses_a_running_child_of_the_plan(self):
         """p154.sesscalls.ac5: AC5: a child still running is refused; a finished one and a stranger are closed."""
-        ticket = {"crew": {"kid": {"sid": KID, "state": "running"}, "old": {"sid": OTHER, "state": "accepted"}}}
+        ticket = {KID: "kid"}
         with self.assertRaises(cloud.CloudError) as e:
             cloud.close(ticket, KID)
         self.assertIn("kid", str(e.exception))
         self.assertIn("archive_session", cloud.close(ticket, OTHER))
         with self.assertRaises(cloud.CloudError):
             cloud.close(ticket, "nonsense")
+
+    def test_p154_ac6_no_module_of_the_sessions_layer_imports_orchestra(self):
+        """p154.sesscalls.ac6: AC6: the sessions layer is free of orchestra (no import circle with brief)."""
+        for path in (CODE_DIR / "harness" / "utils" / "sessions").glob("*.py"):
+            self.assertNotIn("harness.utils.orchestra", path.read_text(encoding="utf-8"), path.name)
+        self.assertEqual(cloud.cloud_id({"CLAUDE_CODE_REMOTE_SESSION_ID": "cse_ABC"}), "session_ABC")
+        self.assertEqual(cloud.cloud_id({}), "")
 
     def test_p154_ac6_the_file_stays_short(self):
         """p154.sesscalls.ac6: AC6: each changed file stays at most 400 lines."""

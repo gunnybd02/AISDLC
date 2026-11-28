@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from harness.utils.contracts import READ, WRITE, ActionContext, ActionError, McpAction, answered, session_of
+from harness.utils.orchestra import crew
 from harness.utils.sessions import cloud, registry
 
 ACTIONS = [("sessions.list", "List"), ("sessions.start", "Start"), ("sessions.message", "Message"),
@@ -55,7 +56,7 @@ class Message(McpAction):
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
         """The send_message call (cloud.message)."""
-        return answered((cloud.CloudError,), lambda: cloud.message(ctx.ports["ledger"], args["sid"], args["text"]))
+        return answered((cloud.CloudError,), lambda: cloud.message(registry.known(ctx.ports["ledger"], args["sid"]), args["sid"], args["text"]))
 
 
 class Handover(McpAction):
@@ -82,4 +83,6 @@ class Close(McpAction):
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
         """The archive_session call (cloud.close)."""
         ticket = ctx.ports["plans"].ticket(session_of(ctx))
-        return answered((cloud.CloudError,), lambda: cloud.close(ticket, args["sid"]))
+        team = (ticket or {}).get("crew") or {}
+        running = {(team.get(n) or {}).get("sid"): n for n in (crew.running(ticket) if ticket else [])}
+        return answered((cloud.CloudError,), lambda: cloud.close(running, args["sid"]))

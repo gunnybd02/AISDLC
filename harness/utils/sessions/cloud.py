@@ -5,17 +5,17 @@ empty text, is refused (CloudError), as is the archive of a child of this sessio
 from __future__ import annotations
 
 import json
+import os
 import re
 from typing import Any
 
 from harness.utils.forge import fill, sessions
-from harness.utils.orchestra import crew
-from harness.utils.sessions import registry
 from harness.utils.shapes import PlanStore
 
 SERVER = "mcp__claude-code-remote__"
 CREATE, MESSAGE, ARCHIVE, LIST, GET = (SERVER + n for n in
                                        ("create_session", "send_message", "archive_session", "list_sessions", "get_session"))
+CLOUD = "CLAUDE_CODE_REMOTE_SESSION_ID"  # cse_<id> in a cloud session; its sessions are named session_<id>
 SID = re.compile(r"^session_[A-Za-z0-9]{8,64}$")
 
 
@@ -50,8 +50,9 @@ def start(port: PlanStore, sid: str, brief: str, title: str, model: str = "", pl
             + json.dumps(short, ensure_ascii=False, indent=1))
 
 
-def message(port: PlanStore, target: str, text: str) -> str:
-    """The answer of sessions.message: the send_message call to a session the registry knows.
+def message(known: bool, target: str, text: str) -> str:
+    """The answer of sessions.message: the send_message call to a session the registry knows (known, read by the
+    caller with registry.known).
 
     Raises:
         CloudError: an empty text, or a session the registry does not know.
@@ -59,32 +60,36 @@ def message(port: PlanStore, target: str, text: str) -> str:
     words = str(text or "").strip()
     if not words:
         raise CloudError("give the text to send; an empty message is refused")
-    if not registry.known(port, target):
+    if not known:
         raise CloudError(f"the registry knows no session {target!r}: run('sessions', 'list') and refresh it first")
     return (f"Send it with {MESSAGE} and these arguments: "
             + json.dumps({"session_id": target, "message": words}, ensure_ascii=False))
 
 
-def running_child(ticket: Any, target: str) -> str:
-    """The name of a child of the delegated plan in force that runs in the session, else ''."""
-    if not ticket:
-        return ""
-    team = ticket.get("crew") or {}
-    return next((n for n in crew.running(ticket) if (team.get(n) or {}).get("sid") == target), "")
+def cloud_id(env: Any = None) -> str:
+    """The cloud session id of this session as the cloud tools name it (session_<id>): CLOUD with its cse_ swapped;
+    "" outside a cloud session."""
+    raw = str((os.environ if env is None else env).get(CLOUD) or "")
+    head, _, tail = raw.partition("_")
+    return f"session_{tail}" if head in ("cse", "session") and tail else ""
 
 
-def close(ticket: Any, target: str) -> str:
+def close(running: dict[str, str], target: str) -> str:
     """The answer of sessions.close: the archive_session call.
+
+    Args:
+        running: {session id: child name} of the children of this session's delegated plan that run now (the caller
+            reads them from the crew).
+        target: the session to archive.
 
     Raises:
         CloudError: no platform session id, or a child of this session's delegated plan that still runs.
     """
     if not SID.match(str(target or "")):
         raise CloudError(f"{target!r} is no platform session id (session_...)")
-    child = running_child(ticket, target)
-    if child:
-        raise CloudError(f"{child} of the delegated plan still runs in {target}: wait for its handback or forget it, "
-                         "then close")
+    if target in running:
+        raise CloudError(f"{running[target]} of the delegated plan still runs in {target}: wait for its handback or "
+                         "forget it, then close")
     return f"Archive it with {ARCHIVE} and these arguments: " + json.dumps({"session_id": target})
 
 
