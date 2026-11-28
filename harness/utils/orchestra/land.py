@@ -10,11 +10,12 @@ import fnmatch
 import json
 import os
 import uuid
+from pathlib import Path
 from typing import Any, Callable
 
 from harness.utils.contracts import now
 from harness.utils.git.github import GitHubError
-from harness.utils.ledger import copies, places
+from harness.utils.ledger import copies, fetch, places
 from harness.utils.ledger.db import LedgerError
 from harness.utils.orchestra import crew, orders, synced
 from harness.utils.orchestra.card import unit_spec
@@ -198,9 +199,30 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "") -> str:
              for s in sessions]
     port.close_plan(sid, port.ticket(sid), "delivered", lines)
     return "\n".join([f"Plan {plan['id']} ({ticket['draft']}) is delivered: every child is merged or forgotten."] + lines
+                     + memory_calls(port, ticket)
                      + ["Delete the check-in if you set one (delete_trigger), and report to the user. GitHub deletes "
                         "each merged branch when the repository deletes head branches on merge."]
                      + ([own_copy(port, sid, folder, into)] if folder else []))
+
+
+def memory_calls(port: PlanStore, ticket: Ticket) -> list[str]:
+    """The Drive download call of each child's copy in the store, and each kept as expected (utils/ledger/fetch.py): the
+    hook joins the saved file into the memory when the model makes the call. The autopilot's close names the same.
+
+    Args:
+        port: the ledger port.
+        ticket: the parent's ticket.
+
+    Returns:
+        The words for the model; [] when no child's copy is in the store.
+    """
+    team = ticket.get("crew") or {}
+    items = [{"fileId": str(s["fileId"]), "child": c["name"], "title": str(s.get("title") or "")}
+             for c in ticket["plan"].get("children", []) if (s := (team.get(c["name"]) or {}).get("stored"))
+             and s.get("fileId")]
+    if items and getattr(port, "path", None):
+        fetch.expect(Path(port.path).parent, items)
+    return fetch.calls(items)
 
 
 def own_copy(port: PlanStore, sid: str, folder: str, into: str) -> str:

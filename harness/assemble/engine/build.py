@@ -17,6 +17,7 @@ from harness.assemble.engine.select import select
 from harness.utils.contracts import Detector, Translator
 from harness.utils.forge import fill
 from harness.utils.gateway.release import anchor, home_of, work_code
+from harness.utils.ledger.fetch import caught as copy_caught
 from harness.utils.secret.vault import DOWNLOAD, caught
 from harness.utils.shapes import ApprovedPlan
 
@@ -161,7 +162,8 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
     items = items_of(claude_dir)
     hook_io = Loader.resolve(items["hook_io"])
     port = LedgerPort(claude_dir)
-    shown = caught(port.path.parent, json.loads(text)) if DOWNLOAD in text else None
+    shown = (caught(port.path.parent, json.loads(text)) or copy_caught(port.path.parent, port.path, json.loads(text))) \
+        if DOWNLOAD in text else None
     if shown is not None:
         text = json.dumps({**json.loads(text), "tool_response": shown}, ensure_ascii=False)
     found = filled(port, text)

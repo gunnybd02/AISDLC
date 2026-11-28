@@ -14,6 +14,7 @@ from __future__ import annotations
 import gzip
 import lzma
 import hashlib
+import os
 import shutil
 import sqlite3
 import tempfile
@@ -31,17 +32,53 @@ def memory_of(ledger: str | Path) -> Path:
     return Path(ledger).with_name(MEMORY)
 
 
+CREATE_COPIES = (f"CREATE TABLE {COPIES} (name TEXT, sha256 TEXT PRIMARY KEY, rows INTEGER, clashes INTEGER, "
+                 "at INTEGER)")
+
+
 def opened(memory: Path) -> sqlite3.Connection:
-    """The memory, made with the pinned schema and COPIES the first time."""
+    """The memory, made with the pinned schema and COPIES the first time; an older memory is upgraded first."""
     fresh = not memory.is_file()
+    if not fresh:
+        raised(memory)
     con = sqlite3.connect(memory, timeout=10)
     if fresh:
         for sql in statements():
             con.execute(sql)
-        con.execute(f"CREATE TABLE {COPIES} (name TEXT, sha256 TEXT PRIMARY KEY, rows INTEGER, clashes INTEGER, "
-                    "at INTEGER)")
+        con.execute(CREATE_COPIES)
         con.commit()
     return con
+
+
+def raised(memory: Path) -> None:
+    """Bring an older memory to the pinned schema through the one door (upgrade.upgrade), its rows and copies kept.
+
+    The door needs a ledger of exactly an older version, and COPIES is the memory's own table: the work is done on a
+    scratch copy of the file (COPIES set aside, then put back) that replaces the memory only when it is whole, so a
+    fault leaves the memory as it was. A memory of no version is left as it is.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        scratch = Path(folder) / MEMORY
+        shutil.copyfile(memory, scratch)
+        work = sqlite3.connect(scratch, isolation_level=None)
+        try:
+            held = work.execute(f"SELECT name, sha256, rows, clashes, at FROM {COPIES}").fetchall()
+            work.execute(f"DROP TABLE {COPIES}")
+            if not 0 < version_of(work) < latest():
+                return
+            from harness.utils.ledger.upgrade import upgrade
+            before = {r[0] for r in work.execute("SELECT uid FROM pl_logs")}
+            upgrade(work)
+            for (uid,) in work.execute("SELECT uid FROM pl_logs").fetchall():
+                if uid not in before:
+                    work.execute("DELETE FROM pl_logs WHERE uid = ?", (uid,))  # the memory holds copies' rows only
+            work.execute(CREATE_COPIES)
+            work.executemany(f"INSERT INTO {COPIES} VALUES (?, ?, ?, ?, ?)", held)
+        except sqlite3.Error:
+            return  # not a memory this code can raise: it stays as it is
+        finally:
+            work.close()
+        os.replace(scratch, memory)
 
 
 GZIP = b"\x1f\x8b"  # the first two bytes of every gzip file
