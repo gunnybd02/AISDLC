@@ -81,7 +81,13 @@ class SessionGateFlowTest(unittest.TestCase):
         self.repo = git_repo(self, {"a.py": "X = 1\n"})
         self.port = LedgerPort(self.claude_dir)
         self.port.touch_session("s1")
+        self.typed()
         self.runner = build_runner(self.claude_dir, items_of(self.claude_dir))
+
+    def typed(self):
+        """The turn the user typed: a request action is refused in a turn another session caused."""
+        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": "go"}, "s1", str(self.repo)), {},
+                           Verdict("allow"))
 
     def judge(self, given=None):
         verdict = self.runner.run(Event("PreToolUse", TOOLS[0], given or CALL, "s1", str(self.repo))).verdict
