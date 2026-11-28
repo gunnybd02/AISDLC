@@ -10,7 +10,7 @@ mac is HMAC-SHA256 over every field and the sha256 of the body, cut to 32 hex. A
 anchor and `from` in its card block; each order carries its round's chain link (` | key <64 hex>`) and is signed with
 it (chain.py). A child spawned before the chain keeps its own key: its orders have no ` | key` field. round counts every order to this child from 1: only a round above the last one taken counts (a skipped round is
 fine), so an order cannot be taken twice. The words ride in the line as `| words <base64url>`, decoded before the mac. A valid order unlocks one action (fix and answer: one more round of the card plan; stop: the end); an
-invalid one unlocks nothing. No order widens the scope, touches the locked tests or approves anything."""
+invalid one unlocks nothing. No order widens the scope or approves anything."""
 from __future__ import annotations
 
 import hashlib

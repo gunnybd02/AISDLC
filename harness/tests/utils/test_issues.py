@@ -251,12 +251,23 @@ class IssuesTest(LockedScenario):
                                ("## Branch", f"orch/p{self.plan}/hello. The child pushes only this branch.")):
             self.assertIn(words, lines[lines.index(heading):], heading)
         self.assertIn("`#<this issue> hello: <what>`", body)
-        self.assertIn("`#<this issue> hello: start`, made from the base, which adds the locked acceptance tests", body)
+        self.assertIn("`#<this issue> hello: start`, made from the base; it changes no file.", body)
         self.assertIn("the child registers with a comment on this issue", body)
         self.assertEqual(issues.format_problems("## Goal\nx"), ["it has no section Acceptance criteria",
                          "it has no section Scope", "it has no section Tests", "it has no section Locked acceptance "
                          "tests", "it has no section Branch", "it has no section Commits", "it holds no machine block"])
 
+
+    def test_s3_a_new_issue_says_its_start_commit_changes_no_file(self):
+        """s3.words.issue (plan 150): a new issue says its start commit changes no file and names no locked test in that
+        sentence; its format and sections stay (harness-issue/1)."""
+        github = FakeIssues()
+        self.tickets(github)
+        body = github.calls[0][2]["body"]
+        commits = body[body.index("## Commits"):]
+        self.assertIn("made from the base; it changes no file.", commits)
+        self.assertNotIn("locked", commits)
+        self.assertEqual(issues.format_problems(body), [])
     def test_spawn_waits_for_the_issue_and_the_uploaded_ticket(self):
         """s5.spawn.tickets: a child starts by its issue alone (no lock) and, with a store folder,
         the ticket file in the store."""

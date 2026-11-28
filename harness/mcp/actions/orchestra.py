@@ -197,8 +197,9 @@ class Tickets(McpAction):
     """orchestra.tickets: one GitHub issue per child, and the ticket file of the delegated plan."""
     block, name, effect = "orchestra", "tickets", WRITE
     summary = ("Open one GitHub issue per child of the delegated plan (before spawn), each with its card and a "
-               "machine block with its hash, then write each child's ticket file (its CSV row) and give the Drive calls that upload it into "
-               "its subtask folder of the store; a second call opens none again, it updates each changed card's issue")
+               "machine block with its hash, then write each child's ticket file (its CSV row) and give the Drive "
+               "calls that upload it into its subtask folder of the store; a second call opens none again, it updates "
+               "each changed card's issue")
     args_schema = {"type": "object", "properties": {"into": {"type": "string"}}}
     needs = ("plans", "session", "units", "github")
 
