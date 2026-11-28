@@ -61,7 +61,35 @@ class HandoverSessionsTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("Step 3 (each turn's origin and the rule `request.from_peer`) is done in plan 155", section)
-        self.assertIn("Next: step 4 (the memory flow at close)", section)
+
+    def test_s1_docs_handover_plan_156_records_step_4_the_memory_flow_at_close(self):
+        """s1.docs.handover (plan 156): the design's Done so far, 12-ledger, 05b, the map and the handover's row
+        (#347-#349) record step 4: the proof first, the memory upgrade found while planning, the join at close, the
+        live join; item 7 names step 5 next."""
+        design = flat("sessions-design.md")
+        for part in ("Steps 2 and 3 are done in plans 154 and 155. Step 4 is done in plan 156.",
+                     "**Step 4, the memory flow (plan 156, `memflow` #349):**",
+                     "this session's memory was of version 2 and never upgraded",
+                     "names one `download_file_content` call per child copy in the store",
+                     "joined turnorigin's stop copy (486 rows)"):
+            self.assertIn(part, design)
+        ledger = flat("12-ledger.md")
+        self.assertIn("The memory (`state/memory.db`) upgrades itself the same way when it is older (plan 156)", ledger)
+        self.assertIn("Each child's copy joins the memory beside the ledger at its plan's close (plan 156)", ledger)
+        self.assertIn("**the close joins the children's copies**", flat("05b-orchestra-cloud.md"))
+        map_ = flat("map.md")
+        self.assertIn("now each child's copy is downloaded and joined at its plan's close by itself", map_)
+        self.assertIn("10 blocks with 55 actions", map_)  # plan 156 adds no action
+        text = read_handover()
+        row = text[text.index("| #347-#349 | Plan 156"):].split("\n")[0]
+        for part in ("`memflow` (Sonnet, #349, $1.26, not sent back)", "`no such table: main.pl_sessions`",
+                     "on main 1215 tests passed", "release 5ea9823 went live", "turnorigin's copy joined (486 rows",
+                     "plan-close copy 202"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Step 4 (each child's copy joined into the memory at close, the memory upgrading itself) is done "
+                      "in plan 156", section)
+        self.assertIn("Next: step 5 (harness children on `.claude/docs/`)", section)
 
 
 if __name__ == "__main__":

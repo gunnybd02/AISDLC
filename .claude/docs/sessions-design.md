@@ -3,7 +3,7 @@
 **Status: a proposal for the user to agree on. Plan 151 writes no code.** Each step of the order below is its own
 plan, approved in its own form. The specs stay the source of truth; this file says how the harness gets there.
 **Agreed by the user on 2026-11-28, as written (the choices at the end). Step 1 is done (plan 152).** Steps 2 and 3
-are done in plans 154 and 155.
+are done in plans 154 and 155. Step 4 is done in plan 156.
 
 ## What the map asks for
 `map.md` section 1 (Sessions) and section 3 (DB) name four things:
@@ -150,3 +150,14 @@ memory: each child's copy joined at plan close by itself.
   header (`--- Notification 1 of 1 · id: … · origin: … ---`). Seen live: a check-in set before the release read
   `trigger`, a typed turn `user`, a GitHub event turn `github`, and a check-in set after it kept its id as `mine`
   and its turn read `checkin`.
+- **Step 4, the memory flow (plan 156, `memflow` #349):** proven first, while planning: a Drive download of a
+  `.db.xz` copy is saved by Claude Code to a file and answered with its path, so no byte reaches the model. Found then:
+  this session's memory was of version 2 and never upgraded, so a copy of version 3 could not be joined (`no such
+  table: main.pl_sessions`). Now `join.opened` upgrades an older memory through the one upgrade door, on a scratch
+  copy that replaces it only when whole, its rows and its list of joined copies kept. At a delegated plan's close,
+  `orchestra.close` (and the autopilot's close) names one `download_file_content` call per child copy in the store
+  and keeps each as expected (`state/copies-expected.json`, for an hour); the hook catches the answer of that
+  download (`utils/ledger/fetch.py`, beside the vault's catch in `build.run_hook`), joins the saved file into the
+  memory, deletes it and shows one line in its place. A download no close expected, or the file `secret.expect`
+  named, stays as before; a copy is joined once. Seen live: on the published main the memory upgraded itself, kept
+  its four older copies, and joined turnorigin's stop copy (486 rows), read with `db_query` and `memory: true`.

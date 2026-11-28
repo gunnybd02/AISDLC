@@ -20,7 +20,11 @@ tool server, a CLI door or the upkeep, never by a step the model has to remember
   this harness's own version line, not the computer's.
 - A release before a version cannot open a ledger of that version, so after version 3 the fallback release must be one
   that holds it. `ledger.join` takes a copy of an older version by upgrading a scratch copy of it first; the copy itself
-  is never changed.
+  is never changed. The memory (`state/memory.db`) upgrades itself the same way when it is older (plan 156): the
+  upgrade runs on a scratch copy that replaces it only when whole, and its list of joined copies (`mem_copies`) stays.
+- At a delegated plan's close each child's copy in the store joins the memory by itself (plan 156,
+  `utils/ledger/fetch.py`): the close names one Drive download per copy, the hook joins the file Claude Code saved,
+  deletes it and shows the model one line. Other copies still join by hand with `ledger.join`.
 
 | Ledger found | A writer |
 |---|---|
@@ -174,7 +178,7 @@ harness: `act_doc_reads` and `rec_plan_services` (no unit documents, no scope re
 | Part of the spec | Here |
 |---|---|
 | The transcript archive (`tx_` tables) | Not kept: it stores raw session content, which would go to the Drive store with every copy. It waits for the user's own decision. |
-| One ledger for many machines | Each cloud machine has its own ledger; the Drive store holds whole copies, not joined. |
+| One ledger for many machines | Each cloud machine has its own ledger; the Drive store holds whole copies. Each child's copy joins the memory beside the ledger at its plan's close (plan 156); other copies join by hand. |
 | Tables of the tracker, overlay, worktree and test-impact blocks | Those blocks are not in this harness. |
 | `service` and `agent` columns of the activity tables | Written empty: a normal plan does not work in a unit yet, and the hook does not tell a subagent from its session. |
 | Verify proofs in their own table | Kept inside the receipt. |
