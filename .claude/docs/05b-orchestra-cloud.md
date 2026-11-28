@@ -34,6 +34,12 @@
 > **the close joins the children's copies**. `orchestra.close` (and the autopilot's close) names one Google Drive
 > `download_file_content` call per child copy in the store; the hook joins each downloaded file into the memory beside
 > the ledger (`utils/ledger/fetch.py`) and shows one line in place of the answer.
+> Changed by the user on 2026-11-28 (plan 157, issue #350): **a gate card may change `.claude/docs/`**. A card's
+> `change` may name `.claude/` paths only under `.claude/docs/`, and then it must be `gate: true`, so the parent reads
+> it; any other `.claude/` path, and CLAUDE.md, CLAUDE.local.md, .mcp.json, AGENTS.md and anchor.py, are refused at
+> `plan_present` (`utils/orchestra/card.py`, `agent_path_faults`). `take` moves such a child to its home's clone, where
+> its commit of a docs file passes the commit gate. `read` and `tests` paths are not narrowed. This entry was written
+> and committed by that child, as the proof.
 > Changed by the user on 2026-11-24 (plan 104, PRs 205 to 207, autopilot part 3a): **orders are reviews**. The
 > parent's harness posts each signed order itself as a `COMMENT` review on the child's draft (`orders.give`; the body
 > names the parent's session; `send_message` is only the fallback); a child watches its own draft from take, so the

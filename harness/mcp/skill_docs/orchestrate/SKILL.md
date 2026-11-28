@@ -53,6 +53,10 @@ Each child costs a whole cloud session. Four children at most, three running at 
    - `gate: true` on a card that touches a gate (a hook, a net, the shell or write guards, the orchestra's check or
      accept, the order key, a price; plan 133): form 1 says it on the child's line, and the shell autopilot checks
      that child but never accepts it; you read its code, then accept. Any value but true or false is refused.
+   - What a card's `change` may name (plan 157): harness code (`harness/...`) and any project file freely; under
+     `.claude/` only `.claude/docs/`, and then the card must be `gate: true`, so you read it before you accept.
+     Any other `.claude/` path, and `CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json`, `AGENTS.md` and `anchor.py`, stay the
+     user's word: `plan_present` refuses them with why. `read` and `tests` paths are not narrowed.
    - Write no tests yourself: the child writes them (the user's choice, 2026-11-24). A card that names `acTests` (the
      old way: tests you wrote and locked) is refused since plan 140. With a test command per file, write `{test}` in
      the repo's `verify` (`["{python}", "{test}"]`): the check then runs each AC's tests alone.

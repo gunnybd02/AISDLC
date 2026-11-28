@@ -27,6 +27,8 @@ FILLER = frozenset(
     "passing test tests goal goals holds hold as expected complete completed implemented met satisfied finished "
     "success successful successfully green and be to should must was now".split())
 WORD = re.compile("[A-Za-z0-9\u00c0-\u1ef9]+")
+USER_FILES = ("claude.md", "claude.local.md", ".mcp.json", "agents.md", "anchor.py")  # the user's word, never a card's
+DOCS = ".claude/docs/"
 NO_CASE = ("names no real case: say what the user or a test sees (an input and its result)")
 
 
@@ -83,6 +85,34 @@ def clean_cards(value: Any) -> Any:
     return [clean_card(c) for c in value] if isinstance(value, list) else value
 
 
+def agent_path_faults(card: Card) -> list[str]:
+    """The faults of a card's change paths that name agent files: only .claude/docs/ is allowed under .claude/, the
+    user's own files (CLAUDE.md, CLAUDE.local.md, .mcp.json, AGENTS.md, anchor.py) never, and a card that changes a
+    .claude/docs/ path must be a gate card (gate true), so the parent reads it. read and tests are not narrowed.
+
+    Args:
+        card: a cleaned card whose name is good.
+
+    Returns:
+        Each fault, starting with the card's name.
+    """
+    name, change, out, docs = card["name"], card.get("change", []), [], False
+    for p in change if isinstance(change, list) else []:
+        if not isinstance(p, str):
+            continue
+        low = p.replace("\\", "/").removeprefix("./").lower()
+        if low.rsplit("/", 1)[-1] in USER_FILES:
+            out.append(f"{name}: change {p} stays the user's word: a card never names it")
+        elif low.startswith(".claude/") or low == ".claude":
+            if low.startswith(DOCS) and len(low) > len(DOCS):
+                docs = True
+            else:
+                out.append(f"{name}: change {p} is an agent file: a card may name .claude/ paths only under {DOCS}")
+    if docs and card.get("gate") is not True:
+        out.append(f"{name}: a card that changes a {DOCS} path must be a gate card (gate: true), so the parent reads it")
+    return out
+
+
 def card_faults(card: Card, units: Collection[str]) -> list[str]:
     """The faults of one card whose name is good: unit, goal, criteria, paths, session and actions.
 
@@ -123,7 +153,7 @@ def card_faults(card: Card, units: Collection[str]) -> list[str]:
         out.append(f"{name}: model is one of {', '.join(MODELS)} ({DEFAULT_TYPE} when not named)")
     if "gate" in card and not isinstance(card["gate"], bool):
         out.append(f"{name}: gate is true or false (false when not named)")
-    return out
+    return out + agent_path_faults(card)
 
 
 def card_problems(value: Any, units: Collection[str] = ()) -> list[str]:
