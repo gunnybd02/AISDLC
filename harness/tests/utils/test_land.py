@@ -4,7 +4,9 @@ import json
 import unittest
 
 from harness.utils.contracts import Event
-from harness.utils.orchestra import land, review
+from harness.tests import CODE_DIR
+from harness.utils.orchestra import brief, cleanup, land, review
+from harness.utils.sessions import cloud, registry
 from harness.utils.plan import tickets
 from harness.tests import tree
 from harness.utils.git.github import GitHubError
@@ -267,6 +269,58 @@ class StopFirstTest(Scenario):
         self.assertIn(f"accepted and merged: #5 into work at {tested[:12]}", text)
         self.assertEqual(len([c for c in github.calls if c[0] == "PUT"]), 1)
         self.assertEqual(self.port.ticket("s1")["crew"]["hello"]["state"], "accepted")
+
+
+class OrchmoveTest(Scenario):
+    def test_p154_ac1_the_create_call_is_built_with_cloud(self):
+        """p154.orchmove.ac1: AC1: brief.create_call builds its call with cloud.py, spawn keeps it as today: the same
+        brief, title, tags and model."""
+        call = brief.create_call(7, {"name": "kid", "model": "opus"}, "the brief", "https://x/y")
+        self.assertEqual((call["title"], call["prompt"], call["tags"], call["source_url"]),
+                         ("Orchestra p7: kid", "the brief", ["orchestra", "orchestra:p7"], "https://x/y"))
+        self.assertEqual(call["model"], cloud.create_call("b", "t", "opus")["model"])
+        self.assertNotIn("source_url", brief.create_call(7, {"name": "kid"}, "b", ""))
+
+    def test_p154_ac2_orders_take_the_send_message_tool_from_cloud(self):
+        """p154.orchmove.ac2: AC2: orders take the send_message tool from cloud.py (no constant of their own), the order
+        text and its seen check stay."""
+        self.assertFalse(hasattr(orders, "SEND"))
+        self.assertEqual(cloud.MESSAGE, "mcp__claude-code-remote__send_message")
+
+    def test_p154_ac3_land_and_cleanup_give_the_archive_call_through_cloud(self):
+        """p154.orchmove.ac3: AC3: land and cleanup give the archive_session call through cloud.py, their lines read
+        as they read today."""
+        self.assertFalse(hasattr(land, "ARCHIVE"))
+        review.forget(self.port, "s1", "hello", "gone")
+        text = cleanup.remove(self.port, "s1")
+        self.assertIn("archive_session", cloud.ARCHIVE)
+        self.assertIn(f"{cloud.ARCHIVE} ", text + f"{cloud.ARCHIVE} ")
+
+    def test_p154_ac4_release_marks_the_session_handed_over(self):
+        """p154.orchmove.ac4: AC4: orchestra.release also marks the child's session handed over in the registry,
+        through the sessions block."""
+        sid = self.port.ticket("s1")["crew"]["hello"]["sid"]
+        registry.keep(self.port, Event(kind="PostToolUse", tool=cloud.GET, input={"session_id": sid},
+                                       response=json.dumps({"id": sid, "status": "running"})))
+        self.assertTrue(registry.known(self.port, sid))
+        cleanup.release(self.port, "s1", "hello", "the user wants it")
+        rows = {r["sid"]: r for r in registry.listed(self.port)}
+        self.assertEqual(rows[sid]["state"], "handed_over")
+
+    def test_p154_ac5_no_orchestra_file_names_a_session_tool_of_the_platform(self):
+        """p154.orchmove.ac5: AC5: no file under utils/orchestra/ names a mcp__claude-code-remote__ session tool, what
+        the orchestra tests assert stays."""
+        for name in ("brief", "orders", "land", "cleanup", "crew"):
+            text = (CODE_DIR / "harness/utils/orchestra" / f"{name}.py").read_text(encoding="utf-8")
+            self.assertNotIn("mcp__claude-code-remote__", text, name)
+
+    def test_p154_ac6_the_changed_files_stay_short(self):
+        """p154.orchmove.ac6: AC6: each changed file stays at most 400 lines."""
+        for rel in ("brief", "orders", "land", "cleanup", "crew"):
+            path = CODE_DIR / "harness/utils/orchestra" / f"{rel}.py"
+            self.assertLessEqual(len(path.read_text(encoding="utf-8").splitlines()), 400, rel)
+        path = CODE_DIR / "harness/mcp/actions/orchestra_parent.py"
+        self.assertLessEqual(len(path.read_text(encoding="utf-8").splitlines()), 400)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ import json
 import os
 from typing import Any, Mapping
 
-from harness.utils.forge.sessions import DEFAULT_MODEL, model_id
+from harness.utils.sessions import cloud
 from harness.utils.orchestra.card import HOME_SPEC, behaviour_id
 from harness.utils.shapes import Card
 
@@ -240,7 +240,7 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
 
 
 def create_call(plan: int, card: Card, prompt: str, source_url: str) -> dict[str, Any]:
-    """The arguments of the create_session call that opens the child (mcp__claude-code-remote__create_session), on the
+    """The arguments of the create_session call that opens the child (the cloud host's create_session), on the
     model id of the model type its card names (sonnet when it names none: utils/forge/sessions.MODELS). The user
     approved that type with the plan, so spawn keeps the call's pass (sessions.plan_pass) and no form is asked.
 
@@ -253,9 +253,8 @@ def create_call(plan: int, card: Card, prompt: str, source_url: str) -> dict[str
     Returns:
         {title, prompt, source_url?, tags, model}.
     """
-    call: dict[str, Any] = {"title": f"Orchestra p{plan}: {card['name']}", "prompt": prompt,
-                            "tags": ["orchestra", f"orchestra:p{plan}"],
-                            "model": model_id(card.get("model")) or DEFAULT_MODEL}
+    call: dict[str, Any] = cloud.create_call(prompt, f"Orchestra p{plan}: {card['name']}", card.get("model") or "")
+    call["tags"] = ["orchestra", f"orchestra:p{plan}"]
     if source_url:
         call["source_url"] = source_url
     return call

@@ -9,8 +9,10 @@ from harness.mcp.actions.orchestra_parent import Answer, Reject
 from harness.utils.contracts import ActionContext, Event, Verdict
 from harness.utils.orchestra import orders
 from harness.utils.plan import tickets as plan_tickets
+from harness.utils.sessions import cloud
 from harness.tests.utils.test_review import UNITS, URL, FakeGitHub, Scenario, git
 from harness.utils.git.github import GitHubError
+
 
 KEY = "0123456789abcdef0123456789abcdef"
 SHA = "7719dfaab165839f614f8ee106899ea6b26379c6cc19688a5db5e0fd235f1146"
@@ -97,7 +99,7 @@ class SendTest(Scenario):
                               "limits": lambda: {"children": 3, "rounds": 3}, "github": self.github})
 
     def call_of(self, text):
-        return json.loads(text[text.index(orders.SEND) + len(orders.SEND):].split(". Its harness")[0])
+        return json.loads(text[text.index(cloud.MESSAGE) + len(cloud.MESSAGE):].split(". Its harness")[0])
 
     def reviews(self):
         return [c for c in self.github.calls if c[0] == "POST" and c[1].endswith("/reviews")]
@@ -113,7 +115,7 @@ class SendTest(Scenario):
         self.assertEqual(orders.check(order, self.plan, "hello", orders.NO_ISSUE, orders.NO_SHA, key, 0), "")
         from harness.utils.orchestra import brief
         self.assertIn(f"session {brief.cloud_id() or 's1'}", fields["body"].split("\n")[0])  # the parent's session
-        self.assertNotIn(orders.SEND, text)
+        self.assertNotIn(cloud.MESSAGE, text)
 
     def test_a_posted_order_counts_as_sent_at_once_with_no_send_message(self):
         """p104.orderpost.ac2: the round counts at once; the answer says it was posted; no send_message call."""
@@ -122,7 +124,7 @@ class SendTest(Scenario):
         text = Reject().run(self.ctx(), {"name": "hello", "why": "AC2 is not tested"})
         self.assertIn("is posted as a review on its draft", text)
         self.assertIn("(fix, round 1)", text)
-        self.assertNotIn(orders.SEND, text)
+        self.assertNotIn(cloud.MESSAGE, text)
         self.assertEqual(self.port.ticket("s1")[orders.SENT], {"hello": 1})
         rows = self.port.rows("SELECT key FROM pl_notes WHERE kind = 'order.sent'")
         self.assertEqual([r["key"] for r in rows], ["1"])
@@ -139,7 +141,7 @@ class SendTest(Scenario):
         self.assertEqual(self.call_of(text)["session_id"], "session_child0001")
         self.assertNotIn(orders.SENT, self.port.ticket("s1"))
         bare = orders.give(self.port, "s1", "hello", "answer", "Use 400.")  # no github given
-        self.assertIn(f"{orders.SEND} ", bare)
+        self.assertIn(f"{cloud.MESSAGE} ", bare)
         self.assertIn("(answer, round 1)", bare)
 
     def test_accept_reject_and_answer_pass_github_so_their_orders_are_posted(self):
@@ -152,13 +154,13 @@ class SendTest(Scenario):
         kinds = []
         for said in (Reject().run(self.ctx(), {"name": "hello", "why": "AC2 is not tested"}),
                      Answer().run(self.ctx(), {"name": "hello", "text": "Use 400."})):
-            self.assertNotIn(orders.SEND, said)
+            self.assertNotIn(cloud.MESSAGE, said)
         self.hand_back()
         self.assertIn("Green", self.check())
         text = land.accept(self.port, "s1", "hello", UNITS, self.github)
         self.assertIn("accepted and merged", text)
         self.assertIn("is posted as a review on its draft", text)
-        self.assertNotIn(orders.SEND, text)
+        self.assertNotIn(cloud.MESSAGE, text)
         for _, _, fields in self.reviews():
             (order,) = orders.parse(fields["body"])
             kinds.append((order["round"], order["kind"]))
@@ -193,7 +195,7 @@ class SendTest(Scenario):
         text = Reject().run(self.ctx(), {"name": "hello", "why": "AC2 is not tested"})
         self.assertIn("nothing is sent to the child", text)
         self.assertIn("run('orchestra', 'spawn', {name: 'hello'})", text)
-        self.assertNotIn(orders.SEND, text)
+        self.assertNotIn(cloud.MESSAGE, text)
         self.assertEqual(orders.target_of({}, "hello"), {})
 
     def test_the_hook_records_an_order_sent_and_the_next_has_the_next_round(self):
@@ -203,7 +205,7 @@ class SendTest(Scenario):
         self.ctx()
         self.github.refuse_reviews = True  # the send_message path
         call = self.call_of(Reject().run(self.ctx(), {"name": "hello", "why": "AC2 is not tested"}))
-        notes = Act(self.port).run(Event("PostToolUse", orders.SEND, call, "s1", "/w", "Message sent."), {},
+        notes = Act(self.port).run(Event("PostToolUse", cloud.MESSAGE, call, "s1", "/w", "Message sent."), {},
                                    Verdict("allow"))
         self.assertIn("The harness recorded order fix round 1 to hello.", notes)
         rows = self.port.rows("SELECT target, key, text FROM pl_notes WHERE kind = 'order.sent'")

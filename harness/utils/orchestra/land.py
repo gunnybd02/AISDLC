@@ -21,10 +21,10 @@ from harness.utils.orchestra.card import unit_spec
 from harness.utils.orchestra.draft import DRAFTS, ready
 from harness.utils.orchestra.review import ReviewError, child_of, set_entry
 from harness.utils.plan import tickets
+from harness.utils.sessions import cloud
 from harness.utils.shapes import Card, PlanStore, Ticket
 
 MERGED = "merged"
-ARCHIVE = "mcp__claude-code-remote__archive_session"
 GONE = (crew.FORGOTTEN, crew.RELEASED, crew.REMOVED)  # children that end without a merge
 
 
@@ -113,7 +113,7 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
     set_entry(port, sid, name, card, {"state": crew.ACCEPTED, MERGED: {"sha": sha, "at": now()},
                                       "pr": {"number": held["number"], "url": held.get("url"), "repo": held["repo"],
                                              "base": into}}, crew.ACCEPTED)
-    archive = (f"Once its ledger copy is in the store (it uploads it at the stop order), archive its session: {ARCHIVE} "
+    archive = (f"Once its ledger copy is in the store (it uploads it at the stop order), archive its session: {cloud.ARCHIVE} "
                f"{json.dumps({'session_id': entry.get('sid')})}" if entry.get("sid") else "")
     return " ".join(x for x in (f"{name} accepted and merged: #{held['number']} into {into} at {tested[:12]} "
                                 f"({sha[:12]}).", stop, archive) if x)
@@ -194,7 +194,7 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "") -> str:
         find = synced.find_words(port, sid, ticket, gaps)  # a child's folder no Drive answer showed yet: found first
         return "Every child is merged or forgotten. " + synced.ask_text(ticket, folder, gaps, find=find)
     sessions = [e["sid"] for e in team.values() if e.get("sid") and e.get("state") != crew.REMOVED]
-    lines = [f"Archive the child session {s} now, if it is not archived yet: {ARCHIVE} {json.dumps({'session_id': s})}"
+    lines = [f"Archive the child session {s} now, if it is not archived yet: {cloud.ARCHIVE} {json.dumps({'session_id': s})}"
              for s in sessions]
     port.close_plan(sid, port.ticket(sid), "delivered", lines)
     return "\n".join([f"Plan {plan['id']} ({ticket['draft']}) is delivered: every child is merged or forgotten."] + lines
