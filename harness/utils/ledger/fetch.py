@@ -1,0 +1,112 @@
+"""Fetch: a child's ledger copy comes into the memory by reference (docs/sessions-design.md part 5). At the close of a
+delegated plan the harness names one Drive download_file_content call per child copy the store holds and keeps each as
+expected (expect); the model makes the call, the hook catches its answer (caught): the file Claude Code saved is joined
+into the memory (utils/ledger/join.py) and deleted, and the model sees one line in place of the answer (the child, the
+copy and the join's line), never the bytes. A download no close expected stays as it is; one the user's secret.expect
+named is the vault's (utils/secret/vault.py). An expected copy is caught once, so a copy is joined once."""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any, Optional
+
+from harness.utils.ledger.join import join
+from harness.utils.secret import vault
+
+KEPT = "copies-expected.json"  # in the state folder: {fileId: {child, title, at}}
+FRESH_MS = 60 * 60 * 1000  # an expected copy is caught within an hour of the close that named it
+
+
+def read(state: str | Path) -> dict[str, dict[str, Any]]:
+    """The copies expected now: {Drive file id: {child, title, at}}."""
+    try:
+        held = json.loads((Path(state) / KEPT).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return held if isinstance(held, dict) else {}
+
+
+def write(state: str | Path, held: dict[str, dict[str, Any]]) -> None:
+    """Keep the expected copies (mode 600)."""
+    path = Path(state) / KEPT
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(held, sort_keys=True), encoding="utf-8")
+    os.chmod(path, 0o600)
+
+
+def expect(state: str | Path, items: list[dict[str, str]]) -> None:
+    """Keep each child copy a close named as expected.
+
+    Args:
+        state: the harness's state folder.
+        items: [{fileId, child, title}] of the copies the close names.
+    """
+    held = read(state)
+    now = int(time.time() * 1000)
+    held.update({i["fileId"]: {"child": i["child"], "title": i["title"], "at": now} for i in items})
+    write(state, held)
+
+
+def calls(items: list[dict[str, str]]) -> list[str]:
+    """The words for the model: one Drive download call per child copy.
+
+    Args:
+        items: [{fileId, child, title}].
+
+    Returns:
+        One line each; [] when there is none.
+    """
+    if not items:
+        return []
+    out = ["Each child's ledger copy joins the memory when you download it: make these Google Drive calls (the harness "
+           "joins each saved file itself and shows you one line, never the bytes):"]
+    out += [f"- {i['child']}: download_file_content {json.dumps({'fileId': i['fileId']})} ({i['title']})"
+            for i in items]
+    return out
+
+
+def saved_paths(response: Any) -> list[Path]:
+    """The files Claude Code saved a download to, named in the tool's answer."""
+    return [Path(p) for p in sorted({m for s in vault.texts(response) for m in vault.SAVED.findall(s)})]
+
+
+def line(child: str, title: str, said: str) -> str:
+    """What the model sees in place of the answer."""
+    return f"The harness joined {child}'s ledger copy {title} into the memory: {said}. The file's content is hidden from you."
+
+
+def caught(state: str | Path, ledger: str | Path, data: dict[str, Any]) -> Optional[Any]:
+    """For the PostToolUse of the Drive download of an expected copy: join the saved file into the memory, delete the
+    file, and give what the model sees in place of the answer; None for any other call.
+
+    Args:
+        state: the harness's state folder.
+        ledger: the ledger's file (the memory is beside it).
+        data: the hook's payload.
+
+    Returns:
+        The answer the model sees (one line, in the answer's own shape), or None: not a download, not a copy a close
+        expected (or too old), or a file secret.expect named.
+    """
+    if data.get("hook_event_name") != "PostToolUse" or not str(data.get("tool_name", "")).endswith(vault.DOWNLOAD):
+        return None
+    file_id = str((data.get("tool_input") or {}).get("fileId") or "")
+    held = read(state)
+    entry = held.get(file_id)
+    if not entry or vault.expected(state, file_id):
+        return None
+    held.pop(file_id)  # caught once
+    write(state, held)
+    if int(time.time() * 1000) - int(entry.get("at") or 0) >= FRESH_MS:
+        return None
+    files = saved_paths(data.get("tool_response"))
+    try:
+        said = "; ".join(join(ledger, [str(f) for f in files])) if files else "no saved file in the answer, not joined"
+    except Exception as e:  # a failed join only says why: the hook never fails on it
+        said = f"not joined ({type(e).__name__}: {str(e)[:200]})"
+    finally:
+        for f in files:
+            f.unlink(missing_ok=True)
+    return vault.shaped(data.get("tool_response"), line(entry["child"], entry["title"], said))
