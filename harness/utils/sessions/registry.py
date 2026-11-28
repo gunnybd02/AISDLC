@@ -34,12 +34,22 @@ def sid_of(value: Any) -> str:
     return value if isinstance(value, str) and childcost.SESSION.match(value) else ""
 
 
+def word_of(value: Any) -> str:
+    """A status word as STATES knows it: lower case, without the platform's SESSION_STATUS_BUCKET_ or SESSION_STATUS_
+    prefix (plan 153: the platform sends SESSION_STATUS_IDLE, SESSION_STATUS_BUCKET_COMPLETED and the like)."""
+    return value.lower().removeprefix("session_status_bucket_").removeprefix("session_status_") \
+        if isinstance(value, str) else ""
+
+
 def state_of(d: dict[str, Any]) -> str:
-    """The registry state of a session dict: its bucket or status read through STATES, else ''."""
-    for key in ("status_bucket", "status", "state"):
-        word = d.get(key)
-        if isinstance(word, str) and word.lower() in STATES:
-            return STATES[word.lower()]
+    """The registry state of a session dict, read through STATES: archived (its session_status) wins, then its bucket,
+    then its session_status, status or state; else ''."""
+    if word_of(d.get("session_status")) == "archived":
+        return "archived"
+    for key in ("status_bucket", "session_status", "status", "state"):
+        word = word_of(d.get(key))
+        if word in STATES:
+            return STATES[word]
     return ""
 
 

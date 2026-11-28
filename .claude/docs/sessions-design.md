@@ -120,3 +120,6 @@ memory: each child's copy joined at plan close by itself.
   Found live: the platform's status words carry a prefix (`SESSION_STATUS_ARCHIVED`,
   `SESSION_STATUS_BUCKET_COMPLETED`) that the registry does not read yet, so a session only listed has no state; a
   small fix comes before step 2.
+- **The status words (plan 153):** `state_of` reads `session_status` and `status_bucket` without their
+  `SESSION_STATUS_` and `SESSION_STATUS_BUCKET_` prefixes; archived wins, then the bucket (working, blocked,
+  review_ready, completed, failed), then the status (pending, running, idle). Its test uses the answer shapes seen live.

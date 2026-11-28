@@ -378,6 +378,20 @@ class HandoverPlansTest(unittest.TestCase):
         section = " ".join(what_comes_next(text).split())
         self.assertIn("Step 1 (the registry) is done in plan 152", section)
 
+    def test_s2_docs_handover_plan_153_records_the_status_words_fix(self):
+        """s2.docs.handover (plan 153): the design's Done so far and the handover's row (#336) record that the registry
+        reads the platform's status words; next item 7 names step 2."""
+        design = " ".join((HANDOVER.parent / "sessions-design.md").read_text(encoding="utf-8").split())
+        self.assertIn("**The status words (plan 153):** `state_of` reads `session_status` and `status_bucket`", design)
+        text = read_handover()
+        row = text[text.index("| #336 | Plan 153"):].split("\\n")[0]
+        for part in ("`registry.state_of` reads `session_status` and `status_bucket`", "archived wins, then the bucket",
+                     "was red before the change", "recorded as copy 197"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("plan 153 made it read the platform's prefixed status words", section)
+        self.assertIn("Next: step 2 (the sessions block, orchestra moved onto it)", section)
+
 
 if __name__ == "__main__":
     unittest.main()
