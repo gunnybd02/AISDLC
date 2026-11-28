@@ -35,7 +35,7 @@ came from another session.
 |---|---|---|
 | Orchestra (`docs/05b-orchestra-cloud.md`): a parent plan with children as cloud sessions, each on its own branch and pull request, checked, landed, archived; the child's ledger in the Drive store first. The registry of sessions (`pl_sessions`, plan 152): one row per session the platform's answers showed, read by `sessions.list`. The sessions block (plan 154): `utils/sessions/cloud.py` owns the platform's session calls; `sessions.start`, `message`, `handover` and `close`; orchestra takes its calls from it | One session layer for the computer and the cloud (list, start, message, hand over, close); orchestra built on it instead of beside it | **The Sessions plan**: one session layer with two hosts; orchestra becomes one user of it |
 | A child is bound by its brief and cannot ask the user | Children that can work on the harness itself (today a child is refused any change of `.claude/`) | In the same plan |
-| The ledger marks a prompt that is not the user's own words (`docs/12-ledger.md`) | "Only when the user asks" as a general rule for request actions | In the same plan |
+| The ledger marks a prompt that is not the user's own words (`docs/12-ledger.md`) and keeps each turn's origin (plan 155: user, checkin, github, peer, trigger, task); the rule `request.from_peer` refuses a request action in a turn another session or a scheduled task this session did not set caused, while the work a plan covers goes on | Nothing for the cloud host: GitHub events and own check-ins stay allowed, as the design says | Done in plan 155 |
 
 ## 2. Plan: the one way work is approved and proven
 
