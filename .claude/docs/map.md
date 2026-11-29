@@ -45,7 +45,7 @@ commit needs a green verify of the exact content; steps; delivery; close.
 | Done here | Missing | Next |
 |---|---|---|
 | The plan desk, tiers, the approval form, the file gate, verify receipts, steps, the close form, settle (`docs/architecture.md`) | A lane per plan: a worktree on the computer, a branch in the cloud | With the Sessions plan, where parallel work needs it |
-| The block and its answers as spec 04 says (PR 43, and the fixes of plan "Finish the Plan and DB parts"). A plan names its repositories by URL (`repos`), takes the test command of the one it works in, and the ready report says what the forge says (PRs 61 and 62; `project.json` is gone) | A plan works only in the folder the server started in, or the home's clone: a plan for any other repository is refused here | **Repositories by URL**, part 1 (`repos-design.md`) |
+| The block and its answers as spec 04 says (PR 43, and the fixes of plan "Finish the Plan and DB parts"). A plan names its repositories by URL (`repos`), takes the test command of the one it works in, and the ready report says what the forge says (PRs 61 and 62; `project.json` is gone). A plan works in its repository's clone, found by URL from either door; with none it is refused and told `add_repo`, the clone, and a new present (plan 160) | The skills table and the repository's own documents | **Repositories by URL**, parts 2 and 3 (`repos-design.md`) |
 | Behaviours with registered tests; doors to widen a running plan | Delivery followed to its end: the CI of a pushed branch, unmerged commits on the close form | With the GitHub block |
 
 ## 3. DB: the brain's memory

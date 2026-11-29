@@ -152,6 +152,29 @@ class HandoverSessionsTest(unittest.TestCase):
         self.assertIn("8. **Repositories by URL** (`map.md`'s next part): its design is `.claude/docs/repos-design.md` "
                       "(plan 159), a proposal", section)
 
+    def test_s1_docs_handover_plan_160_records_step_1_root_by_url_and_the_users_choices(self):
+        """s1.docs.handover (plan 160): the design records the user's four choices, corrects its 'cannot be presented'
+        line and marks step 1 done; the map and the handover's row (#354-#356) and item 8 record it."""
+        design = flat("repos-design.md")
+        for part in ("**Decided (2026-11-29, the user's answers in the form):** the order of work as written",
+                     "corrected in plan 160: the shell door works after a `cd` into the clone",
+                     "**Step 1, root by URL (plan 160, `rootfind` #356):**",
+                     "the current folder's clone first, then the home's clone, then the current folder's direct",
+                     "Left: the docstring of `clone_of` still names the old order"):
+            self.assertIn(part, design)
+        self.assertEqual(design.count("(recommended)"), 3)  # the choices stay as asked; Decided names no recommendation
+        map_ = flat("map.md")
+        self.assertIn("A plan works in its repository's clone, found by URL from either door", map_)
+        self.assertNotIn("a plan for any other repository is refused here", map_)
+        text = read_handover()
+        row = text[text.index("| #354-#356 | Plan 160"):].split("\n")[0]
+        for part in ("`rootfind` (Sonnet, #356, $1.52, sent back once)", "plans 57 to 76 for aegis",
+                     "on main 1233 tests passed", "release f7b03c6 went live", "plan-close copy 208"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Step 1 (a plan rooted in its repository's clone, found by URL) is done in plan 160", section)
+        self.assertIn("Next: step 2 (the skills table)", section)
+
 
 if __name__ == "__main__":
     unittest.main()
