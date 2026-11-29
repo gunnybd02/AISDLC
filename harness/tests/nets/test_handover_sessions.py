@@ -256,7 +256,30 @@ class HandoverSessionsTest(unittest.TestCase):
             self.assertIn(part, row164)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("9. **Children of other repositories** (found in plan 163)", section)
-        self.assertIn("Next: the user's four choices, then step 1", section)
+        self.assertIn("`.claude/docs/private-harness-design.md` (plan 164), a proposal", section)  # its choices: plan 165
+
+    def test_s1_docs_decided_plan_165_records_the_choices_and_the_probe_of_add_repo(self):
+        """s1.docs.decided (plan 165): the design records the user's four choices and step 1 done with the probe's
+        answer (add_repo refused by the auto-mode classifier), sets A aside and lists the ways left; the map's row, the
+        handover's row (#364-#366) and item 9 record it."""
+        design = flat("private-harness-design.md")
+        for part in ("**Decided (2026-11-29, the user's answers in the form):** option A; the probe as its own first step",
+                     "**Step 1, the probe (plan 165, `addrepo` #366, Haiku):**",
+                     "was refused by Claude Code's auto-mode classifier, not by GitHub and not by a person",
+                     "Reason: [Unauthorized Access].", "the parent compared each quote with the child's own transcript",
+                     "**So option A as designed does not work** in a child in auto mode.",
+                     "| A2 | A: plus an allow rule for `add_repo`", "Next: the user's choice among these"):
+            self.assertIn(part, design)
+        self.assertIn("agreed on A, whose probe (plan 165) found `add_repo` refused in a child in auto mode: the user "
+                      "chooses again", flat("map.md"))
+        text = read_handover()
+        row = text[text.index("| #364-#366 | Plan 165"):].split("\n")[0]
+        for part in ("`addrepo` (Haiku, #366, $0.54, not sent back)", "the saved setup of 2026-11-24 02:45",
+                     "refused by Claude Code's auto-mode classifier", "release c574b95", "plan-close copy 221"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Step 1, the probe, is done in plan 165", section)
+        self.assertIn("Next: the user chooses among A2, D and B", section)
 
 
 if __name__ == "__main__":
