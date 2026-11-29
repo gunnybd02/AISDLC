@@ -142,3 +142,18 @@ two small fixes), 4 the live test (aegis `thanks` again).
   Until the build adds the harness's narrowing rule, any session in an AISDLC checkout may attach a repository
   without asking; meanwhile only the user's own sessions and the probe child run. Not proven yet: that an allow rule
   passes the auto-mode classifier. Plan 167, the probe, shows it; if it does not, the rule is removed.
+- **A2 step 2, the probe with the rule (plan 167, `addrepo2` #370, Haiku):** refused again, with the same answer as
+  step 1, while main and the child's checkout held the rule. The platform's own record of the call reads
+  `"non_execution_kind": "automode-blocked"` and `"permission_decision": {"decision": "reject", "reason_type":
+  "classifier", "source": "config"}`. So an allow rule in the repository's settings does not pass the auto-mode
+  classifier for `add_repo` in a child nobody watches. No person was asked, nothing was attached, aegis is unchanged;
+  the note is `private-harness-probe-2.md`, and the parent compared it with the child's transcript before it accepted.
+
+**So A2 does not work either.** The rule of plan 166 does nothing for a child and is taken out by a later plan. The
+ways left, for the user to choose:
+
+| | Way | For | Against |
+|---|---|---|---|
+| E | A plan in another repository runs in the parent session, with no children there (it works today from either door: plans 160 and 163's probes) | no new code, nothing public, the gates on | the parent does that work itself: no parallel children for other repositories |
+| B | A public repository holding only the harness's release | children of any repository work as before | the harness's code becomes public |
+| P | AISDLC public again, as it was until plan 106 | nothing to build | all of AISDLC becomes public |

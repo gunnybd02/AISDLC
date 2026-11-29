@@ -302,7 +302,25 @@ class HandoverSessionsTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("its step 1, the allow rule in the harness's `.claude/settings.json`, is done in plan 166", section)
-        self.assertIn("Next: plan 167, the probe of `add_repo` with that rule", section)
+        self.assertIn("its probe, plan 167", section)  # plan 167 ran it and set A2 aside
+
+    def test_s1_docs_probe_two_plan_167_records_the_second_refusal_and_the_ways_left(self):
+        """s1.docs.probe-two (plan 167): the design records A2 step 2 done with the platform's own record of the
+        refusal, sets A2 aside and lists the ways left (E, B, P); the handover's row (#368-#370) and item 9 say it."""
+        design = flat("private-harness-design.md")
+        for part in ("**A2 step 2, the probe with the rule (plan 167, `addrepo2` #370, Haiku):**",
+                     '"non_execution_kind": "automode-blocked"', '"reason_type": "classifier"',
+                     "So an allow rule in the repository's settings does not pass the auto-mode classifier",
+                     "**So A2 does not work either.**", "| E | A plan in another repository runs in the parent session",
+                     "| P | AISDLC public again"):
+            self.assertIn(part, design)
+        text = read_handover()
+        row = text[text.index("| #368-#370 | Plan 167"):].split("\n")[0]
+        for part in ("`addrepo2` (Haiku, #370, $0.36, not sent back)", "refused again by the auto-mode classifier",
+                     "`automode-blocked`", "release 65bc700", "plan-close copy 224"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("so A2 does not work either. Next: the user chooses among E, B and P", section)
 
 
 if __name__ == "__main__":
