@@ -45,7 +45,7 @@ commit needs a green verify of the exact content; steps; delivery; close.
 | Done here | Missing | Next |
 |---|---|---|
 | The plan desk, tiers, the approval form, the file gate, verify receipts, steps, the close form, settle (`docs/architecture.md`) | A lane per plan: a worktree on the computer, a branch in the cloud | With the Sessions plan, where parallel work needs it |
-| The block and its answers as spec 04 says (PR 43, and the fixes of plan "Finish the Plan and DB parts"). A plan names its repositories by URL (`repos`), takes the test command of the one it works in, and the ready report says what the forge says (PRs 61 and 62; `project.json` is gone). A plan works in its repository's clone, found by URL from either door; with none it is refused and told `add_repo`, the clone, and a new present (plan 160) | The repository's own documents (`CLAUDE.md`, `AGENTS.md`) read first | **Repositories by URL**, part 3 (`repos-design.md`) |
+| The block and its answers as spec 04 says (PR 43, and the fixes of plan "Finish the Plan and DB parts"). A plan names its repositories by URL (`repos`), takes the test command of the one it works in, and the ready report says what the forge says (PRs 61 and 62; `project.json` is gone). A plan works in its repository's clone, found by URL from either door; with none it is refused and told `add_repo`, the clone, and a new present (plan 160); it is refused until the repository's own `CLAUDE.md` and `AGENTS.md`, when present, are read (plan 162) | Nothing for this part | **Repositories by URL**, parts 1 to 4 done (`repos-design.md`, plans 160 to 162) |
 | Behaviours with registered tests; doors to widen a running plan | Delivery followed to its end: the CI of a pushed branch, unmerged commits on the close form | With the GitHub block |
 
 ## 3. DB: the brain's memory
@@ -67,8 +67,8 @@ judged by the rules; consent comes through a form; the surface reloads when its 
 | Done here | Missing | Next |
 |---|---|---|
 | The three tools; 10 blocks with 55 actions (`plan`, `git`, `ledger`, `orchestra`, `maint`, `verify`, `health`, `report`, `secret`, `sessions`); the shell door when the tools do not load; the harness updates itself at session start | A trusted way to plug in other MCP servers (the gateway) | A Plug-ins plan |
-| 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) | The repository's own documents read before a plan works in it | **Repositories by URL**, part 3 (`repos-design.md`) |
-| The skills table (plan 161): `plan_present` and a child's `take` are refused until the work's skills are read in the session's current epoch | | |
+| 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) | | |
+| The skills table (plan 161): `plan_present` and a child's `take` are refused until the work's skills are read in the session's current epoch, and the repository's own `CLAUDE.md` and `AGENTS.md` (plan 162) | | |
 
 ## 5. Plug-ins
 
@@ -88,10 +88,11 @@ A plug-in plan adds its block, its rules and its tests, and names in this map wh
    (issues, the ticket CSV, CI as the gate and the doorbell, signed orders, two forms); children that can work on the
    harness itself; Drive `db/` copies joined into one memory. Its design, a proposal for the user to agree on, is
    `sessions-design.md` (plan 151): six steps, each its own plan.
-2. **Repositories by URL** (was "Units"): done already: `project.json` removed, the plan names its repositories, the
-   ready report, protected branches read from the forge (PRs 61 and 62). Left: a plan in its repository's clone, the
-   skills table, the repository's own documents. Its design, a proposal for the user to agree on, is `repos-design.md`
-   (plan 159): four steps, each its own plan.
+2. **Repositories by URL** (was "Units"), now done. Before its design, done already: `project.json` removed, the plan
+   names its repositories, the ready report, protected branches read from the forge (PRs 61 and 62). Its design, a
+   proposal for the user to agree on, is `repos-design.md` (plan 159): four steps, each its own plan, all done: a plan
+   in its repository's clone (plan 160), the skills table (plan 161), the repository's own documents and the ready
+   check in `system.md` (plan 162).
 3. **Look-back**: trace, notes, reviews, cost by plan.
 4. **Plug-ins**: the gateway for other MCP servers, then each block the user names.
 

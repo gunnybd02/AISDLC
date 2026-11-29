@@ -89,3 +89,15 @@ a repository's documents: `CLAUDE.md` and `AGENTS.md` at its root.
   epoch. A load counts from the `guide` tool (the MCP door and the shell door run the same tool), the `Skill` tool or a
   `Read` of its `SKILL.md`. `home.is_harness` tells the harness's own clone by its skill library; `clone_of`'s
   docstring now names its order. No other action or tool is refused.
+- **Step 3, the repository's own documents (plan 162, `repodocs` #362):** a `Read` of any `CLAUDE.md` or `AGENTS.md`
+  is kept as a load of that file (`doc:` and its real path, in `act_skill_loads`, at the session's epoch:
+  `activity.skill_seen`). `plan_present` and a child's `take` pass the repository's root to `skills.refusal`, which
+  asks for a Read of each of those files at the root that exists and is not read in this epoch; one refusal names the
+  unread skills and the unread documents together. A root with neither file asks nothing more; a read in an earlier
+  epoch, or of another clone's file, does not count. The work and refused skills say it.
+- **Step 4, the ready check (plan 162):** `system.md` section 4 says what is needed now: the session reaches the
+  repository, a clone of it is here, its own documents are read, and issues are on for children; the ready line is a
+  report; the repository's CI is its own.
+
+The four steps are done: a plan names its repository by URL and works in its clone from either door, after the
+skills of its work and the repository's own documents are read.
