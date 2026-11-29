@@ -129,6 +129,25 @@ class ChildWaitTest(unittest.TestCase):
             with self.subTest(tool=tool):
                 self.assertNotIn("child.stopped", self.kinds(tool, given))
 
+    def test_a_stopped_child_may_export_through_the_shell_door_and_nothing_more(self):
+        """s1.child.stop-door (plan 173): a stopped child's shell-door export is free, as the MCP one is (plan 172's
+        child was refused four times); a cd before it is allowed; anything joined to it, another action, a redirect
+        or a line not read whole stays child.stopped."""
+        from harness.utils.contracts import now
+        from harness.utils.orchestra import orders
+        self.mark(**{orders.TAKEN: {"round": 1, "kind": "stop", "at": now()}})
+        door = "python3 /root/.harness/anchor.py cli tool run ledger export '{\"reason\": \"stop\"}'"
+        quoted = door.replace("python3 /root", 'python3 "/root').replace("anchor.py cli", 'anchor.py" cli')
+        for command in (door, f"cd /home/user/aegis && {door}", quoted):
+            with self.subTest(command=command):
+                self.assertNotIn("child.stopped", self.kinds("Bash", {"command": command, "description": SAID}))
+        for command in (f"{door} && ls", f"{door}; rm a", f"{door} | tee out", f"{door} > out",
+                        "python3 /root/.harness/anchor.py cli tool run orchestra push '{}'",
+                        "python3 /root/.harness/anchor.py cli tool guide ledger --mode mcp", "python3 export.py ledger export",
+                        f"ls && {door}", "python3 /root/.harness/anchor.py cli tool run ledger export $ARGS"):
+            with self.subTest(command=command):
+                self.assertIn("child.stopped", self.kinds("Bash", {"command": command, "description": SAID}))
+
 
 if __name__ == "__main__":
     unittest.main()
