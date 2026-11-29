@@ -197,7 +197,9 @@ The doorbell runs these by itself; call them by hand only when it says so or the
 ## 5. Close
 The hook closes the plan by itself when it sees the last child's copy in a Drive answer and every child is merged or
 forgotten: its note starts `Autopilot: Plan ... is delivered` and gives your plan-close copy's upload call and each
-archive call. Else, when every child is merged or forgotten: `run("orchestra", "close", {})`.
+archive call. Else, when every child is merged or forgotten: `run("orchestra", "close", {})`. When no child was
+merged and no step of your own was done, close says the plan `is closed with nothing delivered` and keeps it as
+abandoned (plan 171): tell the user so.
 - Your own files: on your control branch `plan/p<plan>` (fetch it, then `switch -c plan/p<plan> FETCH_HEAD`), commit
   them as the branch is, with no merge of the base (the commit gate refuses `git merge`): a bare `step_done` commits
   there, its empty start commit on the plan's base counting as where the branch may stand (plan 109; before it,

@@ -197,12 +197,30 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "") -> str:
     sessions = [e["sid"] for e in team.values() if e.get("sid") and e.get("state") != crew.REMOVED]
     lines = [f"Archive the child session {s} now, if it is not archived yet: {cloud.ARCHIVE} {json.dumps({'session_id': s})}"
              for s in sessions]
-    port.close_plan(sid, port.ticket(sid), "delivered", lines)
-    return "\n".join([f"Plan {plan['id']} ({ticket['draft']}) is delivered: every child is merged or forgotten."] + lines
+    nothing = not any(team.get(c["name"], {}).get(MERGED) for c in plan["children"]) and not own_step_done(ticket)
+    port.close_plan(sid, port.ticket(sid), "abandoned" if nothing else "delivered", lines)
+    said = (f"Plan {plan['id']} ({ticket['draft']}) is closed with nothing delivered: no child was merged and no step of "
+            "its own was done; it is kept as abandoned." if nothing else
+            f"Plan {plan['id']} ({ticket['draft']}) is delivered: every child is merged or forgotten.")
+    return "\n".join([said] + lines
                      + memory_calls(port, ticket)
                      + ["Delete the check-in if you set one (delete_trigger), and report to the user. GitHub deletes "
                         "each merged branch when the repository deletes head branches on merge."]
                      + ([own_copy(port, sid, folder, into)] if folder else []))
+
+
+def own_step_done(ticket: Ticket) -> bool:
+    """Whether the parent did any step of its own: it has own files and gave up fewer steps than it has (a plan with
+    no steps listed has one step of its own).
+
+    Args:
+        ticket: the parent's ticket.
+
+    Returns:
+        True when at least one step of the parent's own was done.
+    """
+    steps = len(((ticket.get("plan") or {}).get("steps")) or []) or 1
+    return bool(own_files(ticket)) and int(ticket.get("skips") or 0) < steps
 
 
 def memory_calls(port: PlanStore, ticket: Ticket) -> list[str]:
