@@ -139,7 +139,7 @@ class HandoverSessionsTest(unittest.TestCase):
         map_ = flat("map.md")
         for part in ("done already: `project.json` removed, the plan names its repositories, the ready report",
                      "Its design, a proposal for the user to agree on, is `repos-design.md` (plan 159)",
-                     "| Repositories | Named by URL in the plan", "**Repositories by URL**, parts 2 and 3"):
+                     "| Repositories | Named by URL in the plan", "**Repositories by URL**, part"):
             self.assertIn(part, map_)
         for stale in ("Declared in `project.json`", "A Units plan, after Sessions", "With the Units plan"):
             self.assertNotIn(stale, map_)
@@ -173,7 +173,29 @@ class HandoverSessionsTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("Step 1 (a plan rooted in its repository's clone, found by URL) is done in plan 160", section)
-        self.assertIn("Next: step 2 (the skills table)", section)
+
+    def test_s1_docs_handover_plan_161_records_step_2_the_skills_table(self):
+        """s1.docs.handover (plan 161): the design marks step 2 done; the map's MCP and Plan rows name the skills table
+        done and part 3 next; the handover's row (#357-#359) and item 8 record it."""
+        design = flat("repos-design.md")
+        for part in ("**Step 2, the skills table (plan 161, `skilltable` #359):**",
+                     "refused until each skill is loaded in the session's current epoch",
+                     "the MCP door and the shell door run the same tool", "No other action or tool is refused."):
+            self.assertIn(part, design)
+        map_ = flat("map.md")
+        self.assertIn("The skills table (plan 161): `plan_present` and a child's `take` are refused until the work's "
+                      "skills are read", map_)
+        self.assertIn("**Repositories by URL**, part 3 (`repos-design.md`)", map_)
+        self.assertNotIn("parts 2 and 3", map_)
+        text = read_handover()
+        row = text[text.index("| #357-#359 | Plan 161"):].split("\n")[0]
+        for part in ("`skilltable` (Sonnet, #359, $1.89, not sent back)", "on main 1242 tests passed",
+                     "release 2e4eb11 went live", "plan-close copy 210", "the hook joined rootfind's copy (498 rows)",
+                     "kept in `/home/user/aegis`"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Step 2 (the skills table) is done in plan 161", section)
+        self.assertIn("Next: step 3 (the repository's own documents)", section)
 
 
 if __name__ == "__main__":

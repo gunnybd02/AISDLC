@@ -81,3 +81,11 @@ a repository's documents: `CLAUDE.md` and `AGENTS.md` at its root.
   in `home.py`. The send-back: the first handback looked in the home's clone first and always took the first `repos`
   entry, so a second clone or a two-repository plan would have moved from where it was presented. Left: the docstring
   of `clone_of` still names the old order (a later plan that changes `home.py` sets it right).
+- **Step 2, the skills table (plan 161, `skilltable` #359):** `utils/plan/skills.py` holds the one table: every plan
+  `work`, a plan in the harness's own repository also `harness-dev`, a plan with children also `orchestrate`.
+  `plan_present` (after the plan's root is found, so `harness-dev` follows the clone) and a child's `take` (after its
+  registration, before its card plan opens) are refused until each skill is loaded in the session's current epoch
+  (`activity.loaded`); the refusal names each `guide("<skill>", "skills")` call and says that a compaction starts a new
+  epoch. A load counts from the `guide` tool (the MCP door and the shell door run the same tool), the `Skill` tool or a
+  `Read` of its `SKILL.md`. `home.is_harness` tells the harness's own clone by its skill library; `clone_of`'s
+  docstring now names its order. No other action or tool is refused.
