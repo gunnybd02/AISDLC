@@ -94,6 +94,23 @@ class CloneOfTest(unittest.TestCase):
         self.assertEqual(Path(home.clone_of(SHOP)).resolve(), self.shop.resolve())
         self.assertIsNone(home.clone_of(HARNESS))
 
+    def test_ac1_the_current_folders_clone_comes_before_the_homes(self):
+        """AC1: the shell door in a second clone of the same repository keeps that clone, not the home's."""
+        second = self.clone_in(tree(self, {}), "shop2", SHOP)
+        self.where(second, home_dir=str(self.shop))
+        self.assertEqual(Path(home.clone_of(SHOP)).resolve(), second.resolve())
+        self.assertEqual(Path(plan.root_of({"repos": {"s": {"url": SHOP}}, "files": ["a.py"]})).resolve(),
+                         second.resolve())
+        self.assertEqual(Path(home.home_clone([SHOP])).resolve(), self.shop.resolve())  # home_only unchanged
+
+    def test_ac2_a_two_repo_plan_works_in_the_clone_it_is_presented_from(self):
+        """AC2: a plan naming two repositories, presented from the second one's clone, works there."""
+        self.where(self.harness)
+        items = {"repos": {"shop": {"url": SHOP}, "h": {"url": HARNESS}}, "files": ["a.py"]}
+        self.assertEqual(Path(plan.root_of(items)).resolve(), self.harness.resolve())
+        self.where(self.parent)  # the MCP door: the server's folder is no clone; the first one found is taken
+        self.assertEqual(Path(plan.root_of(items)).resolve(), self.shop.resolve())
+
     def test_ac2_root_of_is_the_clone_found_by_url(self):
         """AC2: a plan with repos works in its repository's clone; a plan of .claude/ files in the home's clone; a plan
         with no repos in the server's folder."""

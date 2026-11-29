@@ -263,8 +263,7 @@ class RepoBindingTest(unittest.TestCase):
         moved = {**harness_files, "files": ["harness/a.py"]}  # the layout with harness/ at the repository root
         self.assertEqual(root(moved), str(home.resolve()).replace("\\", "/"))
         here = os.getcwd().replace("\\", "/")
-        # no harness file: the clone found by URL, the home's clone first (it is the shop's clone)
-        self.assertEqual(root({**PLAN, "repos": shop}), str(home.resolve()).replace("\\", "/"))
+        self.assertEqual(root({**PLAN, "repos": shop}), here)  # no harness file: the project's folder
         subprocess.run(["git", "-C", str(home), "remote", "set-url", "origin", "https://github.com/acme/web.git"],
                        check=True, capture_output=True)
         self.assertEqual(root(harness_files), here)  # the home is in none of the repos

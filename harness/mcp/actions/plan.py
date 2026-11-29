@@ -42,7 +42,8 @@ def root_of(items: PlanItems) -> str:
         found = home.home_clone(urls)
         if found:
             return found
-    found = home.clone_of(urls[0])  # one plan works in one repository: its first entry
+    # one plan works in one repository: the current folder's clone when it is one of them, else the first found
+    found = home.here_clone(urls) or next((c for c in (home.clone_of(u) for u in urls) if c), None)
     if found is None:
         raise ActionError(NOT_KEPT + f"no clone of {urls[0]} found here (the home's clone, {here} and its subfolders): "
                           f"attach it with add_repo (the user approves), clone it into {here} with the clone command "

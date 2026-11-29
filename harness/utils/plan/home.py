@@ -67,7 +67,7 @@ def clone_of(url: str, home_only: bool = False) -> Optional[str]:
             subs = sorted(e.path for e in os.scandir(here) if e.is_dir() and not e.name.startswith("."))
         except OSError:
             subs = []
-        folders += [here, *subs]
+        folders = [here, *folders, *subs]  # the current folder's clone first: a plan stays where it is presented
     seen: set[str] = set()
     for folder in folders:
         clone = top(folder)
@@ -76,6 +76,20 @@ def clone_of(url: str, home_only: bool = False) -> Optional[str]:
             if repo_key(origin_of(clone)) == key:
                 return clone
     return None
+
+
+def here_clone(urls: Iterable[str]) -> Optional[str]:
+    """The clone of the current folder when its origin is one of urls.
+
+    Args:
+        urls: repository URLs (any form).
+
+    Returns:
+        The clone's root; None when the current folder is in no clone or its origin is none of urls.
+    """
+    clone = top(os.getcwd())
+    keys = {repo_key(u) for u in urls} - {""}
+    return clone if clone and repo_key(origin_of(clone)) in keys else None
 
 
 def home_clone(urls: Iterable[str]) -> Optional[str]:
