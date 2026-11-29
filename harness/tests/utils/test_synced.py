@@ -90,6 +90,32 @@ class SyncedTest(Scenario):
         self.assertTrue(synced.COPY.match("child-stop-2026-11-22-1030-4.db.gz"))
         self.assertFalse(synced.COPY.match("child-stop-2026-11-22-1030-4.db.bz2"))
 
+    def test_the_newest_copy_wins_within_one_minute(self):
+        """s1.synced.newest (plan 178): plan 177's child made its handback and stop copies in one minute and Drive
+        listed the stop copy first; the handback copy was kept. The copy number breaks the tie: in one answer and
+        across answers, the higher number of the same minute is kept, whatever the order."""
+        at = int((time.time() + 5) * 1000)
+        handback, stop = layout.short_name("child", "handback", at, 1), layout.short_name("child", "stop", at, 2)
+        self.assertEqual(handback[:-len("-1.db.xz")], stop.replace("stop", "handback")[:-len("-2.db.xz")])
+        kept = lambda: self.port.ticket("s1")["crew"]["hello"]["stored"]
+        self.drive_answer([stop, handback])  # the stop copy listed first, as Drive did in plan 177
+        self.assertEqual(kept()["title"], stop)
+        self.assertEqual(kept()["n"], 2)
+        self.assertEqual(self.drive_answer([handback]), [])  # an older copy of the same minute replaces nothing
+        self.assertEqual(kept()["title"], stop)
+        self.drive_answer([title(seconds=at / 1000 - 120, seq=7)])  # a higher number of an older minute: not newer
+        self.assertEqual(kept()["title"], stop)
+
+    def test_a_kept_handback_copy_gives_way_to_a_stop_copy_of_the_same_minute(self):
+        """s1.synced.newest (plan 178): the handback copy is kept first; a later answer with the stop copy of its minute
+        replaces it (a strictly later minute was needed before)."""
+        at = int((time.time() + 5) * 1000)
+        handback, stop = layout.short_name("child", "handback", at, 1), layout.short_name("child", "stop", at, 2)
+        self.drive_answer([handback])
+        notes = self.drive_answer([handback, stop])
+        self.assertTrue(notes and notes[0].startswith(f"Verified in the store: hello's database {stop}"), notes)
+        self.assertEqual(self.port.ticket("s1")["crew"]["hello"]["stored"]["title"], stop)
+
     def test_a_search_in_the_childs_folder_tells_whose_copy_it_is(self):
         """An answer that names no parent: the folder the search names (parentId = ...) is the copy's."""
         given = {"query": f"title contains 'child-' and parentId = '{self.child_folder}'"}
