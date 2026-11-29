@@ -45,7 +45,7 @@ commit needs a green verify of the exact content; steps; delivery; close.
 | Done here | Missing | Next |
 |---|---|---|
 | The plan desk, tiers, the approval form, the file gate, verify receipts, steps, the close form, settle (`docs/architecture.md`) | A lane per plan: a worktree on the computer, a branch in the cloud | With the Sessions plan, where parallel work needs it |
-| The block and its answers as spec 04 says (PR 43, and the fixes of plan "Finish the Plan and DB parts") | Units as first-class: a normal plan works in the folder the server started in; registering a plan's units | A Units plan, after Sessions |
+| The block and its answers as spec 04 says (PR 43, and the fixes of plan "Finish the Plan and DB parts"). A plan names its repositories by URL (`repos`), takes the test command of the one it works in, and the ready report says what the forge says (PRs 61 and 62; `project.json` is gone) | A plan works only in the folder the server started in, or the home's clone: a plan for any other repository is refused here | **Repositories by URL**, part 1 (`repos-design.md`) |
 | Behaviours with registered tests; doors to widen a running plan | Delivery followed to its end: the CI of a pushed branch, unmerged commits on the close form | With the GitHub block |
 
 ## 3. DB: the brain's memory
@@ -57,7 +57,7 @@ upkeep keeps totals and backups; the model reads it through one read-only query.
 |---|---|---|
 | Every call, span, turn, prompt, file write, shell line, skill load and the tokens of each turn are recorded by the harness itself; a schema version with one upgrade door; upkeep; closures; chain check (PR 44, `docs/12-ledger.md`) | One memory across machines: each cloud machine has its own ledger; `ledger.join` (PR 81) joins downloaded copies into a memory beside it, but only by hand until plan 156: now each child's copy is downloaded and joined at its plan's close by itself, the memory upgrading itself first; copies of older plans and of other sessions still join by hand | The report and look-back tools reading the memory |
 | The Drive store: a copy at checkpoints, a child's copy before it is archived (`docs/05b-orchestra-cloud.md`) | The transcript archive (raw session content) | Waits for the user's decision: it would go to Drive with every copy |
-| | Tools to look back: trace commits to plans, notes, review annotations by plan | A Look-back plan, after Units |
+| | Tools to look back: trace commits to plans, notes, review annotations by plan | A Look-back plan, after Repositories by URL |
 
 ## 4. MCP server: the brain's hands
 
@@ -67,7 +67,7 @@ judged by the rules; consent comes through a form; the surface reloads when its 
 | Done here | Missing | Next |
 |---|---|---|
 | The three tools; 10 blocks with 55 actions (`plan`, `git`, `ledger`, `orchestra`, `maint`, `verify`, `health`, `report`, `secret`, `sessions`); the shell door when the tools do not load; the harness updates itself at session start | A trusted way to plug in other MCP servers (the gateway) | A Plug-ins plan |
-| 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) | The skills table: work refused until its skills and unit documents are read | With the Units plan |
+| 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) | The skills table: work refused until its skills and the repository's own documents are read | **Repositories by URL**, parts 2 and 3 (`repos-design.md`) |
 
 ## 5. Plug-ins
 
@@ -77,7 +77,7 @@ A plug-in is chosen per brain. It never changes how the four parts work; it adds
 |---|---|---|
 | Blocks | GitHub (pull requests through `gh api`), Google Drive (the ledger store) | GitLab, Jira and Confluence (`twg`), docs, context, host, overlay, servers |
 | Pipelines | `base`, the floor every session runs (`assemble/pipelines/base.json`) | A pipeline per unit; the dev-harness pipeline |
-| Units | Declared in `project.json` (`repo`, `path`, `verify`, `base`); used by orchestra children | Every unit with its own documents and skills |
+| Repositories | Named by URL in the plan (`repos`: url, base, verify, path); a card's unit is one of them | Every repository with its own documents and skills |
 
 A plug-in plan adds its block, its rules and its tests, and names in this map which part it serves.
 
@@ -87,8 +87,10 @@ A plug-in plan adds its block, its rules and its tests, and names in this map wh
    (issues, the ticket CSV, CI as the gate and the doorbell, signed orders, two forms); children that can work on the
    harness itself; Drive `db/` copies joined into one memory. Its design, a proposal for the user to agree on, is
    `sessions-design.md` (plan 151): six steps, each its own plan.
-2. **Repositories by URL** (was "Units"): `project.json` removed; the plan names its repository; the ready check;
-   protected branches read from the forge; the skills table.
+2. **Repositories by URL** (was "Units"): done already: `project.json` removed, the plan names its repositories, the
+   ready report, protected branches read from the forge (PRs 61 and 62). Left: a plan in its repository's clone, the
+   skills table, the repository's own documents. Its design, a proposal for the user to agree on, is `repos-design.md`
+   (plan 159): four steps, each its own plan.
 3. **Look-back**: trace, notes, reviews, cost by plan.
 4. **Plug-ins**: the gateway for other MCP servers, then each block the user names.
 

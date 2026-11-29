@@ -117,6 +117,41 @@ class HandoverSessionsTest(unittest.TestCase):
                       "done in plan 157", section)
         self.assertIn("Next: step 6 (the computer host), when the user attaches a machine", section)
 
+    def test_s1_docs_repos_plan_159_the_design_names_what_is_done_what_is_missing_and_the_choices(self):
+        """s1.docs.repos (plan 159): repos-design.md names what is done with its evidence, each missing piece with its
+        owner file, the order of work, the risks and the user's four choices; it writes no code."""
+        design = flat("repos-design.md")
+        for part in ("**Status: a proposal for the user to agree on. Plan 159 writes no code.**",
+                     "| `project.json` | **done**", "| The ready check | **done, as a report**",
+                     "| Protected branches | **done**", "| Where a plan works | **missing**",
+                     "`mcp/actions/plan.py` (`root_of`), `utils/plan/home.py` (`home_clone`)",
+                     "the folder whose origin names the same owner and name",
+                     "until each skill the table names is loaded in this session's current epoch",
+                     "When the clone of part 1 has a `CLAUDE.md` or an `AGENTS.md` at its root",
+                     "1 a plan rooted in its repository's clone, 2 the skills table, 3 the repository's own documents, "
+                     "4 the stale lines", "## Risks", "## For the user to decide"):
+            self.assertIn(part, design)
+        self.assertEqual(design.count("(recommended)"), 3)  # choices 2 to 4; choice 1 is the order itself
+
+    def test_s1_docs_handover_plan_159_the_map_points_to_the_design_and_says_what_is_done(self):
+        """s1.docs.handover (plan 159): map.md says what is done for this part, points to the design and drops the
+        stale Units lines; the handover's row (#353) and item 8 record the plan."""
+        map_ = flat("map.md")
+        for part in ("done already: `project.json` removed, the plan names its repositories, the ready report",
+                     "Its design, a proposal for the user to agree on, is `repos-design.md` (plan 159)",
+                     "| Repositories | Named by URL in the plan", "**Repositories by URL**, parts 2 and 3"):
+            self.assertIn(part, map_)
+        for stale in ("Declared in `project.json`", "A Units plan, after Sessions", "With the Units plan"):
+            self.assertNotIn(stale, map_)
+        text = read_handover()
+        row = text[text.index("| #353 | Plan 159"):].split("\n")[0]
+        for part in ("the parent's own, no children, no code", "PRs 61 and 62", "`/home/user` is no clone",
+                     "plan-close copy 207", "the hook joined harnesskids' copy (429 rows)", "kept no plan"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("8. **Repositories by URL** (`map.md`'s next part): its design is `.claude/docs/repos-design.md` "
+                      "(plan 159), a proposal", section)
+
 
 if __name__ == "__main__":
     unittest.main()
