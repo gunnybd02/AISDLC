@@ -286,7 +286,8 @@ class Status(McpAction):
 
 def unread_skills(port: PlanStore, sid: str) -> str:
     """Why a child may not take its card yet: the skills of the table (utils/plan/skills.py) it has not loaded in this
-    epoch, `work`, and `harness-dev` when its card works in the harness's own repository.
+    epoch, `work`, and `harness-dev` when its card works in the harness's own repository, and a Read of the CLAUDE.md
+    and AGENTS.md at its repository's root, when present.
 
     Args:
         port: the ledger port.
@@ -300,7 +301,7 @@ def unread_skills(port: PlanStore, sid: str) -> str:
         return ""
     repo = (role.get("unit") or {}).get("repo") or ""
     folder = (home.clone_of(repo) if repo else None) or top(os.getcwd())
-    return skills.refusal(port, sid, skills.needed(home.is_harness(folder)), "take your card")
+    return skills.refusal(port, sid, skills.needed(home.is_harness(folder)), "take your card", folder)
 
 
 class Take(McpAction):

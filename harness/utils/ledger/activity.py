@@ -15,6 +15,7 @@ transaction, so a call is recorded whole or not at all.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import uuid
@@ -40,6 +41,8 @@ SKILL_FILE = re.compile(r"[\\/](?:skill_docs|skills)[\\/]([A-Za-z0-9_.-]+)[\\/]S
 SLASH = re.compile(r"^/([A-Za-z0-9_.:-]+)(?:\s|$)")
 ANNOTATED = ("span", "turn", "session", "plan")  # what a judgment is about
 MODEL = "LLM"  # the annotator of every row the model writes: evidence for a pattern, never authority
+DOCS = ("CLAUDE.md", "AGENTS.md")  # a repository's own documents: a Read of one is kept like a skill load
+DOC = "doc:"  # what a document's load is kept under in act_skill_loads: DOC + the file's real path
 NEW_EPOCH = ("compact", "clear")  # the sources of a session start after which earlier loads no longer count
 
 
@@ -324,15 +327,18 @@ def skill_seen(event: Event, known: Collection[str]) -> Optional[tuple[str, str]
 
     Returns:
         (skill, "tool") after the Skill tool ran, (skill, "read") after a Read of its SKILL.md, (skill, "slash") for a
-        prompt that starts with /<skill>; None for any other call or a name that is no skill of the library.
+        prompt that starts with /<skill>; (DOC + real path, "read") after a Read of any CLAUDE.md or AGENTS.md; None for any other call or a name that is no skill of the library.
     """
     given = event.input if isinstance(event.input, dict) else {}
     found: Optional[tuple[str, str]] = None
     if event.kind == "PostToolUse" and event.tool == "Skill":
         found = (str(given.get("skill") or "").lstrip("/").split(":")[-1], "tool")
     elif event.kind == "PostToolUse" and event.tool == "Read":
-        m = SKILL_FILE.search(str(given.get("file_path") or ""))
+        path = str(given.get("file_path") or "")
+        m = SKILL_FILE.search(path)
         found = (m.group(1), "read") if m else None
+        if os.path.basename(path) in DOCS:  # a repository's own document: kept under its real path
+            return DOC + os.path.realpath(path), "read"
     elif event.kind == "UserPromptSubmit":
         m = SLASH.match(str(given.get("prompt") or "").lstrip())
         found = (m.group(1).split(":")[-1], "slash") if m else None

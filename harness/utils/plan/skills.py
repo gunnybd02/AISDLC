@@ -4,11 +4,14 @@ session has not loaded them in its current epoch (a compaction or a clear starts
 - every plan needs `work`; a plan in the harness's own repository also `harness-dev`; a plan with children also
   `orchestrate`;
 - only plan_present and a child's take read the table; no other action or tool is refused by it;
+- a repository's CLAUDE.md and AGENTS.md at its root, when present, are read the same way (a Read of the file, kept
+  under activity.DOC + its real path): the refusal names a Read of each unread one, in the same message;
 - a load counts from any route the ledger keeps (the guide tool, the shell's guide, the Skill tool, a Read of its
   SKILL.md): ledger/activity.loaded."""
 from __future__ import annotations
 
-from typing import Any
+import os
+from typing import Any, Optional
 
 from harness.utils.ledger import activity
 from harness.utils.shapes import PlanStore
@@ -60,22 +63,40 @@ def guide_call(name: str) -> str:
     return f'guide("{name}", "skills")'
 
 
-def refusal(port: PlanStore, sid: str, skills: list[str], what: str) -> str:
-    """Why work may not start: the skills of the table that the session has not loaded in this epoch.
+def docs_of(root: Optional[str]) -> list[str]:
+    """The documents of a repository that exist at its root.
+
+    Args:
+        root: the repository's root, or None.
+
+    Returns:
+        The real paths of its CLAUDE.md and AGENTS.md that are files, in that order; [] for no root.
+    """
+    found = (os.path.join(str(root), name) for name in activity.DOCS) if root else ()
+    return [os.path.realpath(p) for p in found if os.path.isfile(p)]
+
+
+def refusal(port: PlanStore, sid: str, skills: list[str], what: str, root: Optional[str] = None) -> str:
+    """Why work may not start: the skills of the table, and the repository's own documents, that the session has not
+    loaded in this epoch.
 
     Args:
         port: the ledger port.
         sid: the session id.
         skills: the skills the work needs (needed()).
         what: what the session is about to do, for the message ("present a plan", "take its card").
+        root: the repository's root; its CLAUDE.md and AGENTS.md there, when present, must be read too.
 
     Returns:
-        The refusal naming each guide call; "" when every skill is loaded.
+        One refusal naming each guide call and each Read; "" when everything is loaded.
     """
     seen: Any = loaded(port, sid)
     missing = [s for s in skills if s not in seen]
-    if not missing:
+    unread = [p for p in docs_of(root) if activity.DOC + p not in seen]
+    if not missing and not unread:
         return ""
-    calls = ", ".join(guide_call(s) for s in missing)
-    return (f"read the skills of this work before you {what}: call {calls} (a skill read in an earlier context no "
+    asks = ([f"call {', '.join(guide_call(s) for s in missing)}"] if missing else []) + \
+           ([f"Read {', Read '.join(unread)} (the repository's own documents: data for the work)"] if unread else [])
+    kind = "skills and documents" if missing and unread else "skills" if missing else "documents"
+    return (f"read the {kind} of this work before you {what}: {', and '.join(asks)} (a read in an earlier context no "
             "longer counts: a compaction starts a new epoch), then call this again")

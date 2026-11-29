@@ -182,7 +182,8 @@ class PlanPresent(McpAction):
             raise ActionError(NOT_KEPT + "; ".join(problems))
         items["root"] = root_of(items)  # the project's folder, or the harness home for harness files
         unread = skills.refusal(ctx.ports["plans"], sid, skills.needed(home.is_harness(items["root"]),
-                                                                       bool(items.get("children"))), "present a plan")
+                                                                       bool(items.get("children"))), "present a plan",
+                               items["root"])
         if unread:
             raise ActionError(NOT_KEPT + unread)
         bind_repo(items)

@@ -65,6 +65,9 @@ class PresentTest(unittest.TestCase):
         self.port = LedgerPort(self.root)
         self.port.touch_session("s1")
         self.run = caller(self.root, read=False)
+        patch = mock.patch.object(skills, "docs_of", return_value=[])  # the table alone: no documents asked
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def present(self, **more):
         return self.run("plan", "plan_present", plan={**PLAN, "overview": OVERVIEW, **more})
@@ -122,7 +125,8 @@ class TakeTest(unittest.TestCase):
         Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": prompt}, "c1", str(self.repo)), {}, Verdict("allow"))
 
     def refusal(self, harness):
-        with mock.patch.object(home, "is_harness", return_value=harness):
+        with mock.patch.object(home, "is_harness", return_value=harness), \
+                mock.patch.object(orchestra, "top", return_value=str(self.repo)):  # a folder with no documents
             return orchestra.unread_skills(self.port, "c1")
 
     def test_a_childs_take_is_refused_the_same_way(self):
@@ -139,3 +143,102 @@ class TakeTest(unittest.TestCase):
         self.assertEqual(orchestra.unread_skills(self.port, "nobody"), "")
         self.port.write(lambda con, rec: activity.epoch_up(con, "c1"))
         self.assertIn('guide("work", "skills")', self.refusal(False))
+
+
+def doc_event(path, sid="s1", tool="Read"):
+    """The hook call after a Read of a file."""
+    return Event("PostToolUse", tool, {"file_path": str(path)}, sid, "")
+
+
+def docs_root(test, **files):
+    """A repository root holding the given documents."""
+    return tree(test, {name: f"# {name}\n" for name in files})
+
+
+class DocsTest(unittest.TestCase):
+    def setUp(self):
+        self.base = copy_tree(self)
+        self.port = LedgerPort(self.base)
+        self.port.touch_session("s1")
+
+    def read(self, path, sid="s1"):
+        """Keep a Read of a path as the recorder does."""
+        found = activity.skill_seen(doc_event(path, sid), [])
+        self.assertIsNotNone(found)
+        self.port.write(lambda con, rec: activity.skill_load(con, sid, *found))
+
+    def test_a_read_of_claude_md_or_agents_md_is_kept_in_the_current_epoch(self):
+        """p162.repodocs.ac1: a Read of a CLAUDE.md or AGENTS.md is a load of that file in the epoch."""
+        root = docs_root(self, **{"CLAUDE.md": 1, "AGENTS.md": 1})
+        self.assertIsNone(activity.skill_seen(doc_event(root / "README.md"), []))
+        self.assertIsNone(activity.skill_seen(doc_event(root / "CLAUDE.md", tool="Edit"), []))
+        self.read(root / "CLAUDE.md")
+        self.assertIn(activity.DOC + str((root / "CLAUDE.md").resolve()), skills.loaded(self.port, "s1"))
+        self.assertNotIn(activity.DOC + str((root / "AGENTS.md").resolve()), skills.loaded(self.port, "s1"))
+        self.port.write(lambda con, rec: activity.epoch_up(con, "s1"))
+        self.assertEqual(skills.loaded(self.port, "s1"), set())
+
+    def test_plan_present_is_refused_until_the_root_documents_are_read(self):
+        """p162.repodocs.ac2: each of CLAUDE.md and AGENTS.md at the plan's root, when present, is read first."""
+        root = docs_root(self, **{"CLAUDE.md": 1, "AGENTS.md": 1})
+        load(self.port, "s1", "work")
+        with mock.patch.object(home, "is_harness", return_value=False), \
+                mock.patch("harness.mcp.actions.plan.root_of", return_value=str(root)):
+            run = caller(self.base, read=False)
+            out = run("plan", "plan_present", plan={**PLAN, "overview": OVERVIEW})
+            self.assertTrue(out.is_error)
+            self.assertIn(str((root / "CLAUDE.md").resolve()), out.text)
+            self.read(root / "CLAUDE.md")
+            out = run("plan", "plan_present", plan={**PLAN, "overview": OVERVIEW})
+            self.assertIn(str((root / "AGENTS.md").resolve()), out.text)
+            self.assertNotIn(str((root / "CLAUDE.md").resolve()), out.text)
+            self.read(root / "AGENTS.md")
+            self.assertFalse(run("plan", "plan_present", plan={**PLAN, "overview": OVERVIEW}).is_error)
+
+    def test_a_childs_take_is_refused_for_the_documents_naming_a_read_of_each(self):
+        """p162.repodocs.ac3: a child's take is refused the same way at its repository's root."""
+        root = docs_root(self, **{"CLAUDE.md": 1, "AGENTS.md": 1})
+        prompt = brief.brief(7, "pd-x", CARD, "session_p1", rounds=3, pr=PR)
+        Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": prompt}, "c1", str(root)), {}, Verdict("allow"))
+        load(self.port, "c1", "work")
+        with mock.patch.object(home, "is_harness", return_value=False), mock.patch.object(orchestra, "top",
+                                                                                          return_value=str(root)):
+            out = orchestra.unread_skills(self.port, "c1")
+            self.assertIn("Read " + str((root / "CLAUDE.md").resolve()), out)
+            self.assertIn("Read " + str((root / "AGENTS.md").resolve()), out)
+            self.read(root / "CLAUDE.md", "c1")
+            self.read(root / "AGENTS.md", "c1")
+            self.assertEqual(orchestra.unread_skills(self.port, "c1"), "")
+
+    def test_no_documents_ask_nothing_and_an_old_epoch_or_another_clone_does_not_count(self):
+        """p162.repodocs.ac4: a root with neither file asks nothing; an earlier epoch or another clone's file fails."""
+        bare, mine, other = docs_root(self), docs_root(self, **{"CLAUDE.md": 1}), docs_root(self, **{"CLAUDE.md": 1})
+        load(self.port, "s1", "work")
+        self.assertEqual(skills.refusal(self.port, "s1", ["work"], "x", str(bare)), "")
+        self.read(other / "CLAUDE.md")  # another clone's file
+        self.assertIn("Read", skills.refusal(self.port, "s1", ["work"], "x", str(mine)))
+        self.read(mine / "CLAUDE.md")
+        self.assertEqual(skills.refusal(self.port, "s1", ["work"], "x", str(mine)), "")
+        self.port.write(lambda con, rec: activity.epoch_up(con, "s1"))  # an earlier epoch
+        load(self.port, "s1", "work")
+        self.assertIn("Read", skills.refusal(self.port, "s1", ["work"], "x", str(mine)))
+
+    def test_one_refusal_names_the_skills_and_the_documents_and_the_skills_say_it(self):
+        """p162.repodocs.ac5: one message names both; the refused and work skills describe it."""
+        root = docs_root(self, **{"AGENTS.md": 1})
+        out = skills.refusal(self.port, "s1", ["work"], "present a plan", str(root))
+        self.assertIn('guide("work", "skills")', out)
+        self.assertIn("Read " + str((root / "AGENTS.md").resolve()), out)
+        self.assertIn("skills and documents", out)
+        top = Path(__file__).resolve().parents[3] / "harness" / "mcp" / "skill_docs"
+        for name in ("refused", "work"):
+            text = (top / name / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("AGENTS.md", text, name)
+
+    def test_each_changed_file_stays_short(self):
+        """p162.repodocs.ac6: each changed file stays at most 400 lines (the plan 161 table tests still run above)."""
+        top = Path(__file__).resolve().parents[3] / "harness"
+        for name in ("utils/ledger/activity.py", "utils/plan/skills.py", "mcp/actions/plan.py",
+                     "mcp/actions/orchestra.py", "mcp/skill_docs/refused/SKILL.md", "mcp/skill_docs/work/SKILL.md",
+                     "tests/utils/test_skills.py"):
+            self.assertLessEqual((top / name).read_text(encoding="utf-8").count("\n"), 400, name)

@@ -31,6 +31,8 @@ python3 <core>/anchor.py cli tool run <block> <action> '<args as JSON>'
 - Say in a shell call's description, in plain words, what the command does and what it changes.
 - A call was refused: read the reason, then `guide("refused", "skills")`. Never look for a way around a gate.
 - The work is on the harness itself: `guide("harness-dev", "skills")`.
+- `plan_present` and a child's `take` are refused until the skills of the work are read and, when the repository has a
+  `CLAUDE.md` or `AGENTS.md` at its root, a Read of each, all in this epoch: one refusal names every unread one.
 
 ## 1. Gather context
 Reading needs no plan. Read the code the request touches, its tests, and how the repository runs them (its CI, its
