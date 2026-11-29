@@ -185,7 +185,7 @@ class HandoverSessionsTest(unittest.TestCase):
         map_ = flat("map.md")
         self.assertIn("The skills table (plan 161): `plan_present` and a child's `take` are refused until the work's "
                       "skills are read", map_)
-        self.assertIn("**Repositories by URL**, part 3 (`repos-design.md`)", map_)
+        self.assertIn("**Repositories by URL**, part", map_)  # part 3 next until plan 162 marked the part done
         self.assertNotIn("parts 2 and 3", map_)
         text = read_handover()
         row = text[text.index("| #357-#359 | Plan 161"):].split("\n")[0]
@@ -195,7 +195,38 @@ class HandoverSessionsTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("Step 2 (the skills table) is done in plan 161", section)
-        self.assertIn("Next: step 3 (the repository's own documents)", section)
+
+    def test_s1_docs_handover_plan_162_records_steps_3_and_4_the_documents_and_the_ready_check(self):
+        """s1.docs.handover (plan 162): the design marks steps 3 and 4 done; system.md section 4 says what a repository
+        needs now (no harness CI job); the map marks the part done; the handover's row (#360-#362) and item 8 name
+        Look-back next."""
+        design = flat("repos-design.md")
+        for part in ("**Step 3, the repository's own documents (plan 162, `repodocs` #362):**",
+                     "one refusal names the unread skills and the unread documents together",
+                     "**Step 4, the ready check (plan 162):**", "The four steps are done"):
+            self.assertIn(part, design)
+        system = flat("system.md")
+        for part in ("The line is a report, never a gate (PR 61, plan 160).",
+                     "| its own `CLAUDE.md` and `AGENTS.md`, when present, read in this context |",
+                     "The repository's CI is its own: the harness adds no CI file and asks for no required check"):
+            self.assertIn(part, system)
+        for stale in ("a CI job that runs the harness's hard rules", "the plan's first step adds the CI file"):
+            self.assertNotIn(stale, system)
+        map_ = flat("map.md")
+        for part in ("**Repositories by URL**, parts 1 to 4 done (`repos-design.md`, plans 160 to 162)",
+                     "the repository's own `CLAUDE.md` and `AGENTS.md` (plan 162)",
+                     "2. **Repositories by URL** (was \"Units\"), now done."):
+            self.assertIn(part, map_)
+        self.assertNotIn("The repository's own documents read before a plan works in it", map_)
+        text = read_handover()
+        row = text[text.index("| #360-#362 | Plan 162"):].split("\n")[0]
+        for part in ("`repodocs` (Sonnet, #362, $1.07, not sent back)", "on main 1249 tests passed",
+                     "release ee5e2ec went live", "plan-close copy 213", "the hook joined skilltable's copy (601 rows)",
+                     "refused naming `guide(\"work\", \"skills\")`"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Steps 3 (the repository's own documents) and 4 (`system.md` section 4) are done in plan 162: "
+                      "the part is done. Next: `map.md`'s next part, Look-back.", section)
 
 
 if __name__ == "__main__":

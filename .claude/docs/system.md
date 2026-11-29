@@ -49,14 +49,19 @@ repository's own CI and the harness check everything, and the user allows the re
 
 ## 4. What a repository needs (the ready check, at plan time)
 
+`plan_present` answers one ready line per repository the plan names: what the forge says (reachable, the base exists,
+issues on, the base protected) and the clone this session found. The line is a report, never a gate (PR 61, plan 160).
+
 | Needed | When missing |
 |---|---|
 | the session can reach it (the user's account has access; public or private both work) | `add_repo`, approved by the user |
-| a CI job that runs the harness's hard rules | the plan's first step adds the CI file |
-| that job is a required check on the base branch | the user turns it on; form 1 says so |
-| issues are on | the user turns them on |
+| a clone of it in this session (the current folder, the home's clone, or a folder directly in the current folder) | `plan_present` refuses and names `add_repo`, the clone and a new present (plan 160) |
+| its own `CLAUDE.md` and `AGENTS.md`, when present, read in this context | `plan_present` and a child's `take` refuse and name a Read of each (plan 162) |
+| issues are on, for a plan with children (one issue per child) | the user turns them on |
 
-Once per repository; then any plan needs only its URL.
+The repository's CI is its own: the harness adds no CI file and asks for no required check (since PR 103);
+`plan.merge` merges on green CI, or at once when the repository has none. Once per repository; then any plan needs
+only its URL.
 
 ## 5. The flow
 
