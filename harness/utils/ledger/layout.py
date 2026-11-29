@@ -283,8 +283,9 @@ def asked_names(port: PlanStore) -> set[str]:
 
 def placed(port: PlanStore, event: Event) -> list[str]:
     """Keep the id of each level of an asked path that a Drive tool's answer shows: a folder whose name is on an asked
-    path and whose parent (its parentId or parents, else the folder the call names) is the store folder or a folder
-    already kept; the first one seen for a name and parent counts.
+    path, whatever its case (Drive's title search ignores case: plan 171), and whose parent (its parentId or parents,
+    else the folder the call names) is the store folder or a folder already kept; it is kept under the asked name, and
+    the first one seen for a name and parent counts.
 
     Args:
         port: the harness ledger.
@@ -298,17 +299,18 @@ def placed(port: PlanStore, event: Event) -> list[str]:
         return []
     if event.session and event.cwd:
         places.keep_working(port, event.session, event.cwd)  # the folder the Drive tool reads from
-    wanted = asked_names(port)
+    wanted = {n.lower(): n for n in asked_names(port)}  # Drive's title search ignores case
     if not wanted:
         return []
     named = PARENT_ASKED.search(json.dumps(event.input or {}, ensure_ascii=False))
     known = {root} | {str(r["text"]) for r in port.rows("SELECT text FROM pl_notes WHERE kind = ?", (FOLDER,))}
     news: dict[tuple[str, str], str] = {}
     for entry in folder_entries(event.response):
-        name, parents = str(entry.get("title") or entry.get("name")), entry.get("parents")
+        shown, parents = str(entry.get("title") or entry.get("name")), entry.get("parents")
+        name = wanted.get(shown.lower(), "")  # the asked name, whatever the case Drive shows it in
         parent = str(entry.get("parentId") or (parents[0] if isinstance(parents, list) and parents else "")
                      or (named.group(1) if named else ""))
-        if entry.get("mimeType") == FOLDER_MIME and name in wanted and parent in known \
+        if entry.get("mimeType") == FOLDER_MIME and name and parent in known \
                 and not folder_id(port, name, parent):
             news.setdefault((name, parent), str(entry["id"]))
     at = int(time.time() * 1000)

@@ -87,6 +87,9 @@ user chooses again.
   chose a new `aegis` folder beside `Aegis`. Fix: match a folder's name without case and take the one Drive shows.
 - **Close's word.** `orchestra.close` said "delivered" for plan 163, whose one child was forgotten and whose one step
   was skipped.
+- **Both done in plan 171:** `layout.placed` matches the name Drive shows to an asked name without case and keeps it
+  under the asked name; `land.close` with no child merged and no step of the parent's own done says the plan "is
+  closed with nothing delivered" and keeps it as abandoned. The two folders `Aegis` and `aegis` stay in the store.
 
 ## The order of work
 1. **Probe** (no code): the Haiku session of the unknowns; its answers go into this file.

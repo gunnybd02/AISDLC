@@ -191,7 +191,20 @@ class LandTest(Scenario):
         """s5.close.ends: a forgotten child ends the plan as well as a merged one."""
         review.forget(self.port, "s1", "hello", "it will not come back")
         self.port.write(lambda con, rec: tickets.save(con, {**self.port.ticket("s1"), "phase": "deliver"}))
-        self.assertIn("is delivered", land.close(self.port, "s1"))
+        self.assertIn("is delivered", land.close(self.port, "s1"))  # its own step (notes.md) was not given up
+        self.assertEqual(self.port.ticket("s1")["closeReason"], "delivered")
+
+    def test_a_close_with_nothing_delivered_says_so_and_is_kept_abandoned(self):
+        """s2.close.nothing (plan 171): every child forgotten and every own step given up: close says plainly that
+        the plan is closed with nothing delivered, and the ticket is kept abandoned, not delivered."""
+        review.forget(self.port, "s1", "hello", "its session never started")
+        self.port.write(lambda con, rec: tickets.save(con, {**self.port.ticket("s1"), "phase": "deliver", "skips": 1}))
+        text = land.close(self.port, "s1")
+        self.assertIn("is closed with nothing delivered: no child was merged and no step of its own was done", text)
+        self.assertNotIn("is delivered", text)
+        self.assertIn("Delete the check-in", text)
+        ticket = self.port.ticket("s1")
+        self.assertEqual((ticket["state"], ticket["closeReason"]), ("closed", "abandoned"))
 
     def test_ac4_land_counts_only_change_and_tests_as_a_cards_own_files(self):
         """p141.lockshape.ac4: land counts only a card's change and tests as its own files, never acTests."""

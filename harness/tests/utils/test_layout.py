@@ -151,3 +151,30 @@ class StorefixTest(unittest.TestCase):
         self.assertNotIn("Level 1", words)
         self.places.keep_path(self.port, Event("PostToolUse", "mcp__d__search_files", {}, "s1", "", answer), path)
         self.assertEqual(len(self.port.rows("SELECT 1 FROM pl_notes WHERE kind = ?", (store.FOLDER,))), 2)  # kept once
+
+
+class FolderCaseTest(unittest.TestCase):
+    def setUp(self):
+        self.port = LedgerPort(tree(self, {}))
+        self.root, self.kind = "1RootFolder000001", store.FOLDER_MIME
+        env = mock.patch.dict("os.environ", {store.ENV: self.root})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def shown(self, *entries):
+        """Drive's answer to a search, showing these folders under the store folder; the notes placed gives."""
+        files = [{"id": i, "title": t, "mimeType": self.kind, "parentId": self.root} for i, t in entries]
+        return layout.placed(self.port, Event("PostToolUse", "mcp__Google_Drive__search_files", {}, "s1", "",
+                                              {"files": files}))
+
+    def test_a_store_folder_drive_shows_in_another_case_is_kept_for_the_asked_name(self):
+        """s1.store.case (plan 171): Drive's title search ignores case; a folder it shows as Aegis is kept for the
+        asked aegis, under the asked name, so one repository keeps one store folder; a longer name is not taken."""
+        layout.path_words(self.port, "s1", ["aegis", "P1-x"])
+        self.assertEqual(self.shown(("1OldAegisFolder01", "Aegis-old")), [])  # only starts the same: not taken
+        notes = self.shown(("1OldAegisFolder01", "Aegis"))
+        self.assertEqual(len(notes), 1)
+        self.assertTrue(notes[0].startswith("The store's aegis folder is Drive folder 1OldAegisFolder01."))
+        self.assertEqual(layout.folder_id(self.port, "aegis", self.root), "1OldAegisFolder01")
+        self.assertEqual(layout.held_path(self.port, ["aegis", "P1-x"]), ("1OldAegisFolder01", 1))
+        self.assertEqual(self.shown(("1NewAegisFolder02", "aegis")), [])  # the first one kept still counts
