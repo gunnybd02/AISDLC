@@ -107,3 +107,27 @@ user chooses again.
 2. The probe as its own first step (recommended), or straight to step 2.
 3. The store folder's case: match names without case and take the folder Drive shows (recommended), or keep exact names.
 4. Close's word for a plan with nothing delivered: say so plainly (recommended), or leave it.
+
+**Decided (2026-11-29, the user's answers in the form):** option A; the probe as its own first step; one store folder
+for a repository whatever the case of its name; close says plainly when nothing was delivered.
+
+## Done so far
+- **Step 1, the probe (plan 165, `addrepo` #366, Haiku):** a child that starts on AISDLC started well (its setup
+  restored the saved setup of 2026-11-24 02:45 and the harness was in place from its first prompt). Its one call
+  `add_repo {owner: "gunnybd02", repo: "aegis", access: "push"}` was refused by Claude Code's auto-mode classifier,
+  not by GitHub and not by a person: "Permission for this action was denied by the Claude Code auto mode classifier.
+  Reason: [Unauthorized Access]." The answer names the way to allow it: a permission rule for
+  `mcp__claude-code-remote__add_repo` in the user's settings. No person was asked, no clone was made, and nothing of
+  aegis changed. The note is `private-harness-probe.md`; the parent compared each quote with the child's own
+  transcript before it accepted.
+
+**So option A as designed does not work** in a child in auto mode. As this design said, A is set aside and the user
+chooses again. The ways that are left:
+
+| | Way | For | Against |
+|---|---|---|---|
+| A2 | A: plus an allow rule for `add_repo` that the harness's install writes into each session's settings, and a harness rule that lets only a child's `take` attach its card's repository | keeps AISDLC private; the gates stay on from the first call | a settings change, the user's word; not proven that an allow rule passes the classifier (a second probe); every session of the environment may attach a repository without asking, unless the harness's rule narrows it |
+| D | Another environment whose repositories include AISDLC | no harness code | the Default environment offers no such list; not known whether a `create_session` in it gets those credentials |
+| B | A public repository holding only the harness's release | children unchanged | the harness's code becomes public, which the user does not want |
+
+Next: the user's choice among these; A2 starts with its own probe, as step 1 did.
