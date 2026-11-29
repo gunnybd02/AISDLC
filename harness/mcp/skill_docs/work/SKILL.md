@@ -38,6 +38,12 @@ python3 <core>/anchor.py cli tool run <block> <action> '<args as JSON>'
 Reading needs no plan. Read the code the request touches, its tests, and how the repository runs them (its CI, its
 README). Ask the user what is unclear. Go on when you can name every file to change and the test of each behaviour.
 
+**Work in another repository** (a session the user guides starts on AISDLC, where its harness runs):
+1. `add_repo {owner, repo, access: "push"}`: the harness asks the user first (`repo.attach`); only their Allow attaches it.
+2. Run the clone command its answer gives (into `/home/user/<name>`), then `register_repo_root` as it says.
+3. Read the clone's own `CLAUDE.md` and `AGENTS.md` when present; then plan with `repos` naming its URL: the plan's
+   root is found by URL from either door.
+
 ## 2. Plan
 1. Stand in the repository the work is in: the plan's root is the folder the call is made from, and every path of
    the plan is relative to it (no `..`, nothing in `.git`).

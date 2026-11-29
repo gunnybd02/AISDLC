@@ -6,6 +6,7 @@ ITEMS = [
     {"kind": "translator", "name": "git_rules", "ref": "harness.gear.translate.git_rules:GitRuleFacts"},
     {"kind": "translator", "name": "shell_commit", "ref": "harness.gear.translate.git_rules:ShellCommit"},
     {"kind": "translator", "name": "drive_calls", "ref": "harness.gear.translate.drive:DriveCalls"},
+    {"kind": "translator", "name": "repo_calls", "ref": "harness.gear.translate.repos:RepoCalls"},
     {"kind": "translator", "name": "merge_calls", "ref": "harness.gear.translate.merge:MergeCalls"},
     {"kind": "translator", "name": "session_calls", "ref": "harness.gear.translate.session:SessionCalls"},
     {"kind": "translator", "name": "request_calls", "ref": "harness.gear.translate.request:RequestCalls"},

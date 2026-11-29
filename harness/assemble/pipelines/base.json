@@ -9,6 +9,7 @@
     "actions",
     "commit_facts",
     "drive_calls",
+    "repo_calls",
     "merge_calls",
     "session_calls",
     "request_calls",

@@ -59,6 +59,12 @@ that names `git status`); piped or joined to another command it is refused too. 
 `drive.remove`, `drive.move`: a Drive file would be trashed, moved or renamed. The user is asked each time, because
 the ledger store on Drive only grows (`guide("store", "skills")`). Uploading and reading are free.
 
+## Repositories
+`repo.attach`: `add_repo` would attach a repository to this session, with the access named (`read` or `push`). The
+user is asked each time (plan 169): a session works in another repository only with the user's word. Listing
+repositories is free. A child session nobody watches cannot attach one at all (Claude Code's own classifier refuses
+it, plans 165 and 167): a card of another repository is worked by the session the user guides.
+
 ## Merges
 `merge.no_pass`: a pull request is merged only with the user's Allow for it at its head commit. Ask the question in
 brackets with AskUserQuestion (options Allow, Deny), then call the merge tool again, once, with the same
