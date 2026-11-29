@@ -1,6 +1,7 @@
 """The handover tests of plan 154 onward (test_handover_plans.py is at the 400-line size limit). A plan's docs step runs
 on its control branch, cut before its children merged, so the map's count of blocks and actions is pinned as text (the
 code of the branch does not hold the children's actions yet)."""
+import json
 import unittest
 
 from harness.tests.nets.test_handover import HANDOVER, read_handover, what_comes_next
@@ -279,7 +280,29 @@ class HandoverSessionsTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("Step 1, the probe, is done in plan 165", section)
-        self.assertIn("Next: the user chooses among A2, D and B", section)
+        self.assertIn("The user chose A2", section)  # the choice among A2, D and B came after plan 165
+
+    def test_s1_settings_allow_add_repo_plan_166_the_harness_settings_allow_exactly_add_repo(self):
+        """s1.settings.allow-add-repo (plan 166): .claude/settings.json allows exactly add_repo beside its four
+        unchanged hooks; the design and the handover's row (#367) and item 9 say why and name the probe next."""
+        settings = json.loads((HANDOVER.parent.parent / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(settings["permissions"], {"allow": ["mcp__claude-code-remote__add_repo"]})
+        self.assertEqual(sorted(settings["hooks"]), ["PostToolUse", "PreToolUse", "Stop", "UserPromptSubmit"])
+        for event, hooks in settings["hooks"].items():
+            self.assertEqual(hooks[0]["hooks"][0]["command"], 'python3 "$CLAUDE_PROJECT_DIR/anchor.py" hook --project',
+                             event)
+        design = flat("private-harness-design.md")
+        for part in ("**The user chose A2 (2026-11-29).**", "**A2 step 1, the allow rule (plan 166):**",
+                     "Not proven yet: that an allow rule passes the auto-mode classifier. Plan 167, the probe, shows it"):
+            self.assertIn(part, design)
+        text = read_handover()
+        row = text[text.index("| #367 | Plan 166"):].split("\n")[0]
+        for part in ("allows `mcp__claude-code-remote__add_repo`", "a nets test pins the allow list to that one tool",
+                     "release 1b32bff", "plan-close copy 223", "the hook joined addrepo's copy (259 rows)"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("its step 1, the allow rule in the harness's `.claude/settings.json`, is done in plan 166", section)
+        self.assertIn("Next: plan 167, the probe of `add_repo` with that rule", section)
 
 
 if __name__ == "__main__":
