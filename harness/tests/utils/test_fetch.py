@@ -69,6 +69,7 @@ class FetchTest(unittest.TestCase):
             self.assertEqual(again.execute("SELECT uid FROM pl_logs").fetchall(), [("old",)])
             self.assertEqual(again.execute(f"SELECT name, sha256 FROM {join.COPIES}").fetchall(), [("c.db", "sha1")])
             again.execute(f"DROP TABLE {join.COPIES}")
+            again.execute(f"DROP TABLE {join.PLAN_IDS}")  # the memory's own plan map (plan 179), as COPIES is
             self.assertEqual(fingerprint(again), pinned())
         finally:
             again.close()

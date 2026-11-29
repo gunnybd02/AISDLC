@@ -7,6 +7,9 @@ MEMORY, a database of the same schema beside the ledger, never the ledger itself
 - a row is taken once, by its uid where its table has one, else by its primary key, else by its whole value; a row
   whose key another copy's row already holds is counted as a clash, never written over;
 - the transcripts (tx_*) are not joined: no query reads them;
+- every ledger numbers its plans from 1: a copy's plan (rec_plans) of a new uid gets a memory id of its own, a held uid
+  keeps its id, and every integer plan_id of the copy's rows is read through that map (PLAN_IDS, per source ledger, so
+  a later slice whose plan row is not in it maps the same way; plan 179: the second child's plan was a clash);
 - COPIES, a table of the memory only, keeps each joined copy (name, sha256, rows taken, when).
 ledger db_query with memory true reads it, read only, as it reads the ledger."""
 from __future__ import annotations
@@ -25,6 +28,9 @@ from harness.utils.ledger.db import HIDDEN, LedgerError, fingerprint, latest, pi
 
 MEMORY = "memory.db"
 COPIES = "mem_copies"
+PLAN_IDS = "mem_plan_ids"  # the memory's own: (source ledger, its plan id) -> the plan's id in the memory
+PLANS = "rec_plans"
+LEDGER_NOTE = "store.ledger"  # utils/ledger/store.LEDGER: the note that names a copy's source ledger (slices keep it)
 
 
 def memory_of(ledger: str | Path) -> Path:
@@ -34,10 +40,13 @@ def memory_of(ledger: str | Path) -> Path:
 
 CREATE_COPIES = (f"CREATE TABLE {COPIES} (name TEXT, sha256 TEXT PRIMARY KEY, rows INTEGER, clashes INTEGER, "
                  "at INTEGER)")
+CREATE_PLAN_IDS = (f"CREATE TABLE IF NOT EXISTS {PLAN_IDS} (ledger TEXT, old INTEGER, new INTEGER, "
+                   "PRIMARY KEY (ledger, old))")
 
 
 def opened(memory: Path) -> sqlite3.Connection:
-    """The memory, made with the pinned schema and COPIES the first time; an older memory is upgraded first."""
+    """The memory, made with the pinned schema, COPIES and PLAN_IDS the first time; an older memory is upgraded first,
+    and a memory made before PLAN_IDS gets it."""
     fresh = not memory.is_file()
     if not fresh:
         raised(memory)
@@ -46,7 +55,8 @@ def opened(memory: Path) -> sqlite3.Connection:
         for sql in statements():
             con.execute(sql)
         con.execute(CREATE_COPIES)
-        con.commit()
+    con.execute(CREATE_PLAN_IDS)
+    con.commit()
     return con
 
 
@@ -64,6 +74,9 @@ def raised(memory: Path) -> None:
         try:
             held = work.execute(f"SELECT name, sha256, rows, clashes, at FROM {COPIES}").fetchall()
             work.execute(f"DROP TABLE {COPIES}")
+            ids = work.execute(f"SELECT ledger, old, new FROM {PLAN_IDS}").fetchall() if work.execute(
+                "SELECT 1 FROM sqlite_master WHERE name = ?", (PLAN_IDS,)).fetchone() else []
+            work.execute(f"DROP TABLE IF EXISTS {PLAN_IDS}")
             if not 0 < version_of(work) < latest():
                 return
             from harness.utils.ledger.upgrade import upgrade
@@ -74,6 +87,8 @@ def raised(memory: Path) -> None:
                     work.execute("DELETE FROM pl_logs WHERE uid = ?", (uid,))  # the memory holds copies' rows only
             work.execute(CREATE_COPIES)
             work.executemany(f"INSERT INTO {COPIES} VALUES (?, ?, ?, ?, ?)", held)
+            work.execute(CREATE_PLAN_IDS)
+            work.executemany(f"INSERT INTO {PLAN_IDS} VALUES (?, ?, ?)", ids)
         except sqlite3.Error:
             return  # not a memory this code can raise: it stays as it is
         finally:
@@ -109,24 +124,79 @@ def tables(con: sqlite3.Connection, schema: str = "main") -> dict[str, list[tupl
             for t in names if not t.startswith(HIDDEN) and not t.startswith("sqlite_")}
 
 
-def take(con: sqlite3.Connection, table: str, columns: list[tuple[str, int]]) -> tuple[int, int]:
-    """Copy the rows of copy.<table> the memory does not hold yet. Returns (rows taken, clashes)."""
+def plan_tables(con: sqlite3.Connection) -> set[str]:
+    """The copy's tables with an integer plan_id column (a plan's id in rec_plans; pl_plan_events' text plan_id is a
+    desk id and is not one)."""
+    names = [r[0] for r in con.execute("SELECT name FROM copy.sqlite_master WHERE type = 'table'")]
+    return {t for t in names if t != PLANS and any(r[1] == "plan_id" and str(r[2]).upper() == "INTEGER"
+                                                    for r in con.execute(f'PRAGMA copy.table_info("{t}")'))}
+
+
+def plan_map(con: sqlite3.Connection, ledger: str) -> int:
+    """Give each of the copy's plans its memory id: a held uid keeps the id it has, a plan of no uid that this source
+    ledger's earlier copy brought keeps that one, any other gets a new id. The map of the source ledger, kept in
+    PLAN_IDS, is put in temp.plan_map for take().
+
+    Args:
+        con: the memory, with the copy attached as copy.
+        ledger: the copy's source ledger (its store.ledger note).
+
+    Returns:
+        The plan rows taken (new to the memory).
+    """
+    con.execute("CREATE TEMP TABLE IF NOT EXISTS plan_map (old INTEGER PRIMARY KEY, new INTEGER)")
+    con.execute("DELETE FROM temp.plan_map")
+    columns = [c for c, _ in tables(con, "copy").get(PLANS, []) if c != "id"]
+    taken = 0
+    if columns:
+        quoted = ", ".join(f'"{c}"' for c in columns)
+        for row in con.execute(f"SELECT id, {quoted} FROM copy.{PLANS} ORDER BY id").fetchall():
+            old, values = row[0], dict(zip(columns, row[1:]))
+            held = (con.execute(f"SELECT id FROM main.{PLANS} WHERE uid = ?", (values["uid"],)).fetchone()
+                    if values.get("uid") else
+                    con.execute(f"SELECT new FROM {PLAN_IDS} WHERE ledger = ? AND old = ?", (ledger, old)).fetchone())
+            if held:
+                new = held[0]
+            else:
+                new = con.execute(f"INSERT INTO main.{PLANS} ({quoted}) VALUES ({', '.join('?' for _ in columns)})",
+                                  tuple(values.values())).lastrowid
+                taken += 1
+            con.execute(f"INSERT OR REPLACE INTO {PLAN_IDS} (ledger, old, new) VALUES (?, ?, ?)", (ledger, old, new))
+    con.execute(f"INSERT INTO temp.plan_map SELECT old, new FROM {PLAN_IDS} WHERE ledger = ?", (ledger,))
+    return taken
+
+
+def ledger_of(con: sqlite3.Connection, sha: str) -> str:
+    """The copy's source ledger: its store.ledger note (every export writes one, every slice keeps it); a copy of none
+    is a ledger of its own."""
+    row = con.execute("SELECT key FROM copy.pl_notes WHERE kind = ? ORDER BY at, rowid LIMIT 1", (LEDGER_NOTE,)).fetchone()
+    return str(row[0]) if row and row[0] else f"copy-{sha[:12]}"
+
+
+def take(con: sqlite3.Connection, table: str, columns: list[tuple[str, int]], mapped: bool = False) -> tuple[int, int]:
+    """Copy the rows of copy.<table> the memory does not hold yet; with mapped, its plan_id is read through
+    temp.plan_map (an id the map lacks, as 0, stays as it is). Returns (rows taken, clashes)."""
     names = ", ".join(f'"{c}"' for c, _ in columns)
+
+    def value(c: str) -> str:
+        """The copy's value of a column as the memory takes it."""
+        return (f'COALESCE((SELECT p.new FROM temp.plan_map AS p WHERE p.old = c."{c}"), c."{c}")'
+                if mapped and c == "plan_id" else f'c."{c}"')
+    picked = ", ".join(value(c) for c, _ in columns)
     keys = [c for c, pk in sorted(columns, key=lambda c: c[1]) if pk]
     if "uid" in [c for c, _ in columns]:
         new = f'FROM copy."{table}" AS c WHERE c.uid IS NULL OR c.uid NOT IN (SELECT uid FROM main."{table}" ' \
               'WHERE uid IS NOT NULL)'
     elif keys:
-        match = " AND ".join(f'm."{k}" IS c."{k}"' for k in keys)
+        match = " AND ".join(f'm."{k}" IS {value(k)}' for k in keys)
         new = f'FROM copy."{table}" AS c WHERE NOT EXISTS (SELECT 1 FROM main."{table}" AS m WHERE {match})'
     else:
         before = con.execute(f'SELECT count(*) FROM main."{table}"').fetchone()[0]
-        con.execute(f'INSERT INTO main."{table}" ({names}) SELECT {names} FROM copy."{table}" '
+        con.execute(f'INSERT INTO main."{table}" ({names}) SELECT {picked} FROM copy."{table}" AS c '
                     f'EXCEPT SELECT {names} FROM main."{table}"')
         return con.execute(f'SELECT count(*) FROM main."{table}"').fetchone()[0] - before, 0
     wanted = con.execute(f"SELECT count(*) {new}").fetchone()[0]
     before = con.execute(f'SELECT count(*) FROM main."{table}"').fetchone()[0]
-    picked = ", ".join(f'c."{c}"' for c, _ in columns)
     con.execute(f'INSERT OR IGNORE INTO main."{table}" ({names}) SELECT {picked} {new}')
     taken = con.execute(f'SELECT count(*) FROM main."{table}"').fetchone()[0] - before
     return taken, wanted - taken
@@ -200,9 +270,11 @@ def one(con: sqlite3.Connection, path: Path, folder: Path) -> str:
         return f"{path.name}: refused, its schema is not the harness's (export it with the release in force)"
     con.execute("ATTACH DATABASE ? AS copy", (str(source),))
     try:
-        taken = clashes = 0
+        taken, clashes, mapped = plan_map(con, ledger_of(con, sha)), 0, plan_tables(con)
         for table, columns in tables(con, "copy").items():
-            got, clashed = take(con, table, columns)
+            if table == PLANS:
+                continue  # plan_map took them
+            got, clashed = take(con, table, columns, table in mapped)
             taken, clashes = taken + got, clashes + clashed
         con.execute(f"INSERT INTO {COPIES} (name, sha256, rows, clashes, at) VALUES (?, ?, ?, ?, ?)",
                     (path.name, sha, taken, clashes, int(time.time() * 1000)))
