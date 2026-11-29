@@ -33,10 +33,10 @@ from harness.utils.forge import fill, sessions
 from harness.utils.git.run import GitError, git
 from harness.utils.ledger import layout, store
 from harness.utils.orchestra import brief as briefs
-from harness.utils.orchestra import autopilot, crew, issues, orders, register, work
+from harness.utils.orchestra import autopilot, child, crew, issues, orders, register, work
 from harness.utils.orchestra import draft as drafts  # draft is also the desk id of a plan here
 from harness.utils.orchestra.card import card_of, in_force, model_of, plan_units, unit_spec
-from harness.utils.plan import tickets
+from harness.utils.plan import home, skills, tickets
 from harness.utils.plan.item_checks import run_limits
 from harness.utils.shapes import PlanStore, Ticket
 
@@ -284,6 +284,25 @@ class Status(McpAction):
         return crew.status(ctx.ports["plans"].ticket(sid), cap)
 
 
+def unread_skills(port: PlanStore, sid: str) -> str:
+    """Why a child may not take its card yet: the skills of the table (utils/plan/skills.py) it has not loaded in this
+    epoch, `work`, and `harness-dev` when its card works in the harness's own repository.
+
+    Args:
+        port: the ledger port.
+        sid: the child's session.
+
+    Returns:
+        The refusal naming each guide call; "" for a session that is no child, or when every skill is loaded.
+    """
+    role = child.role_of(port.ticket(sid))
+    if role is None:
+        return ""
+    repo = (role.get("unit") or {}).get("repo") or ""
+    folder = (home.clone_of(repo) if repo else None) or top(os.getcwd())
+    return skills.refusal(port, sid, skills.needed(home.is_harness(folder)), "take your card")
+
+
 class Take(McpAction):
     """orchestra.take: a child opens its card plan."""
     block, name, effect = "orchestra", "take", WRITE
@@ -303,6 +322,8 @@ class Take(McpAction):
         def go() -> str:
             hold = drafts.unwatched_words(port, sid)  # its own draft is watched before it registers or opens a plan
             line = "" if hold else register.check(port, sid, os.getcwd(), ctx.ports["github"])
+            if not hold and (unread := unread_skills(port, sid)):
+                raise work.WorkError(unread)  # registered, but no card plan before the skills of its work are read
 
             def first(repo: str) -> Optional[dict[str, Any]]:
                 return register.on_issue(port, sid, ctx.ports["github"])

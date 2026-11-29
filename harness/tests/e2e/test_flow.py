@@ -7,6 +7,7 @@ import unittest
 
 from harness.assemble.engine.ports import LedgerPort
 from harness.utils.git.github import GitHubError
+from harness.utils.plan import skills
 from harness.utils.plan.ship import plan_merge
 from harness.utils.ledger.db import Ledger
 from harness.utils.ledger.recorder import Recorder
@@ -43,7 +44,16 @@ class Flow:
     def decision(self, tool, tool_input):
         return self.hook("PreToolUse", tool, tool_input).get("permissionDecision", "allow")
 
+    def read_skills(self):
+        """The session reads the skills of the table (utils/plan/skills.py), through the Skill tool, once."""
+        if not getattr(self, "skills_read", False):
+            self.skills_read = True
+            for name in skills.needed(True, True):
+                self.hook("PostToolUse", "Skill", {"skill": name}, "Launching skill")
+
     def mcp(self, block, action, args=None):
+        if action == "plan_present":
+            self.read_skills()
         line = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
             "name": "run", "arguments": {"block": block, "action": action, "args": args or {}}}})
         # Claude Code starts the MCP server in the project's folder: the plan's root

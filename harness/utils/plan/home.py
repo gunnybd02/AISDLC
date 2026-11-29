@@ -46,8 +46,9 @@ def origin_of(folder: str) -> str:
 
 def clone_of(url: str, home_only: bool = False) -> Optional[str]:
     """The clone of a repository, found by URL: the first folder whose origin names the same owner and name. It looks
-    in the harness home's clone, then the server's folder, then that folder's direct subfolders (where a cloud session
-    clones a repository: /home/user/<name>).
+    in the current folder's clone first (a plan stays where it is presented), then the harness home's clone, then the
+    current folder's direct subfolders (where a cloud session clones a repository: /home/user/<name>); home_only looks
+    in the home's clone alone.
 
     Args:
         url: the repository URL (any form: https, .git, a token in it).
@@ -76,6 +77,20 @@ def clone_of(url: str, home_only: bool = False) -> Optional[str]:
             if repo_key(origin_of(clone)) == key:
                 return clone
     return None
+
+
+def is_harness(folder: Optional[str]) -> bool:
+    """Whether a folder is a clone of the harness's own repository: it holds the skill library, at harness/ or under
+    .claude/ (the two layouts).
+
+    Args:
+        folder: a clone's root, or None.
+
+    Returns:
+        True when the library's folder is there.
+    """
+    return bool(folder) and any(os.path.isdir(os.path.join(str(folder), *p, "mcp", "skill_docs"))
+                                for p in (("harness",), (".claude", "harness")))
 
 
 def here_clone(urls: Iterable[str]) -> Optional[str]:

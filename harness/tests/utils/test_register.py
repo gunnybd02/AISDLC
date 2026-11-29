@@ -12,6 +12,7 @@ from harness.assemble.engine.ports import LedgerPort
 from harness.assemble.engine.runner import Act
 from harness.mcp.actions.orchestra import Take
 from harness.utils.contracts import ActionContext, ActionError, Event, Verdict
+from harness.utils.ledger import activity
 from harness.utils.orchestra import brief, child, issues, register, talk
 from harness.tests import tree
 from harness.tests.e2e import copy_tree, git_repo
@@ -221,6 +222,7 @@ class TakeTest(unittest.TestCase):
         here = os.getcwd()
         os.chdir(self.repo)  # the MCP server runs in the project's folder
         self.addCleanup(os.chdir, here)
+        self.port.write(lambda con, rec: activity.skill_load(con, "c1", "work", "guide"))  # the skill of its work is read
 
     def take(self, body=None):
         self.github.body = body or self.body
