@@ -16,7 +16,7 @@ started in. Section 4 adds: work refused until its skills and unit documents are
 | The plan names its repository | **done**: `repos` gives each repository's URL, base, folder and test command; the test command of the repository the plan works in becomes its verify, never the model's | `mcp/actions/plan.py` (`bind_repo`), PR 61 |
 | The ready check | **done, as a report**: reachable, the base exists, issues on, the base protected; never a gate | `utils/forge/ready.py` |
 | Protected branches | **done**: read from the forge, kept 10 minutes; `main` and `master` always count | `utils/forge/protection.py` |
-| Where a plan works | **missing**: in the MCP server's folder, or the home's clone for `.claude/` files; `bind_repo` refuses a folder whose origin is none of the plan's repositories. Here the server's folder is `/home/user`, no clone, so a plan for any repository but the harness cannot be presented | `mcp/actions/plan.py` (`root_of`), `utils/plan/home.py` (`home_clone`) |
+| Where a plan works | **missing**: in the MCP server's folder, or the home's clone for `.claude/` files; `bind_repo` refuses a folder whose origin is none of the plan's repositories. Here the server's folder is `/home/user`, no clone, so a plan for any repository but the harness cannot be presented through the MCP door (corrected in plan 160: the shell door works after a `cd` into the clone, as plans 57 to 76 did for aegis, since it runs in the shell's folder) | `mcp/actions/plan.py` (`root_of`), `utils/plan/home.py` (`home_clone`) |
 | The skills | 7 skills; the session start says to read `work` first; each load is recorded with its route and the session's epoch; **missing**: nothing refuses work before its skills are read | `mcp/skill_docs/`, `utils/ledger/activity.py` (`skill_seen`), `act_skill_loads` |
 | A repository's own documents | **missing**: Claude Code reads the `CLAUDE.md` of the folder a session starts in, not of a clone below it; the ledger records no read of a repository's documents | `docs/12-ledger.md` (no unit documents) |
 | The docs | **stale**: the map lists done work as next; its Units lines name `project.json`; `system.md` section 4 asks for a CI job that runs the harness's rules, gone since children merge into main (PR 103) | `map.md`, `system.md` |
@@ -66,5 +66,18 @@ Each step is one plan, green on its own.
 3. The skills table refuses `plan_present` and `take` only (recommended), or every write.
 4. A repository's documents: `CLAUDE.md` and `AGENTS.md` at its root (recommended), or also its `README.md`, or none.
 
+**Decided (2026-11-29, the user's answers in the form):** the order of work as written; no clone found:
+`plan_present` refuses and names `add_repo` and the clone; the skills table refuses `plan_present` and `take` only;
+a repository's documents: `CLAUDE.md` and `AGENTS.md` at its root.
+
 ## Done so far
-Nothing yet: this is the proposal.
+- **Step 1, root by URL (plan 160, `rootfind` #356):** `home.clone_of(url)` finds a repository's clone by its
+  origin: the current folder's clone first, then the home's clone, then the current folder's direct subfolders (the
+  current folder is the shell's for the shell door, the server's for the MCP door); `home_clone` is its home-only
+  case and `here_clone` the current folder's. `root_of`: a plan of `.claude/` files works in the home's clone as
+  before; any other plan in the current folder's clone when that is one of its repositories (the shell door after a
+  `cd` keeps its folder), else in the first clone found; none: `plan_present` refuses and names `add_repo`, the clone
+  into the session's folder and a new present. The ready line ends with the clone it found, or none. `DOCS` now lives
+  in `home.py`. The send-back: the first handback looked in the home's clone first and always took the first `repos`
+  entry, so a second clone or a two-repository plan would have moved from where it was presented. Left: the docstring
+  of `clone_of` still names the old order (a later plan that changes `home.py` sets it right).
