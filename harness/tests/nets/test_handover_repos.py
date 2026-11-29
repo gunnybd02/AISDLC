@@ -25,6 +25,30 @@ class HandoverReposTest(unittest.TestCase):
         self.assertIn("The user made AISDLC public on 2026-11-29: plan 172 ran a child of aegis from its setup to the "
                       "merge, and plan 173 lets a stopped child export its stop copy by the shell door too.", section)
 
+    def test_s1_docs_private_child_plans_174_and_175(self):
+        """s1.docs.private-child (plan 176): the rows of plan 174 (the stop copy reached the store by the MCP tool; the
+        shell door stays proven by its unit test only) and plan 175 (a child of the private Aegis ran from its setup
+        to the merge, AISDLC public); item 11 no longer says a private repository is not proven."""
+        text = read_handover()
+        row174 = text[text.index("| aegis #14-#16 | Plan 174"):].split("\n")[0]
+        for part in ("`welcome` (Haiku, aegis #16, $0.19, not sent back)", "the autopilot merged it at ecaf4bb",
+                     "by the MCP tool (`ledger export`, reason stop), not by the shell door, and nothing refused it",
+                     "it joined the memory (205 rows)", "the shell door of plan 173 stays proven by its unit test only",
+                     "control #15 was merged by `plan.merge` at 35e5f05", "plan-close copy 235",
+                     "release 76e1ebf", "plan-close copy 233"):
+            self.assertIn(part, row174)
+        row175 = text[text.index("| aegis #17-#19 | Plan 175"):].split("\n")[0]
+        for part in ("the user made Aegis private for it", "`goodnight` (Haiku, aegis #19, $0.15, not sent back)",
+                     "cloned the private repository", "the autopilot merged it at 08f0460",
+                     "joined the memory at the close (160 rows)", "its 6 rule checks there are all allow",
+                     "control #18 was merged by `plan.merge` at b817b69", "plan-close copy 238",
+                     "orchestra works in a private repository other than AISDLC, with AISDLC public"):
+            self.assertIn(part, row175)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Plan 175 ran a child of Aegis, made private by the user, from its setup to the merge: with "
+                      "AISDLC public, a private repository works too.", section)
+        self.assertNotIn("Not proven yet: the same in a private repository other than AISDLC.", section)
+
 
 if __name__ == "__main__":
     unittest.main()

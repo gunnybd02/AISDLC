@@ -389,8 +389,7 @@ class HandoverSessionsTest(unittest.TestCase):
                      "a forgotten child with an own step done still closes delivered"):
             self.assertIn(part, row171)
         section = " ".join(what_comes_next(text).split())
-        self.assertIn("Plan 171 made the two small fixes. Not proven yet: the same in a private repository other than "
-                      "AISDLC.", section)
+        self.assertIn("Plan 171 made the two small fixes.", section)  # its Not proven yet went in plan 176
 
 
 if __name__ == "__main__":
