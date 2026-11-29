@@ -131,3 +131,14 @@ chooses again. The ways that are left:
 | B | A public repository holding only the harness's release | children unchanged | the harness's code becomes public, which the user does not want |
 
 Next: the user's choice among these; A2 starts with its own probe, as step 1 did.
+
+**The user chose A2 (2026-11-29).** Its order: 1 the allow rule, 2 its probe, 3 the build (spawn and take for
+another repository, the harness's own rule that narrows `add_repo` to a child's take for its card's repository, the
+two small fixes), 4 the live test (aegis `thanks` again).
+
+- **A2 step 1, the allow rule (plan 166):** the harness repository's own `.claude/settings.json` allows
+  `mcp__claude-code-remote__add_repo`, beside its unchanged hooks: the permission rule that the classifier's refusal
+  named. A child opens in its AISDLC checkout and reads these settings, so a child has it from its first prompt.
+  Until the build adds the harness's narrowing rule, any session in an AISDLC checkout may attach a repository
+  without asking; meanwhile only the user's own sessions and the probe child run. Not proven yet: that an allow rule
+  passes the auto-mode classifier. Plan 167, the probe, shows it; if it does not, the rule is removed.
