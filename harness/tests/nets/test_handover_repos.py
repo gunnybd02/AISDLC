@@ -49,6 +49,30 @@ class HandoverReposTest(unittest.TestCase):
                       "AISDLC public, a private repository works too.", section)
         self.assertNotIn("Not proven yet: the same in a private repository other than AISDLC.", section)
 
+    def test_s2_docs_copy_choice_plans_176_to_178(self):
+        """s2.docs.copy-choice (plan 178): the rows of plan 176 (the handover rows of 174 and 175), plan 177 (a card
+        named the shell door and the child used the MCP tool; the handback copy was kept over the stop copy of its
+        minute) and plan 178 (the copy number breaks the tie); item 11 says a card cannot choose the door."""
+        text = read_handover()
+        row176 = text[text.index("| #375 | Plan 176"):].split("\n")[0]
+        for part in ("docs only", "the rows of plans 174 and 175", "its Not proven yet sentence went"):
+            self.assertIn(part, row176)
+        row177 = text[text.index("| aegis #20-#22 | Plan 177"):].split("\n")[0]
+        for part in ("`bedtime` (Haiku, aegis #22, $0.17, not sent back)", "its card's goal named the shell door",
+                     "it still exported by the MCP tool", "the autopilot merged it at 92d9cec",
+                     "control #21 was merged by `plan.merge` at 596fe58", "plan-close copy 242",
+                     "both of minute 1529", "kept the handback copy", "(156 rows)",
+                     "release bda988d", "plan-close copy 239"):
+            self.assertIn(part, row177)
+        row178 = text[text.index("| #376 | Plan 178"):].split("\n")[0]
+        for part in ("`synced.seen` keeps a child's newest copy by its minute and then its copy number",
+                     "whatever Drive's order", "replaces a kept copy only with a newer one by the same order"):
+            self.assertIn(part, row178)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Plan 177 asked a child by its card to export by the shell door; it used the MCP tool all the "
+                      "same: a card cannot choose the door, and the shell door stays proven by its unit test only.",
+                      section)
+
 
 if __name__ == "__main__":
     unittest.main()
