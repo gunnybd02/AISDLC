@@ -35,6 +35,7 @@ came from another session.
 |---|---|---|
 | Orchestra (`docs/05b-orchestra-cloud.md`): a parent plan with children as cloud sessions, each on its own branch and pull request, checked, landed, archived; the child's ledger in the Drive store first. The registry of sessions (`pl_sessions`, plan 152): one row per session the platform's answers showed, read by `sessions.list`. The sessions block (plan 154): `utils/sessions/cloud.py` owns the platform's session calls; `sessions.start`, `message`, `handover` and `close`; orchestra takes its calls from it | One session layer for the computer and the cloud (list, start, message, hand over, close); orchestra built on it instead of beside it | **The Sessions plan**: one session layer with two hosts; orchestra becomes one user of it |
 | A child is bound by its brief and cannot ask the user. A harness child works in its home's clone and may change `.claude/docs/` files on a gate card (plan 157); a card that names any other agent file (`CLAUDE.md`, `.mcp.json`, `anchor.py`, `.claude/settings.json`...) is refused | Nothing for the cloud host: the user's own files stay the user's word | Done in plan 157 |
+| A child gets the harness when its session starts: the environment's setup script clones AISDLC and installs it | A child of another repository cannot start while AISDLC is private: its session holds no credentials for AISDLC, so the setup cannot clone the harness (plan 163) | **Children of other repositories** (`private-harness-design.md`, plan 164), a proposal |
 | The ledger marks a prompt that is not the user's own words (`docs/12-ledger.md`) and keeps each turn's origin (plan 155: user, checkin, github, peer, trigger, task); the rule `request.from_peer` refuses a request action in a turn another session or a scheduled task this session did not set caused, while the work a plan covers goes on | Nothing for the cloud host: GitHub events and own check-ins stay allowed, as the design says | Done in plan 155 |
 
 ## 2. Plan: the one way work is approved and proven
@@ -87,7 +88,9 @@ A plug-in plan adds its block, its rules and its tests, and names in this map wh
 1. **Sessions**: one session layer for the computer and the cloud; orchestra on top of it as `system.md` describes
    (issues, the ticket CSV, CI as the gate and the doorbell, signed orders, two forms); children that can work on the
    harness itself; Drive `db/` copies joined into one memory. Its design, a proposal for the user to agree on, is
-   `sessions-design.md` (plan 151): six steps, each its own plan.
+   `sessions-design.md` (plan 151): six steps, each its own plan. First now: **children of other repositories**
+   while AISDLC is private (plan 163 found it); its design, a proposal for the user to agree on, is
+   `private-harness-design.md` (plan 164): four steps, each its own plan.
 2. **Repositories by URL** (was "Units"), now done. Before its design, done already: `project.json` removed, the plan
    names its repositories, the ready report, protected branches read from the forge (PRs 61 and 62). Its design, a
    proposal for the user to agree on, is `repos-design.md` (plan 159): four steps, each its own plan, all done: a plan

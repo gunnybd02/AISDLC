@@ -228,6 +228,36 @@ class HandoverSessionsTest(unittest.TestCase):
         self.assertIn("Steps 3 (the repository's own documents) and 4 (`system.md` section 4) are done in plan 162: "
                       "the part is done. Next: `map.md`'s next part, Look-back.", section)
 
+    def test_s1_docs_private_plan_164_the_design_of_children_of_other_repositories(self):
+        """s1.docs.private (plan 164): private-harness-design.md says what failed in plan 163 and why, compares the
+        options and recommends one, names the unknowns and their probe, the order and the user's four choices; the map
+        and the handover (rows for plans 163 and 164, item 9) point to it."""
+        design = flat("private-harness-design.md")
+        for part in ("**Status: a proposal for the user to agree on. Plan 164 writes no code.**",
+                     "fatal: could not read Username for 'https://github.com': No such device or address (exit 128)",
+                     "A cloud session gets credentials only for its own repositories",
+                     "| 2026-11-23, 01:04 to 09:09 | Aegis (plans 71, 75, 76) | 3 | works: AISDLC was still public |",
+                     "**Recommended: A.**", "## Unknowns, proven first", "Step 1 proves both with one Haiku session",
+                     "**The store folder's case.**", "## The order of work", "## For the user to decide"):
+            self.assertIn(part, design)
+        self.assertEqual(design.count("(recommended)"), 4)
+        map_ = flat("map.md")
+        self.assertIn("**Children of other repositories** (`private-harness-design.md`, plan 164), a proposal", map_)
+        self.assertIn("First now: **children of other repositories** while AISDLC is private (plan 163 found it)", map_)
+        text = read_handover()
+        row163 = text[text.index("| aegis #7-#9 | Plan 163"):].split("\n")[0]
+        for part in ("`layout.placed` compares names exactly", "the user chose a new `aegis` folder",
+                     "(`fatal: could not read Username`, exit 128)", "close still said delivered",
+                     "release 68cb814", "plan-close copy 216", "the hook joined repodocs' copy (299 rows)"):
+            self.assertIn(part, row163)
+        row164 = text[text.index("| #363 | Plan 164"):].split("\n")[0]
+        for part in ("the parent's own, no children, no code", "`.claude/docs/private-harness-design.md`, a proposal",
+                     "A recommended"):
+            self.assertIn(part, row164)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("9. **Children of other repositories** (found in plan 163)", section)
+        self.assertIn("Next: the user's four choices, then step 1", section)
+
 
 if __name__ == "__main__":
     unittest.main()

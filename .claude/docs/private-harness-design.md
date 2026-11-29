@@ -1,0 +1,109 @@
+# Children of other repositories with a private harness: a design (plan 164)
+
+**Status: a proposal for the user to agree on. Plan 164 writes no code.** Each step of the order below is its own
+plan, approved in its own form. The specs and `system.md` stay the source of truth; this file says how the harness
+gets there. The facts below are read from the code at main 769a192 and from the run of plan 163.
+
+## What happened (plan 163, 2026-11-29)
+Plan 163 was a live test of one Haiku child, `thanks`, in aegis (issue #7, its draft #9, the control pull request #8,
+all in aegis). Its session's only repository was aegis. The environment's setup script stopped at its first line
+that reaches GitHub, the clone of the harness:
+
+```text
+git clone -q --depth 1 https://github.com/gunnybd02/AISDLC "$HOME/.harness"
+fatal: could not read Username for 'https://github.com': No such device or address   (exit 128)
+```
+
+The platform answered "Setup script failed", not recoverable: the session never started, and nothing of the child's
+work exists. Plan 163 forgot the child, skipped its own README step and closed without the child's database (the
+user's Allow).
+
+**Why.** AISDLC is private since about plan 106 (2026-11-24, the user's word), and aegis is public. A cloud session
+gets credentials only for its own repositories, the ones chosen when it starts; the account's link to GitHub does not
+reach further. The setup script runs before Claude starts, so it cannot attach a repository, and it cannot read the
+environment's secrets. So a session whose only repository is not AISDLC cannot clone the private harness.
+
+**Why nothing showed it before.** The ledger's plans with children:
+
+| When | The children's repository | Plans | The clone of AISDLC in the setup |
+|---|---|---|---|
+| 2026-11-19 to 11-21 | AISDLC (unit `probe`) | 13 | works |
+| 2026-11-23, 01:04 to 09:09 | Aegis (plans 71, 75, 76) | 3 | works: AISDLC was still public |
+| 2026-11-23 15:36 to 11-29 | AISDLC (unit `harness`) | 39 | works: AISDLC is the child's own repository |
+| 2026-11-29 07:31 | aegis (plan 163) | 1 | fails |
+
+Every child since AISDLC became private was a child of AISDLC itself. Plan 163 was the first child of another
+repository since then: with AISDLC private, every such child fails the same way.
+
+## What exists today
+| Piece | Today | Where |
+|---|---|---|
+| A child's repository | the card's unit repository, the one `source_url` of `create_session` | `mcp/actions/orchestra.py` (`Spawn`, `source_url`), `utils/orchestra/brief.py` (`create_call`) |
+| The harness in a child | the environment's setup script clones AISDLC into `~/.harness` and runs `install.py` (hooks and the MCP server, loaded when the session starts) | the Default environment, the user's own settings |
+| Where `take` works | the repository that holds the session's folder (`top(os.getcwd())`); a card of `.claude/` files moves to the home's clone | `utils/orchestra/work.py` (`take`), `utils/orchestra/register.py` (`check`) |
+| A clone found by URL | the current folder's clone, the home's clone, the current folder's direct subfolders | `utils/plan/home.py` (`clone_of`) |
+| A repository attached mid-session | `add_repo {owner, repo, access}` gives the session credentials and a clone command; `register_repo_root` loads the clone's documents | the platform's tools; this session attached aegis that way on 2026-11-21 |
+
+## The limits
+- A session starts with one repository: `create_session` takes one `source_url`.
+- A session holds credentials only for its own repositories; the setup script cannot reach a private one that is not.
+- The hooks and the MCP server load when the session starts, so the harness must be installed by the setup script.
+  A harness installed later would leave the child ungated until a restart.
+
+## Options
+| | Option | For | Against |
+|---|---|---|---|
+| **A** | The child starts on the harness's repository (AISDLC) and attaches its unit's repository with `add_repo` (push) at `take` | the setup installs the harness as for every harness child; AISDLC stays private | not proven: `add_repo` in a child nobody watches may ask for a confirmation; `take` gets one more step |
+| B | A public repository holding only the harness's release | children unchanged | the harness's code becomes public, which the user does not want |
+| C | The setup skips a failed clone; the child installs the harness later (from the Drive store) | no new tool | the child runs ungated until a restart (the limits): refused |
+| D | Another environment whose repositories include AISDLC | no harness code | the Default environment offers no such list; whether `create_session` in it gets those credentials is not known; the user keeps two environments |
+
+**Recommended: A.** It keeps AISDLC private and the gates on from the child's first call.
+
+## The design (A)
+1. **Spawn.** A card whose unit's repository is not the harness's own opens its session on the harness's repository
+   (the home clone's origin) instead; the brief names the unit's repository. A harness child is unchanged.
+2. **Take.** Before registration, as the watch of its draft does since plan 106, `take` first answers the
+   `add_repo {owner, repo, access: "push"}` call of the unit's repository, then its clone and `register_repo_root`;
+   it holds the child until `clone_of` finds the clone. Registration and the card plan then work in that clone, not in
+   the session's folder (the harness's).
+3. **`clone_of`** also looks in the folders beside the current repository (`/home/user/<name>`, where a cloud session
+   clones a repository), so a clone made from `/home/user/AISDLC` is found.
+4. **The unit's own documents** (`CLAUDE.md`, `AGENTS.md`) are asked before the card plan, as plan 162 does; the
+   session's folder is the harness's, so Claude Code itself loads only the harness's `CLAUDE.md`.
+5. **The parent** is unchanged: it holds both repositories, and its check and accept read the child's pull request.
+
+## Unknowns, proven first
+- Does `add_repo` with push access work in a child in auto mode, with no person to confirm it?
+- Where does the clone land, and does a push through the session's proxy work after it?
+
+Step 1 proves both with one Haiku session that starts on AISDLC: it attaches aegis with `add_repo` (push), clones
+it, and runs a dry-run push; its answers are recorded. If it is refused or waits for a person, A is set aside and the
+user chooses again.
+
+## Also found in plan 163
+- **The store folder's case.** Drive's `title =` search ignores case and answered the old `Aegis` folder (plans 71
+  to 76); `layout.placed` compares names exactly, so the harness did not take it and asked to make `aegis`. The user
+  chose a new `aegis` folder beside `Aegis`. Fix: match a folder's name without case and take the one Drive shows.
+- **Close's word.** `orchestra.close` said "delivered" for plan 163, whose one child was forgotten and whose one step
+  was skipped.
+
+## The order of work
+1. **Probe** (no code): the Haiku session of the unknowns; its answers go into this file.
+2. **Spawn and take** for another repository (the design's parts 1 to 3): one gate child, since it changes spawn and
+   take.
+3. **Live**: plan 163's card again (aegis `thanks`, Haiku), from its take to the memory join.
+4. **Small fixes**: the store folder's case; close's word for a plan with nothing delivered.
+
+## Risks
+- A child holds credentials for two repositories: its card still limits what it changes, and its pushes go to its
+  unit's branch only, as today.
+- A future platform change could make `add_repo` ask a person: the probe shows today's behaviour; take's hold says
+  plainly when the clone does not come.
+- Each probe or live test costs one cloud session (Haiku, about $0.10 to $0.50).
+
+## For the user to decide
+1. Option A (recommended), or another.
+2. The probe as its own first step (recommended), or straight to step 2.
+3. The store folder's case: match names without case and take the folder Drive shows (recommended), or keep exact names.
+4. Close's word for a plan with nothing delivered: say so plainly (recommended), or leave it.
