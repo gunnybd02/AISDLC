@@ -26,7 +26,7 @@ from harness.utils.shapes import PlanStore, Ticket
 if TYPE_CHECKING:
     from harness.utils.ledger.recorder import Recorder
 
-COPY = re.compile(r"^child-[a-z-]+-(?P<stamp>\d{4}-\d\d-\d\d-\d{4})-\d+\.db\.(?:xz|gz)$")  # layout.short_name of a child
+COPY = re.compile(r"^child-[a-z-]+-(?P<stamp>\d{4}-\d\d-\d\d-\d{4})-(?P<n>\d+)\.db\.(?:xz|gz)$")  # layout.short_name
 SLACK_MS = 60 * 1000  # a copy's name says the minute: one minute of slack against the handback
 WAIVER = re.compile(r"^Close plan (?P<draft>pd-[a-z0-9-]+) without the database of (?P<name>[a-z0-9-]+) "
                     r"\[(?P<code>w[0-9a-f]{12})\]\?$")
@@ -61,6 +61,19 @@ def stamp_ms(stamp: str) -> int:
     return calendar.timegm(time.strptime(stamp, "%Y-%m-%d-%H%M")) * 1000
 
 
+def rank(copy: dict[str, Any]) -> tuple[int, int]:
+    """How new a child copy is: its name's minute, then its copy number (the child ledger counts its copies, so the
+    stop copy of the handback's minute is the newer one; plan 177 kept the handback copy of such a pair).
+
+    Args:
+        copy: a kept or seen copy {fileId, title, at, n}; an older kept one has no n.
+
+    Returns:
+        (its minute in ms, its number), -1 for what it lacks.
+    """
+    return int(copy.get("at", -1)), int(copy.get("n", -1))
+
+
 def child_folders(port: PlanStore, ticket: Ticket) -> dict[str, str]:
     """{Drive id of a child's folder: the child's name} for each child whose whole folder path the hook kept.
 
@@ -82,7 +95,7 @@ def child_folders(port: PlanStore, ticket: Ticket) -> dict[str, str]:
 
 def seen(port: PlanStore, event: Any) -> list[str]:
     """Keep each child copy that a Drive tool's answer shows in a child's folder of this session's delegated plan, on
-    that child's crew entry (the newest by time). The answer is Drive's, read by the hook.
+    that child's crew entry (the newest by rank: its minute, then its number). The answer is Drive's, read by the hook.
 
     Args:
         port: the ledger port.
@@ -106,15 +119,15 @@ def seen(port: PlanStore, event: Any) -> list[str]:
         m = COPY.match(name)
         child = folders.get(parent or (asked.group(1) if asked else "")) if m else None
         if child and child in ticket["crew"]:
-            copy = {"fileId": file_id, "title": name, "at": stamp_ms(m["stamp"])}
-            if copy["at"] >= found.get(child, {}).get("at", -1):
+            copy = {"fileId": file_id, "title": name, "at": stamp_ms(m["stamp"]), "n": int(m["n"])}
+            if rank(copy) > rank(found.get(child, {})):
                 found[child] = copy
 
     def keep(con: sqlite3.Connection, rec: Recorder) -> list[str]:
         fresh, notes = tickets.latest(con, event.session), []
         crew = dict(fresh.get("crew") or {})
         for name, copy in found.items():
-            if copy["at"] > (crew[name].get("stored") or {}).get("at", -1):
+            if rank(copy) > rank(crew[name].get("stored") or {}):
                 crew[name] = {**crew[name], "stored": copy}
                 notes.append(f"Verified in the store: {name}'s database {copy['title']} (Drive file {copy['fileId']}).")
         tickets.save(con, {**fresh, "crew": crew})
