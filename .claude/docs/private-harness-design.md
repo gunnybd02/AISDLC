@@ -157,3 +157,9 @@ ways left, for the user to choose:
 | E | A plan in another repository runs in the parent session, with no children there (it works today from either door: plans 160 and 163's probes) | no new code, nothing public, the gates on | the parent does that work itself: no parallel children for other repositories |
 | B | A public repository holding only the harness's release | children of any repository work as before | the harness's code becomes public |
 | P | AISDLC public again, as it was until plan 106 | nothing to build | all of AISDLC becomes public |
+
+**Then (plan 169).** The user chose to focus on the sessions they guide, and to leave children of other
+repositories for later (the subagent-lanes design, plan 168, is paused). A session the user guides starts on
+AISDLC, where its harness runs, and attaches another repository only with the user's own Allow: `add_repo` is the
+rule `repo.attach` (`gear/translate/repos.py`), asked each time. The allow rule of plan 166 is out of
+`.claude/settings.json`: it did nothing for children and it skipped Claude Code's own prompt.

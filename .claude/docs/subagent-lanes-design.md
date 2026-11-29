@@ -4,6 +4,10 @@
 plan, approved in its own form. The specs and `system.md` stay the source of truth; this file says how the harness
 gets there. The facts below are read from the code at main 37cb377 and from the probe of 2026-11-29.
 
+**Paused by the user (2026-11-29, after plan 168):** the focus now is the sessions the user guides (plan 169:
+they attach another repository only with the user's Allow); orchestra children stay as they are, for AISDLC cards.
+The four choices below wait until the user takes this up again.
+
 ## Why
 With AISDLC private, a child session cannot work in another repository: a new session holds a login for its one
 repository only, so its setup cannot clone the harness (plan 163), and in a child nobody watches Claude Code's
