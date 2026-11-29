@@ -369,7 +369,28 @@ class HandoverSessionsTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("11. **Sessions the user guides** (the user's focus after plan 168)", section)
-        self.assertIn("Next: a small plan in aegis by this session, with no children, from edit to `plan.merge`", section)
+        self.assertIn("Plan 170 proved the whole way in aegis", section)  # the small plan named next in plan 169
+
+    def test_s3_docs_small_plans_170_and_171_the_aegis_proof_and_the_two_small_fixes(self):
+        """s3.docs.small (plan 171): the design marks the two small fixes done; the handover's rows record plan 170
+        (aegis #10, edit to merge) with plan 169's live prompt, and plan 171; item 11 names what is not proven yet."""
+        self.assertIn("**Both done in plan 171:** `layout.placed` matches the name Drive shows to an asked name without "
+                      "case", flat("private-harness-design.md"))
+        text = read_handover()
+        row170 = text[text.index("| aegis #10 | Plan 170"):].split("\n")[0]
+        for part in ("`cli verify` ran aegis's own 4 tests green", "`step_done` committed 829b32e",
+                     "aegis #10 was merged by `plan.merge` at 9de9b4c", "plan-close copy 229",
+                     "release 91b3bad", "plan-close copy 228", "(`decision: ask`, rule `repo.attach`)",
+                     "the user saw Claude Code's prompt and allowed it"):
+            self.assertIn(part, row170)
+        row171 = text[text.index("| #373 | Plan 171"):].split("\n")[0]
+        for part in ("`layout.placed` takes a store folder Drive shows in another case for the asked name",
+                     "says the plan \"is closed with nothing delivered\" and keeps it as abandoned",
+                     "a forgotten child with an own step done still closes delivered"):
+            self.assertIn(part, row171)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Plan 171 made the two small fixes. Not proven yet: the same in a private repository other than "
+                      "AISDLC.", section)
 
 
 if __name__ == "__main__":
