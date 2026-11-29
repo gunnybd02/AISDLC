@@ -8,7 +8,8 @@ a child's keyboard, and only the orchestrator merges:
   would ask (gear/decide/arbiter.py IN_PLACE_OF_ASK), and then the child is told to go on instead of waiting;
 - child.waiting: after its handback or a question a child changes nothing (an edit, a commit, a push, a step, another
   handback or question) until a valid order of its parent arrives (utils/orchestra/orders.py);
-- child.stopped: after a stop order only its ledger export, its upload and reading pass.
+- child.stopped: after a stop order only its ledger export (by the MCP tool or by the shell door: plan 173), its
+  upload and reading pass.
 The port's child_role (() -> the session's ChildRole or None) says whether the session is a child; it is read for every
 call before it runs (one read of the session's ticket); child_wait (() -> "", "waiting" or "stopped") says whether it
 waits for an order or was stopped (orders.wait_of)."""
@@ -16,9 +17,11 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from harness.gear.translate.git import PYTHONS, harness_cli
 from harness.gear.translate.git_rules import push_parts
 from harness.utils.contracts import RULE_ACTIONS, Event, Translator
 from harness.utils.shapes import Facts
+from harness.utils.shell import words
 
 MERGES = ("merge", "pull", "rebase")
 EDITS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
@@ -64,6 +67,31 @@ def what_of(event: Event) -> str:
     return f"{event.tool} {word}".strip()
 
 
+def door_action(command: str) -> str:
+    """The harness action a shell line runs through the shell door, when that is all it runs: read whole, its commands
+    are cd (one fixed folder) and then python3 <core>/anchor.py cli tool run <block> <action> [args], with no
+    redirection and no word the shell makes when it runs.
+
+    Args:
+        command: the Bash command line.
+
+    Returns:
+        "<block>.<action>"; "" for any other line.
+    """
+    line = words.read(command)
+    if line.unread or not line.commands:
+        return ""
+    *before, last = line.commands
+    if any(c.name != "cd" or len(c.args) != 1 or c.redirects or c.args[0].dynamic for c in before):
+        return ""
+    texts = [w.text for w in last.words]
+    if last.redirects or last.env or any(w.dynamic for w in last.words) or words.program(last.name) not in PYTHONS \
+            or not harness_cli(texts[1:]):
+        return ""
+    rest = texts[next(i for i, t in enumerate(texts) if t.lower().endswith("anchor.py")) + 1:]
+    return f"{rest[3]}.{rest[4]}" if len(rest) >= 5 and rest[:3] == ["cli", "tool", "run"] else ""
+
+
 def change_of(event: Event, git_actions: list[dict[str, Any]], stopped: bool = False) -> str:
     """What a call would change that a waiting child may not: an edit, a commit or push, a harness step; for a stopped
     child also any shell command and any harness write but the ledger export.
@@ -86,6 +114,8 @@ def change_of(event: Event, git_actions: list[dict[str, Any]], stopped: bool = F
     moved = [a["sub"] for a in git_actions if a.get("sub") in ("commit", "push")]
     if moved:
         return f"git {moved[0]}"
+    if stopped and event.tool == "Bash" and door_action(str(event.input.get("command") or "")) in STOPPED_FREE:
+        return ""  # the shell door of the one write a stopped child still makes
     return what_of(event) if stopped and event.tool in ("Bash", "PowerShell") else ""
 
 
