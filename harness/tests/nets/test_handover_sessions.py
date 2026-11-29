@@ -316,11 +316,39 @@ class HandoverSessionsTest(unittest.TestCase):
             self.assertIn(part, design)
         text = read_handover()
         row = text[text.index("| #368-#370 | Plan 167"):].split("\n")[0]
-        for part in ("`addrepo2` (Haiku, #370, $0.36, not sent back)", "refused again by the auto-mode classifier",
-                     "`automode-blocked`", "release 65bc700", "plan-close copy 224"):
+        for part in ("`addrepo2` (Haiku, #370, $0.48, not sent back)", "refused again by the auto-mode classifier",
+                     "`automode-blocked`", "release 65bc700", "plan-close copy 224"):  # $0.48: set right in plan 168
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
-        self.assertIn("so A2 does not work either. Next: the user chooses among E, B and P", section)
+        self.assertIn("so A2 does not work either.", section)  # the user's choice after it: item 10, plan 168
+
+    def test_s1_docs_lanes_plan_168_the_design_of_subagent_lanes(self):
+        """s1.docs.lanes (plan 168): subagent-lanes-design.md names why, the lane, what exists with the probe's facts,
+        the limits, the design, the unknowns, the order and the user's four choices; the map and the handover (row
+        #371, plan 167's cost set right, item 10) point to it."""
+        design = flat("subagent-lanes-design.md")
+        for part in ("**Status: a proposal for the user to agree on. Plan 168 writes no code.**",
+                     "**subagents inside the parent session**",
+                     "| Folder | its own clone of the card's repository, made by the harness under `/home/user/lanes/p<N>-<name>`",
+                     "**The probe of 2026-11-29 11:23.**", "**under the parent's session id**",
+                     "**each with the agent empty**", "One level: a subagent cannot start subagents of its own.",
+                     "**`orchestra.lane {name}`**", "## Unknowns, proven first", "## The order of work",
+                     "## For the user to decide"):
+            self.assertIn(part, design)
+        self.assertEqual(design.count("(recommended)"), 4)
+        map_ = flat("map.md")
+        self.assertIn("**Subagent lanes** (`subagent-lanes-design.md`, plan 168), a proposal", map_)
+        self.assertIn("the user chose **subagent lanes** instead", map_)
+        text = read_handover()
+        row = text[text.index("| #371 | Plan 168"):].split("\n")[0]
+        for part in ("the parent's own, no children, no code", "`.claude/docs/subagent-lanes-design.md`, a proposal",
+                     "under the parent's session id, the agent empty", "release 5cdbe16", "plan-close copy 226",
+                     "the hook joined addrepo2's copy (375 rows)", "its cost at archive was $0.48"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("10. **Subagent lanes** (the user's choice after plan 167)", section)
+        self.assertIn("Next: the user's four choices, then step 1 (who: the subagent's id read from the hook input)",
+                      section)
 
 
 if __name__ == "__main__":
