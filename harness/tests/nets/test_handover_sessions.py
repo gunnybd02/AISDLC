@@ -286,7 +286,7 @@ class HandoverSessionsTest(unittest.TestCase):
         """s1.settings.allow-add-repo (plan 166): .claude/settings.json allows exactly add_repo beside its four
         unchanged hooks; the design and the handover's row (#367) and item 9 say why and name the probe next."""
         settings = json.loads((HANDOVER.parent.parent / "settings.json").read_text(encoding="utf-8"))
-        self.assertEqual(settings["permissions"], {"allow": ["mcp__claude-code-remote__add_repo"]})
+        self.assertNotIn("permissions", settings)  # plan 169 took the allow rule of plan 166 out again
         self.assertEqual(sorted(settings["hooks"]), ["PostToolUse", "PreToolUse", "Stop", "UserPromptSubmit"])
         for event, hooks in settings["hooks"].items():
             self.assertEqual(hooks[0]["hooks"][0]["command"], 'python3 "$CLAUDE_PROJECT_DIR/anchor.py" hook --project',
@@ -347,8 +347,29 @@ class HandoverSessionsTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("10. **Subagent lanes** (the user's choice after plan 167)", section)
-        self.assertIn("Next: the user's four choices, then step 1 (who: the subagent's id read from the hook input)",
-                      section)
+        self.assertIn("a proposal, paused by the user after plan 168", section)  # its four choices wait (plan 169)
+
+    def test_s2_settings_no_allow_plan_169_sessions_the_user_guides_attach_only_with_their_allow(self):
+        """s2.settings.no-allow (plan 169): the harness settings allow nothing beside their four hooks; the designs,
+        the map and the handover (row #372, item 11) say that add_repo asks the user and that lanes are paused."""
+        settings = json.loads((HANDOVER.parent.parent / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(settings), ["hooks"])
+        self.assertEqual(sorted(settings["hooks"]), ["PostToolUse", "PreToolUse", "Stop", "UserPromptSubmit"])
+        self.assertIn("**Then (plan 169).** The user chose to focus on the sessions they guide",
+                      flat("private-harness-design.md"))
+        self.assertIn("**Paused by the user (2026-11-29, after plan 168):**", flat("subagent-lanes-design.md"))
+        map_ = flat("map.md")
+        self.assertIn("a proposal; paused by the user (plan 169)", map_)
+        self.assertIn("attaches another repository only with the user's Allow (`repo.attach`)", map_)
+        text = read_handover()
+        row = text[text.index("| #372 | Plan 169"):].split("\n")[0]
+        for part in ("its gate said allow, no rules", "`gear/translate/repos.py` (`RepoCalls`)",
+                     "the rule `repo.attach` asks the user each time", "The allow rule is out of `.claude/settings.json`",
+                     "release 3b447e5", "plan-close copy 227"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("11. **Sessions the user guides** (the user's focus after plan 168)", section)
+        self.assertIn("Next: a small plan in aegis by this session, with no children, from edit to `plan.merge`", section)
 
 
 if __name__ == "__main__":
