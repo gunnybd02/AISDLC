@@ -8,6 +8,7 @@ import unittest
 from harness.assemble.engine.cli_install import install
 from harness.assemble.engine.ports import LedgerPort
 from harness.utils.gateway.release import build, publish
+from harness.utils.plan import skills
 from harness.tests import anchor_of, tree
 from harness.tests.e2e import copy_tree, git_repo, run
 
@@ -36,7 +37,11 @@ class OneCoreTest(unittest.TestCase):
         return self.hook(home, "PreToolUse", "Write", {"file_path": str(self.repo / "a.py"), "content": "X = 2\n"},
                          project)
 
-    def present(self, home):
+    def present(self, home, via=None, project=True):
+        """Present a plan from home's server, after the session read the skills of the table through the hook of via
+        (the core that records; home by default), the project's hook or the user's (project=False)."""
+        for name in skills.needed(True, True):
+            self.hook(via or home, "PostToolUse", "Skill", {"skill": name}, project=project)
         code, out, err = run(anchor_of(home), call("plan", "plan_present", PLAN),
                              args=("mcp_server", "--project"), env=self.env, cwd=self.repo)
         self.assertEqual(code, 0, err)
@@ -57,7 +62,7 @@ class OneCoreTest(unittest.TestCase):
         code, out, _ = self.write(core, project=False)  # the core's own hook, as the user's settings run it
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "deny")
         self.hook(core, "UserPromptSubmit", "", {}, project=False)
-        self.assertIn("is waiting for the user's approval", self.present(self.clone))  # the copy's .mcp.json entry
+        self.assertIn("is waiting for the user's approval", self.present(self.clone, core, False))  # the copy's entry
         self.assertEqual(len(LedgerPort(core).waiting()), 1)  # the plan is in the core's ledger
         self.assertFalse((self.clone / "state" / "harness.db").exists())  # the copy keeps none
 
@@ -67,7 +72,7 @@ class OneCoreTest(unittest.TestCase):
         code, out, _ = self.write(self.clone, project=False)
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "deny")
         self.hook(self.clone, "UserPromptSubmit", "", {}, project=False)
-        self.assertIn("is waiting for the user's approval", self.present(self.clone))  # its own server, no hand-over
+        self.assertIn("is waiting for the user's approval", self.present(self.clone, project=False))  # its own server
 
     def test_settings_that_name_no_harness_leave_the_repository_copy_the_core(self):
         for text in ("[1]", "{not json", json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command":

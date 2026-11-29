@@ -10,7 +10,7 @@ from harness.utils.contracts import ActionContext, ActionError, McpAction, READ,
 from harness.utils.forge import ready
 from harness.utils.forge.protection import forge_off
 from harness.utils.orchestra import child, crew
-from harness.utils.plan import desk, home, tickets
+from harness.utils.plan import desk, home, skills, tickets
 from harness.utils.plan import render, testlayout
 from harness.utils.plan.item_checks import repo_key
 from harness.utils.plan.ship import ShipError, plan_merge
@@ -181,6 +181,10 @@ class PlanPresent(McpAction):
         if problems:
             raise ActionError(NOT_KEPT + "; ".join(problems))
         items["root"] = root_of(items)  # the project's folder, or the harness home for harness files
+        unread = skills.refusal(ctx.ports["plans"], sid, skills.needed(home.is_harness(items["root"]),
+                                                                       bool(items.get("children"))), "present a plan")
+        if unread:
+            raise ActionError(NOT_KEPT + unread)
         bind_repo(items)
         layout_check(items)
         plan_id, rev, _ = ctx.ports["plans"].present(items, sid=sid)

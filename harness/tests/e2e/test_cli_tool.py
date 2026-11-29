@@ -25,6 +25,8 @@ class CliToolTest(unittest.TestCase):
 
     def shell(self, *words):
         """The model's shell line for the tool door: the hook sees it first, then it runs in the repository."""
+        if words[:3] == ("run", "plan", "plan_present"):
+            self.flow.read_skills()
         line = shlex.join(["python3", self.boot, "cli", "tool", *words])
         decision = self.flow.decision("Bash", {"command": line, "description": "harness tool"})
         code, out, err = run(anchor_of(self.claude_dir), args=("cli", "tool", *words), cwd=self.repo)
