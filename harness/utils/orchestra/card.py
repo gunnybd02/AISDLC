@@ -13,6 +13,7 @@ from typing import Any
 
 from harness.utils.forge.sessions import DEFAULT_TYPE, MODELS
 from harness.utils.plan import tickets
+from harness.utils.plan.home import DOCS
 from harness.utils.plan.item_checks import STANDALONE, one_line, path_problems, strings
 from harness.utils.shapes import Card, ChildGrant, PlanItems, PlanStore
 
@@ -28,7 +29,6 @@ FILLER = frozenset(
     "success successful successfully green and be to should must was now".split())
 WORD = re.compile("[A-Za-z0-9\u00c0-\u1ef9]+")
 USER_FILES = ("claude.md", "claude.local.md", ".mcp.json", "agents.md", "anchor.py")  # the user's word, never a card's
-DOCS = ".claude/docs/"
 NO_CASE = ("names no real case: say what the user or a test sees (an input and its result)")
 
 

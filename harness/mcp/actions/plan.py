@@ -35,9 +35,20 @@ def root_of(items: PlanItems) -> str:
     """
     here = os.getcwd().replace("\\", "/")
     repos = items.get("repos") or {}
-    if not repos or not any(str(f).startswith(HARNESS_FILES) for f in items.get("files") or []):
+    if not repos:
         return here
-    return home.home_clone(spec.get("url", "") for spec in repos.values()) or here
+    urls = [spec.get("url", "") for spec in repos.values()]
+    if any(str(f).startswith(HARNESS_FILES) for f in items.get("files") or []):
+        found = home.home_clone(urls)
+        if found:
+            return found
+    # one plan works in one repository: the current folder's clone when it is one of them, else the first found
+    found = home.here_clone(urls) or next((c for c in (home.clone_of(u) for u in urls) if c), None)
+    if found is None:
+        raise ActionError(NOT_KEPT + f"no clone of {urls[0]} found here (the home's clone, {here} and its subfolders): "
+                          f"attach it with add_repo (the user approves), clone it into {here} with the clone command "
+                          f"the add_repo answer gives, then present the plan again")
+    return found
 
 
 def layout_check(items: PlanItems) -> None:
@@ -173,7 +184,7 @@ class PlanPresent(McpAction):
         bind_repo(items)
         layout_check(items)
         plan_id, rev, _ = ctx.ports["plans"].present(items, sid=sid)
-        lines = ready.report(items.get("repos"), None if forge_off() else ctx.ports["github"])
+        lines = ready.report(items.get("repos"), None if forge_off() else ctx.ports["github"], home.clone_of)
         return answer("\n".join([render.head(items, plan_id, rev)] + lines), items, plan_id, rev)
 
 

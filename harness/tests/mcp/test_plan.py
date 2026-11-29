@@ -218,7 +218,8 @@ class RepoBindingTest(unittest.TestCase):
     def test_a_plan_whose_folder_is_in_none_of_its_repos_is_refused(self):
         result = self.present({"web": {"url": "https://github.com/acme/web", "verify": ["npm", "test"]}})
         self.assertTrue(result.is_error)
-        self.assertIn("is in none of the plan's repos (its origin is https://github.com/acme/shop.git)", result.text)
+        self.assertIn("no clone of https://github.com/acme/web found here", result.text)
+        self.assertIn("add_repo", result.text)
 
     def test_a_plan_with_tests_needs_the_test_command_of_its_repo(self):
         result = self.present({"shop": {"url": "https://github.com/acme/shop"}})
@@ -228,7 +229,7 @@ class RepoBindingTest(unittest.TestCase):
     def test_the_ready_report_shows_the_forge_off_and_the_plan_is_kept(self):
         result = self.present({"shop": {"url": "https://github.com/acme/shop", "verify": ["npm", "test"]}})
         self.assertFalse(result.is_error, result.text)
-        self.assertIn("\nReady: shop | not checked (the forge is off)\n", result.text)
+        self.assertIn("\nReady: shop | not checked (the forge is off) | clone ", result.text)
 
     def test_an_unreachable_forge_is_reported_and_the_plan_is_still_kept(self):
         def down(method, path):
