@@ -14,6 +14,7 @@ from harness.utils.plan.item_checks import repo_key
 
 HOME_ENV = "HARNESS_HOME"  # the harness home the server runs for (its .claude folder)
 HOME_FILES = ".claude/"  # the home's own files: agent files, committed only in the home's clone
+DOCS = ".claude/docs/"  # the only part of the home's files a card may change (utils/orchestra/card.py)
 
 
 def needs_home(files: Iterable[str]) -> bool:
@@ -43,6 +44,40 @@ def origin_of(folder: str) -> str:
         return ""
 
 
+def clone_of(url: str, home_only: bool = False) -> Optional[str]:
+    """The clone of a repository, found by URL: the first folder whose origin names the same owner and name. It looks
+    in the harness home's clone, then the server's folder, then that folder's direct subfolders (where a cloud session
+    clones a repository: /home/user/<name>).
+
+    Args:
+        url: the repository URL (any form: https, .git, a token in it).
+        home_only: look in the harness home's clone only (home_clone).
+
+    Returns:
+        The clone's root; None when no folder holds a clone of it (or the URL has no owner/name).
+    """
+    key = repo_key(url)
+    if not key:
+        return None
+    home = os.environ.get(HOME_ENV, "").strip()
+    folders = [home] if home else []
+    if not home_only:
+        here = os.getcwd()
+        try:
+            subs = sorted(e.path for e in os.scandir(here) if e.is_dir() and not e.name.startswith("."))
+        except OSError:
+            subs = []
+        folders += [here, *subs]
+    seen: set[str] = set()
+    for folder in folders:
+        clone = top(folder)
+        if clone and clone not in seen:
+            seen.add(clone)
+            if repo_key(origin_of(clone)) == key:
+                return clone
+    return None
+
+
 def home_clone(urls: Iterable[str]) -> Optional[str]:
     """The harness home's clone when its origin is one of urls: the folder where harness files may be committed.
 
@@ -52,8 +87,4 @@ def home_clone(urls: Iterable[str]) -> Optional[str]:
     Returns:
         The clone's root; None when no home is set, the home is in no clone, or its origin is none of urls.
     """
-    home = os.environ.get(HOME_ENV, "").strip()
-    clone = top(home) if home else None
-    origin = origin_of(clone) if clone else ""
-    keys = {repo_key(u) for u in urls} - {""}  # a URL with no owner/name matches nothing
-    return clone if repo_key(origin) in keys else None
+    return next((c for c in (clone_of(u, home_only=True) for u in urls) if c), None)

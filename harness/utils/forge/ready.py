@@ -55,16 +55,23 @@ def ready_line(name: str, spec: dict[str, Any], call: Optional[Call]) -> str:
     return f"{head} | reachable yes | base {base} exists | {issues} | {base} {guarded}"
 
 
-def report(repos: Any, call: Optional[Call]) -> list[str]:
+def report(repos: Any, call: Optional[Call], find: Optional[Callable[[str], Optional[str]]] = None) -> list[str]:
     """The ready line of each repo of a plan.
 
     Args:
         repos: the plan's repos item ({name: spec}); anything else has none.
         call: call(method, path) of GitHub REST; None when the forge is off.
+        find: find(url) -> the repository's clone or None (home.clone_of); when given, each line ends with the clone
+            it found, or none. A report only: a missing clone never changes the line's other facts.
 
     Returns:
         One line per repo, in the plan's order.
     """
     if not isinstance(repos, dict):
         return []
-    return [ready_line(name, spec, call) for name, spec in repos.items() if isinstance(spec, dict)]
+    lines = []
+    for name, spec in repos.items():
+        if isinstance(spec, dict):
+            line = ready_line(name, spec, call)
+            lines.append(line if find is None else f"{line} | clone {find(str(spec.get('url') or '')) or 'none'}")
+    return lines
