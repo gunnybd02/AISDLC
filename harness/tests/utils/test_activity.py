@@ -23,8 +23,8 @@ class ActivityTest(unittest.TestCase):
         self.repo = git_repo(self, {"a.py": "X = 1\n"})
         self.port = LedgerPort(self.claude_dir)
 
-    def run_event(self, kind, tool="", tool_input=None, sid="s1"):
-        return build_runner(self.claude_dir).run(Event(kind, tool, tool_input or {}, sid, str(self.repo)))
+    def run_event(self, kind, tool="", tool_input=None, sid="s1", agent=""):
+        return build_runner(self.claude_dir).run(Event(kind, tool, tool_input or {}, sid, str(self.repo), agent=agent))
 
     def rows(self, sql):
         return [tuple(r[k] for k in r.keys()) for r in self.port.rows(sql)]
@@ -42,6 +42,22 @@ class ActivityTest(unittest.TestCase):
         self.assertIn(f'"decision": "{word}"', self.rows("SELECT attrs FROM pl_spans WHERE kind = 'gate' ORDER BY rowid")[0][0])
         decisions = self.rows("SELECT tool, verdict FROM act_rule_decisions WHERE verdict = '%s'" % word)
         self.assertEqual(decisions, [("Write", word)])  # each finding with the word Claude Code was given
+
+    def test_s2_ledger_agent_kept_a_subagents_calls_name_it(self):
+        """s2.ledger.agent-kept (plan 194): a subagent's call keeps its agent on its tool-call, rule-decision and
+        skill-load rows; the same calls of the main agent keep an empty one."""
+        write = {"file_path": str(self.repo / "a.py"), "content": "X = 2\n"}
+        for agent in ("a1b2c3", ""):
+            self.run_event("PreToolUse", "Write", write, agent=agent)  # refused: no plan, so its findings are kept
+            self.run_event("PostToolUse", "Skill", {"skill": "work"}, agent=agent)
+        self.assertEqual(self.rows("SELECT agent, tool FROM act_tool_calls ORDER BY rowid"),
+                         [("a1b2c3", "Write"), ("", "Write")])
+        by = {a: self.rows(f"SELECT rule, verdict FROM act_rule_decisions WHERE agent = '{a}' ORDER BY rowid")
+              for a in ("a1b2c3", "")}
+        self.assertTrue(by["a1b2c3"])
+        self.assertEqual(by["a1b2c3"], by[""])
+        self.assertEqual(self.rows("SELECT agent, skill, via FROM act_skill_loads ORDER BY rowid"),
+                         [("a1b2c3", "work", "tool"), ("", "work", "tool")])
 
     def test_a_run_of_a_harness_action_is_recorded_under_its_block_and_action(self):
         event = Event("PreToolUse", activity.RUN_TOOL, {"block": "plan", "action": "plan_show", "args": {"plan": "x"}}, "s1", "/w")

@@ -327,15 +327,15 @@ class HandoverSessionsTest(unittest.TestCase):
         the limits, the design, the unknowns, the order and the user's four choices; the map and the handover (row
         #371, plan 167's cost set right, item 10) point to it."""
         design = flat("subagent-lanes-design.md")
-        for part in ("**Status: a proposal for the user to agree on. Plan 168 writes no code.**",
+        for part in ("**Status: agreed by the user on 2026-11-30, in building.**",
                      "**subagents inside the parent session**",
                      "| Folder | its own clone of the card's repository, made by the harness under `/home/user/lanes/p<N>-<name>`",
                      "**The probe of 2026-11-29 11:23.**", "**under the parent's session id**",
                      "**each with the agent empty**", "One level: a subagent cannot start subagents of its own.",
                      "**`orchestra.lane {name}`**", "## Unknowns, proven first", "## The order of work",
-                     "## For the user to decide"):
+                     "## The user's choices (2026-11-30)"):  # plan 194: the four choices were made
             self.assertIn(part, design)
-        self.assertEqual(design.count("(recommended)"), 4)
+        self.assertIn("4. If Claude Code names no subagent: the folder fallback.", design)
         map_ = flat("map.md")
         self.assertIn("**Subagent lanes** (`subagent-lanes-design.md`, plan 168), a proposal", map_)
         self.assertIn("the user chose **subagent lanes** instead", map_)
@@ -347,7 +347,7 @@ class HandoverSessionsTest(unittest.TestCase):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
         self.assertIn("10. **Subagent lanes** (the user's choice after plan 167)", section)
-        self.assertIn("a proposal, paused by the user after plan 168", section)  # its four choices wait (plan 169)
+        self.assertIn("paused by the user after plan 168 and taken up again on 2026-11-30", section)  # plan 194
 
     def test_s2_settings_no_allow_plan_169_sessions_the_user_guides_attach_only_with_their_allow(self):
         """s2.settings.no-allow (plan 169): the harness settings allow nothing beside their four hooks; the designs,
@@ -357,7 +357,8 @@ class HandoverSessionsTest(unittest.TestCase):
         self.assertEqual(sorted(settings["hooks"]), ["PostToolUse", "PreToolUse", "Stop", "UserPromptSubmit"])
         self.assertIn("**Then (plan 169).** The user chose to focus on the sessions they guide",
                       flat("private-harness-design.md"))
-        self.assertIn("**Paused by the user (2026-11-29, after plan 168):**", flat("subagent-lanes-design.md"))
+        self.assertIn("Paused by the user on 2026-11-29 after plan 168, taken up again on 2026-11-30",
+                      flat("subagent-lanes-design.md"))
         map_ = flat("map.md")
         self.assertIn("a proposal; paused by the user (plan 169)", map_)
         self.assertIn("attaches another repository only with the user's Allow (`repo.attach`)", map_)

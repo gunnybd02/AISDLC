@@ -2,7 +2,7 @@
 repository with AISDLC public, and what its run found."""
 import unittest
 
-from harness.tests.nets.test_handover import read_handover, what_comes_next
+from harness.tests.nets.test_handover import HANDOVER, read_handover, what_comes_next
 
 
 class HandoverReposTest(unittest.TestCase):
@@ -279,6 +279,32 @@ class HandoverReposTest(unittest.TestCase):
         section = " ".join(what_comes_next(text).split())
         self.assertIn("The fresh session's plan proved live that a fresh ledger's number carries on from the store; plan "
                       "192 made the harness make a plan's branch", section)
+
+    def test_s3_docs_lanes_who_194(self):
+        """s3.docs.lanes-who (plan 194): the lanes design holds the user's choices of 2026-11-30; the handover's rows
+        record plan 193 and plan 194; item 10 points at step 2."""
+        design = " ".join((HANDOVER.parent / "subagent-lanes-design.md").read_text(encoding="utf-8").split())
+        for part in ("**Status: agreed by the user on 2026-11-30, in building.**", "| `orchestra session` |",
+                     "| `orchestra own` |", "carries `agent_id` and `agent_type`", "4. If Claude Code names no "
+                     "subagent: the folder fallback.", "3. Lanes at once: set per plan by the user"):
+            self.assertIn(part, design)
+        self.assertNotIn("## For the user to decide", design)
+        map_ = " ".join((HANDOVER.parent / "map.md").read_text(encoding="utf-8").split())
+        self.assertIn("Since plan 194 the ledger's `agent` names a subagent's calls", map_)
+        self.assertIn("it is built as a second mode beside the child sessions, `orchestra own`", map_)
+        text = read_handover()
+        row193 = text[text.index("| aegis #37-#42 | Plan 193"):].split("\n")[0]
+        for part in ("The form's one Approve covered both children's cards", "`planof` (aegis #41, $0.20)",
+                     "`kidsof` (aegis #42, $0.30)", "refused while they ran (`merge-children-running`, live)",
+                     "its ledger is lost", "Not proven live: joins at once"):
+            self.assertIn(part, row193)
+        row194 = text[text.index("| #388 | Plan 194"):].split("\n")[0]
+        for part in ("`Event.agent` is read from the hook input's `agent_id`",
+                     "`act_tool_calls`, `act_rule_decisions` and `act_skill_loads`", "(`orchestra session`, "
+                     "`orchestra own`)"):
+            self.assertIn(part, row194)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Step 1, who made each call, is plan 194 (row #388). Next: step 2, a plan per agent.", section)
 
 
 if __name__ == "__main__":
