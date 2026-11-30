@@ -115,6 +115,27 @@ class HandoverReposTest(unittest.TestCase):
         self.assertIn("Plan 181 saw it live: accept closed the child's issue, the close waited for the stop copy, and "
                       "the stop copy's plan row joined the memory with no clash.", section)
 
+    def test_s1_docs_live_183(self):
+        """s1.docs.live-183 (plan 184): the rows of plan 182 (the handover row of 181) and plan 183 (the close ended a
+        forgotten child's issue, its pull request and an empty plan's control pull request live, from the hook; the
+        forgotten child woke when its pull request closed); item 11 says what plan 183 saw."""
+        text = read_handover()
+        row182 = text[text.index("| #378 | Plan 182"):].split("\n")[0]
+        for part in ("docs only", "the row of plan 181", "there is no plan 180"):
+            self.assertIn(part, row182)
+        row183 = text[text.index("| aegis #26-#28 | Plan 183"):].split("\n")[0]
+        for part in ("`wave` (Haiku, aegis #28, $0.11, never merged)", "its card had `gate: true`",
+                     "\"wave touches a gate", "after forget, issue #26 and pull request #28 were still open",
+                     "closed at 01:45:57 with the reason not planned", "#28 closed, not merged",
+                     "control #27 closed, not merged", "kept as abandoned", "from the hook",
+                     "it joined the memory (150 rows, no clash)", "plan-close copy 249",
+                     "forget sends no stop order", "woke when its pull request was closed",
+                     "release 608351d", "plan-close copy 247"):
+            self.assertIn(part, row183)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Plan 183 saw the close end a forgotten child's issue (not planned) and its pull request, and the "
+                      "control pull request of a plan closed with nothing delivered.", section)
+
 
 if __name__ == "__main__":
     unittest.main()
