@@ -73,6 +73,29 @@ class HandoverReposTest(unittest.TestCase):
                       "same: a card cannot choose the door, and the shell door stays proven by its unit test only.",
                       section)
 
+    def test_s6_docs_remaining_plan_179(self):
+        """s6.docs.remaining (plan 179): the handover row and item 11 say what the fixes do; the orchestrate skill
+        names accept's issue close, forget's wait, the stop-copy wait and orchestra.tidy; the store skill ledger.rejoin."""
+        from pathlib import Path
+        text = read_handover()
+        row = text[text.index("| #377 | Plan 179"):].split("\n")[0]
+        for part in ("16 copies had 16 clashes", "`mem_plan_ids`", "`ledger.rejoin` keeps the old memory aside",
+                     "accept closes the child's issue as completed", "forget closes nothing at once",
+                     "`orchestra.tidy` lists the old harness issues and drafts in groups",
+                     "waits up to 10 minutes for the child's stop copy", "release 1489578", "plan-close copy 243"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Plan 179 keeps each child's plan rows in the memory (ledger.rejoin repairs the copies joined "
+                      "before), closes each child's issue at accept, gives orchestra.tidy for the old issues and drafts, "
+                      "and makes the close wait for the stop copy.", section)
+        docs = Path(__file__).resolve().parents[2] / "mcp" / "skill_docs"
+        orchestrate = " ".join((docs / "orchestrate" / "SKILL.md").read_text(encoding="utf-8").split())
+        for part in ("closes the child's issue as completed (plan 179)", "it closes nothing at once",
+                     '"its stop copy is not in the store yet"', 'run("orchestra", "tidy", {"repos": ["owner/name"]})'):
+            self.assertIn(part, orchestrate)
+        store = " ".join((docs / "store" / "SKILL.md").read_text(encoding="utf-8").split())
+        self.assertIn('run("ledger", "rejoin", {"files": [{"fileId", "title"}]})', store)
+
 
 if __name__ == "__main__":
     unittest.main()
