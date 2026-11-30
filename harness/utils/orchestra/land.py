@@ -158,6 +158,22 @@ def posted(stop: str) -> bool:
     return stop.startswith("The signed order")
 
 
+def waiting(ticket: Ticket) -> list[str]:
+    """The children of the ticket's plan neither merged nor forgotten. The close waits for them, and so does plan.merge
+    of the parent's own pull request (plan 191): each child's handback review lands on the control pull request, and
+    merging it ends the watch that review wakes.
+
+    Args:
+        ticket: the parent's ticket.
+
+    Returns:
+        Their names, in the plan's order; [] for a plan with no children.
+    """
+    team = ticket.get("crew") or {}
+    return [c["name"] for c in (ticket.get("plan") or {}).get("children") or []
+            if not team.get(c["name"], {}).get(MERGED) and team.get(c["name"], {}).get("state") not in GONE]
+
+
 def close(port: PlanStore, sid: str, folder: str = "", into: str = "",
           github: Optional[Callable[..., Any]] = None) -> str:
     """End the delegated plan: every child merged (accept) or forgotten, the parent's own files committed, and, with a
@@ -185,10 +201,9 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "",
     if plan is None:
         raise ReviewError("no delegated plan is in force in this session")
     team = ticket.get("crew") or {}
-    waiting = [c["name"] for c in plan["children"]
-               if not team.get(c["name"], {}).get(MERGED) and team.get(c["name"], {}).get("state") not in GONE]
-    if waiting:
-        raise ReviewError(f"these children are neither merged nor forgotten: {', '.join(waiting)}; check and accept "
+    running = waiting(ticket)
+    if running:
+        raise ReviewError(f"these children are neither merged nor forgotten: {', '.join(running)}; check and accept "
                           "each (accept merges it), or forget it")
     own = own_files(ticket)
     if own and ticket.get("phase") != "deliver":

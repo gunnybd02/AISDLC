@@ -373,6 +373,17 @@ class LookbackNewSessionTest(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertIn('run("lookback", "plan", {"plan": <n>})', section)
 
+    def test_s4_skill_copy_ending_the_new_session_section_names_xz_and_the_answers_search(self):
+        """s4.skill.copy-ending (plan 191): the section newsession wrote searched for '.db.gz' copies, but copies end in
+        .db.xz since plan 134; it now names .db.xz, makes the search the answer names, newest first, and has no search
+        for .db.gz copies alone."""
+        text = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("lookback").text
+        section = text[text.index("## A new session"):text.index("## trace: why this code is here")]
+        self.assertIn(".db.xz", section)
+        self.assertIn("modifiedTime desc", section)
+        self.assertIn("the search the answer names", section)
+        self.assertNotIn("title contains '.db.gz'", section)
+
     def test_ac2_the_skill_library_loads_every_skill_with_no_problem(self):
         """AC2: the skill library still loads every skill with no problem: Skills(...).problems() is an empty list
         (behaviour p190.newsession.ac2)."""

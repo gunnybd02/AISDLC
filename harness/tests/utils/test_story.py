@@ -127,6 +127,31 @@ class StoryTest(StoryBase):
         child = story.tell(self.port.path, story.find(self.port.path, desk=self.child_desk))
         self.assertIn(f'Plan 1 "Card plan of kid" ({self.child_desk}), read from the memory', child)
 
+    def test_a_folder_with_no_close_copy_kept_names_its_newest_copy_and_the_search_asks_newest_first(self):
+        """s1.story.copy-newest (plan 191): plan 190's folder showed only turn and push copies on Drive's first page, so
+        lookback asked the same search 12 times; the copy search now asks newest first, and with no close copy kept the
+        folder's newest copy (by its number) is named and expected."""
+        with mock.patch.dict(os.environ, {store.ENV: ROOT}):
+            self.port.write(lambda con, rec: note(con, "store.plan_folder", "P90-a-plan", "F90", ROOT, "s1", 1))
+            text = story.missing(self.port, 90)
+            call = json.loads(text.split("search_files ", 1)[1].split("; the harness", 1)[0])
+            self.assertEqual((call["orderBy"], call["pageSize"], call["excludeContentSnippets"]),
+                             ("modifiedTime desc", 20, True))
+            self.assertIn("'F90' in parents", call["query"])
+            self.port.write(lambda con, rec: [note(con, "store.copy", t, k, p, "s1", n) for n, (t, k, p) in enumerate((
+                ("parent-turn-2026-11-30-0455-99.db.xz", "C99", "F90"),
+                ("parent-push-2026-11-30-0457-258.db.xz", "C258", "F90"),
+                ("parent-turn-2026-11-30-0457-259.db.xz", "C259", "F90"),
+                ("child-stop-2026-11-30-0456-300.db.xz", "K300", "FKID")), start=2)])
+            text = story.missing(self.port, 90)
+            self.assertIn('its newest copy parent-turn-2026-11-30-0457-259.db.xz: download_file_content {"fileId": "C259"}',
+                          text)
+            self.assertIn("C259", fetch.read(self.port.path.parent))
+            self.port.write(lambda con, rec: note(con, "store.copy", "parent-close-2026-11-30-0508-260.db.xz", "C260",
+                                                  "F90", "s1", 9))
+            self.assertIn('its copy parent-close-2026-11-30-0508-260.db.xz: download_file_content {"fileId": "C260"}',
+                          story.missing(self.port, 90))
+
     def test_a_plan_in_neither_names_its_copy_or_the_store_search(self):
         with mock.patch.dict(os.environ, {store.ENV: ROOT}):
             self.assertEqual(story.find(self.port.path, plan=9), [])

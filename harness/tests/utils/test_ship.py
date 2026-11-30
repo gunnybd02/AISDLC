@@ -176,6 +176,23 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(titles, ["Merge pull request #7 of plan 50"])
         self.assertIn("Plan 50 (", text)
 
+    def test_s3_merge_children_first_a_parents_own_pull_request_merges_after_every_child(self):
+        """s3.merge.children-first (plan 191): plan 190 merged its control pull request while newsession still worked,
+        which ended the watch its handback review needed. plan.merge of a parent is refused while a child is neither
+        merged nor forgotten, nothing merged; once every child is, it merges and the plan stays open for the close."""
+        def crew(team):
+            def save(con, rec):
+                found = tickets.latest(con, "s1")
+                tickets.save(con, {**found, "plan": {**found["plan"], "children": [{"name": "bow"}, {"name": "late"}]},
+                                   "crew": team})
+            self.port.write(save)
+        merged = {"state": "accepted", "merged": {"sha": "b" * 40}}
+        crew({"bow": merged, "late": {"state": "running"}})
+        self.refused("merge-children-running: late")
+        crew({"bow": merged, "late": {"state": "forgotten"}})
+        self.assertIn("The plan stays open", self.merge())
+        self.assertTrue(self.merged())
+
     def test_ac1_a_merged_plan_pull_request_keeps_an_mr_merged_note(self):
         """AC1: plan.merge keeps a mr.merged note: number, title, merge time, repo and the plan's desk id."""
         desk = self.port.ticket("s1")["draft"]
@@ -288,10 +305,12 @@ class MergeTest(unittest.TestCase):
         self.assertIs(ship.pause, self.pause)
 
     def test_ac6_a_parents_own_pull_request_merges_but_its_plan_stays_open(self):
-        """AC6: an orchestra parent's PR merges the same way and its plan stays open; CI none merges, saying so."""
+        """AC6: an orchestra parent's PR merges the same way and its plan stays open; CI none merges, saying so. Its
+        child is merged first (plan 191: the parent's own pull request merges after every child)."""
         def parent(con, rec):
             fresh = tickets.latest(con, "s1")
-            tickets.save(con, {**fresh, "plan": {**fresh["plan"], "children": [{"name": "c"}]}})
+            tickets.save(con, {**fresh, "plan": {**fresh["plan"], "children": [{"name": "c"}]},
+                               "crew": {"c": {"state": "accepted", "merged": {"sha": "c" * 40}}}})
         self.port.write(parent)
         self.runs = []
         text = self.merge()

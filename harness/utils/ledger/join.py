@@ -33,6 +33,9 @@ PLANS = "rec_plans"
 LEDGER_NOTE = "store.ledger"  # utils/ledger/store.LEDGER: the note that names a copy's source ledger (slices keep it)
 
 
+WAIT = 60  # seconds a join waits for another join's write lock on the memory (plan 191)
+
+
 def memory_of(ledger: str | Path) -> Path:
     """The memory's file: MEMORY beside the ledger."""
     return Path(ledger).with_name(MEMORY)
@@ -50,7 +53,7 @@ def opened(memory: Path) -> sqlite3.Connection:
     fresh = not memory.is_file()
     if not fresh:
         raised(memory)
-    con = sqlite3.connect(memory, timeout=10)
+    con = sqlite3.connect(memory, timeout=WAIT)
     if fresh:
         for sql in statements():
             con.execute(sql)
@@ -270,6 +273,12 @@ def one(con: sqlite3.Connection, path: Path, folder: Path) -> str:
         return f"{path.name}: refused, its schema is not the harness's (export it with the release in force)"
     con.execute("ATTACH DATABASE ? AS copy", (str(source),))
     try:
+        # The write lock first (plan 191): a join that read first and wrote later could hold a read lock while another
+        # waited to write, and SQLite then refuses one at once (database is locked); now joins at once take turns.
+        con.execute("BEGIN IMMEDIATE")
+        if con.execute(f"SELECT 1 FROM {COPIES} WHERE sha256 = ?", (sha,)).fetchone():
+            con.rollback()
+            return f"{path.name}: joined already"  # the same copy joined by another process meanwhile
         taken, clashes, mapped = plan_map(con, ledger_of(con, sha)), 0, plan_tables(con)
         for table, columns in tables(con, "copy").items():
             if table == PLANS:

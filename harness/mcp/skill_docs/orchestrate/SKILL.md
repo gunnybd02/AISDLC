@@ -216,7 +216,8 @@ closes exactly the ticked groups. A plan open here and a draft touched in the la
   green on your control pull request, or at once with no CI, merge it with `run("plan", "merge", {"pr"})` (no form:
   the plan's Approve covers it; it waits a few seconds for GitHub to show the pushed head before it refuses). The plan stays open after that merge;
   then close again. (A plan opened before the control pull request uses a branch of its own and opens its pull
-  request.)
+  request.) Merge it last, once every child is merged or forgotten: each handback review lands on it and wakes you only
+  while it is open, so `plan.merge` refuses it before (`merge-children-running`, plan 191).
 - **The children's databases.** With a store folder set (`HARNESS_DRIVE_FOLDER`), the plan is done only when every
   child that ended has its database in the store. Each child uploads its own at handback, as `child-...db.xz` (`.db.gz` before plan 134) in its
   own folder `<project>/P<plan>-<title>/<child>/` (beside its `ticket.csv`). When close says "Not synced yet": search
@@ -257,3 +258,4 @@ Accept gave each merged child's archive call. For a forgotten or released child:
 | `neither merged nor forgotten` (close) | check and accept, or forget, each child still running |
 | `the user decides now` | ask the user |
 | `3 children run already` | wait: accept or forget one first |
+| `merge-children-running` (plan.merge) | your own files may wait committed; merge once every child is merged or forgotten |

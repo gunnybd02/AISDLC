@@ -47,10 +47,11 @@ names the store search to make first; the hook keeps the folders and copies it s
 ## A new session: reading an old plan from the store
 A new session's ledger holds none of the old plans, so its story comes from the store. Four steps, in this order:
 
-1. **Plan folder search.** Find the plan's folder in the store: `search_files` with
-   `title contains 'P<n>-'` and `mimeType = 'application/vnd.google-apps.folder'` (`P<n>-<title>/` is the plan's folder).
-2. **Copy search.** Find the copies in that folder: `search_files` with `'<plan folder id>' in ancestors` and
-   `title contains '.db.gz'`. A child's copies sit in its own folder under the plan folder; search there the same way.
+1. **Plan folder search.** Ask `lookback.plan` first: it names the store search of the plan folders (`P<n>-<title>/`,
+   newest first). Make exactly the search the answer names; the hook keeps the folders it shows.
+2. **Copy search.** Ask again: it names the search of the plan's folder, `'<plan folder id>' in parents`, with
+   `orderBy: modifiedTime desc`, so the newest copies, the close copy among them, come first. Copies end in `.db.xz`
+   (`.db.gz` before plan 134). A child's copies sit in its own folder under the plan folder.
 3. **Download.** Call `download_file_content` with the id of each copy you need. The hook joins it into the memory;
    you see one line, never the bytes.
 4. **Then lookback.plan again.** `run("lookback", "plan", {"plan": <n>})`, or `{"id": "<desk id>"}`. The story now

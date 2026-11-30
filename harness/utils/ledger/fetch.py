@@ -122,16 +122,29 @@ def caught(state: str | Path, ledger: str | Path, data: dict[str, Any]) -> Optio
     entry = held.get(file_id)
     if not entry or vault.expected(state, file_id):
         return None
-    held.pop(file_id)  # caught once
-    write(state, held)
     if int(time.time() * 1000) - int(entry.get("at") or 0) >= FRESH_MS:
+        drop(state, file_id)  # too old: no longer expected
         return None
     files = saved_paths(data.get("tool_response"))
     try:
         said = "; ".join(join(ledger, [str(f) for f in files])) if files else "no saved file in the answer, not joined"
-    except Exception as e:  # a failed join only says why: the hook never fails on it
-        said = f"not joined ({type(e).__name__}: {str(e)[:200]})"
+        drop(state, file_id)  # caught once
+    except Exception as e:  # a failed join only says why, and stays expected so the next download joins (plan 191)
+        said = f"not joined ({type(e).__name__}: {str(e)[:200]}); download it again: it is still expected"
     finally:
         for f in files:
             f.unlink(missing_ok=True)
     return vault.shaped(data.get("tool_response"), line(entry["child"], entry["title"], said))
+
+
+def drop(state: str | Path, file_id: str) -> None:
+    """A copy is no longer expected: read the expected copies again (another hook may have changed them meanwhile) and
+    keep them without it.
+
+    Args:
+        state: the harness's state folder.
+        file_id: the copy's Drive file id.
+    """
+    held = read(state)
+    if held.pop(file_id, None) is not None:
+        write(state, held)
