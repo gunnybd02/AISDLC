@@ -85,6 +85,23 @@ class StorePlansTest(unittest.TestCase):
             self.assertEqual(self.approve("second plan here"), 189)
             self.assertEqual(self.approve("a child's card plan", sid="s2", by="grant of plan 188 (s1)"), 190)
 
+    def test_a_plan_folders_newest_first_copy_search_is_kept_as_searched(self):
+        """s2.story.close-first (plan 192): the hook keeps that a plan folder's copies were searched newest first, so
+        story.missing knows when an older copy may be named; a search with no order is not that search."""
+        with mock.patch.dict(os.environ, {store.ENV: ROOT}):
+            query = f"'F190' in parents and '{ROOT}' in ancestors"
+            unordered = search(query, answer(copy("parent-turn-2026-11-30-0457-259.db.xz", "c259", "F190")))
+            storeplans.seen(self.port, unordered)
+            self.assertFalse(storeplans.searched(self.port, "F190"))
+            ordered = Event("PostToolUse", "mcp__Google_Drive__search_files",
+                            {"query": query, "orderBy": "modifiedTime desc"}, "s1", "/w",
+                            answer(copy("parent-close-2026-11-30-0508-260.db.xz", "c260", "F190")))
+            self.assertEqual(storeplans.seen(self.port, ordered), [
+                "The store shows plan folders up to P0: a plan approved here takes a higher number (0 plan folders and 1 "
+                "ledger copies kept)."])
+            self.assertTrue(storeplans.searched(self.port, "F190"))
+            self.assertFalse(storeplans.searched(self.port, "F191"))
+
     def test_a_grant_plan_keeps_the_ledgers_count_and_other_searches_keep_nothing(self):
         with mock.patch.dict(os.environ, {store.ENV: ROOT}):
             self.assertEqual(storeplans.seen(self.port, search("title contains 'P'", answer(  # not under the store

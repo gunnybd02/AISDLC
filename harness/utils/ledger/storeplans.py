@@ -25,6 +25,8 @@ from harness.utils.ledger.recorder import Recorder
 from harness.utils.shapes import PlanStore
 
 PLAN_FOLDER, COPY = "store.plan_folder", "store.copy"
+SEARCHED = "store.folder_searched"  # a plan folder whose copies a search showed newest first (plan 192)
+IN_PARENTS = re.compile(r"'([^']+)' in parents")
 FOLDER_TITLE = re.compile(r"^P(\d+)-[a-z0-9-]*$")
 COPY_TITLE = re.compile(r"^(plan|parent|child|session)-[a-z-]+-\d{4}-\d{2}-\d{2}-\d{4}-\d+\.db\.(xz|gz)$")
 SEARCH = "search_files"  # the Drive tool's search (mcp__<server>__search_files)
@@ -66,6 +68,9 @@ def seen(port: PlanStore, event: Any) -> list[str]:
             found.append((PLAN_FOLDER, title, fid, parent))
         elif COPY_TITLE.match(title):
             found.append((COPY, title, fid, parent))
+    folder = newest_first(event)
+    if folder:
+        found.append((SEARCHED, folder, folder, ""))
 
     def write(con: sqlite3.Connection, rec: Any) -> list[tuple[str, str, str, str]]:
         new = []
@@ -75,11 +80,39 @@ def seen(port: PlanStore, event: Any) -> list[str]:
                 new.append((kind, title, fid, parent))
         return new
     new = port.write(write) if found else []
-    if not new:
-        return []
     folders, copies = sum(1 for n in new if n[0] == PLAN_FOLDER), sum(1 for n in new if n[0] == COPY)
+    if not folders + copies:
+        return []
     return [f"The store shows plan folders up to P{floor_of(port)}: a plan approved here takes a higher number "
             f"({folders} plan folders and {copies} ledger copies kept)."]
+
+
+def newest_first(event: Any) -> str:
+    """The plan folder whose copies a Drive search showed newest first ("'<id>' in parents" ordered by modifiedTime
+    desc), so the close copy, the newest, was in its answer when the folder holds one.
+
+    Args:
+        event: a hook call under the store (seen checked that).
+
+    Returns:
+        The folder's Drive id; "" for any other search.
+    """
+    given = getattr(event, "input", None) or {}
+    found = IN_PARENTS.search(str(given.get("query") or ""))
+    return found.group(1) if found and str(given.get("orderBy") or "").startswith("modifiedTime desc") else ""
+
+
+def searched(port: PlanStore, folder: str) -> bool:
+    """Whether a plan folder's copies were seen in a newest-first search (newest_first).
+
+    Args:
+        port: the ledger port.
+        folder: the folder's Drive id.
+
+    Returns:
+        True once such a search's answer was read.
+    """
+    return bool(port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ? AND key = ? LIMIT 1", (SEARCHED, folder)))
 
 
 def highest(titles: list[str]) -> int:
