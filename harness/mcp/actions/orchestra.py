@@ -33,7 +33,7 @@ from harness.utils.forge import fill, sessions
 from harness.utils.git.run import GitError, git
 from harness.utils.ledger import layout, store
 from harness.utils.orchestra import brief as briefs
-from harness.utils.orchestra import autopilot, child, crew, issues, mode, orders, register, work
+from harness.utils.orchestra import autopilot, child, crew, issues, lanes, mode, orders, register, work
 from harness.utils.orchestra import draft as drafts  # draft is also the desk id of a plan here
 from harness.utils.orchestra.card import card_of, in_force, model_of, plan_units, unit_spec
 from harness.utils.plan import home, skills, tickets
@@ -299,7 +299,7 @@ def unread_skills(port: PlanStore, sid: str) -> str:
         The refusal naming each guide call; "" for a session that is no child, or when every skill is loaded.
     """
     role = child.role_of(port.ticket(sid))
-    if role is None:
+    if role is None or role.get("lane"):  # a lane's brief is its guide (plan 195)
         return ""
     repo = (role.get("unit") or {}).get("repo") or ""
     folder = (home.clone_of(repo) if repo else None) or top(os.getcwd())
@@ -310,8 +310,10 @@ class Take(McpAction):
     """orchestra.take: a child opens its card plan."""
     block, name, effect = "orchestra", "take", WRITE
     summary = ("A child's first call: it registers against its issue and ticket when its brief names them, then its "
-               "card plan opens, approved by the grant of the parent plan (no form), on its branch orch/p<plan>/<name>")
-    args_schema = {"type": "object", "properties": {}}
+               "card plan opens, approved by the grant of the parent plan (no form), on its branch orch/p<plan>/<name>; "
+               "a lane names its lane, and its card plan opens in its own clone")
+    args_schema = {"type": "object", "properties": {"lane": {"type": "string", "description": "a lane's name (orchestra "
+                                                                                              "own): the hook binds you"}}}
     needs = ("plans", "session", "github")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
@@ -330,7 +332,8 @@ class Take(McpAction):
 
             def first(repo: str) -> Optional[dict[str, Any]]:
                 return register.on_issue(port, sid, ctx.ports["github"])
-            return (line + "\n" if line else "") + work.take(port, sid, os.getcwd(), first)
+            root = lanes.folder_of(port, sid) or os.getcwd()  # a lane works in its own clone (plan 195)
+            return (line + "\n" if line else "") + work.take(port, sid, root, first)
         return answered(CHILD_ERRORS + (register.RegisterError,), go)
 
 
@@ -384,4 +387,4 @@ class Handback(McpAction):
         sid, port = session_of(ctx), ctx.ports["plans"]
         return answered(CHILD_ERRORS, lambda: work.handback(port, sid, args, ctx.ports["commit_judge"],
                                                             ctx.ports["git_judge"], ctx.ports["github"],
-                                                            bool(ctx.ports["store"]())))
+                                                            bool(ctx.ports["store"]()) and not lanes.is_lane(sid)))

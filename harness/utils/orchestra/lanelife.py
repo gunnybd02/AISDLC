@@ -1,0 +1,200 @@
+"""The life of a lane (plan 195), from its start to its end; its key, binding and routing are utils/orchestra/lanes.py.
+
+- folder_for, make_folder, role, open_lane: orchestra.lane makes the lane's own clone, its ticket (the child role,
+  with the lane's folder) and its crew entry, running from then on and counted against the plan's lanes at once;
+- order: an order to a lane (fix, answer, stop) is taken in its ticket at once (it shares the parent's ledger) and
+  sent with SendMessage;
+- end_plan, finish: the lane's card plan ends delivered at its merge, abandoned at the parent's close when it was
+  forgotten, and the close removes each lane's clone."""
+from __future__ import annotations
+
+import json
+import shutil
+import sqlite3
+import time
+from pathlib import Path
+from typing import Any
+
+from harness.utils.git.facts import top
+from harness.utils.git.run import git
+from harness.utils.orchestra import crew
+from harness.utils.orchestra.brief import branch
+from harness.utils.orchestra.card import HOME_SPEC, behaviour_id
+from harness.utils.orchestra.lanes import agent_of, is_lane, key
+from harness.utils.plan import tickets
+from harness.utils.shapes import Card, ChildRole, PlanStore
+
+FOLDER = "lanes"  # beside the clones of the session: <work>/lanes/p<plan>-<name>
+ORDER_WORDS = {"fix": "Your handback was sent back: {body} Fix it in your folder, verify, step_done, push and hand back "
+                      "again.",
+               "answer": "The orchestrator's answer to your question: {body} Go on with your card.",
+               "stop": "Stop now: the orchestrator ended your lane. Change nothing more and end."}
+
+
+def folder_for(work: str, plan: int, name: str) -> Path:
+    """The lane's own folder: <work>/lanes/p<plan>-<name>, where work is the session's working folder, or the folder
+    beside the clone it stands in, so a lane's clone is never inside another clone.
+
+    Args:
+        work: the session's working folder.
+        plan: the parent plan's number.
+        name: the lane's name.
+
+    Returns:
+        The folder (it may not exist yet).
+    """
+    inside = top(work)
+    base = Path(inside).parent if inside else Path(work)
+    return base / FOLDER / f"p{plan}-{name}"
+
+
+def make_folder(clone: str, folder: Path) -> str:
+    """Make the lane's own clone: a local clone of the unit's clone, its origin set to that clone's own origin (in the
+    cloud, the session's proxy that holds its login), so the lane's branch and pushes go where the clone's go; a folder
+    that is a clone already is kept.
+
+    Args:
+        clone: the unit's clone in this session.
+        folder: the lane's folder.
+
+    Returns:
+        "made" or "kept".
+
+    Raises:
+        GitError: git cannot read the clone's origin, clone, or set the origin.
+    """
+    if (folder / ".git").exists():
+        return "kept"
+    origin = str(git(clone, "remote", "get-url", "origin")).strip()
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    git(str(folder.parent), "clone", "-q", "--local", clone, str(folder), timeout=600)
+    git(str(folder), "remote", "set-url", "origin", origin)
+    return "made"
+
+
+def role(plan: int, draft: str, card: Card, parent: str, unit: dict[str, Any], pr: dict[str, Any],
+         folder: str) -> ChildRole:
+    """The child role a lane's ticket holds, as a child's brief would give it, with the lane's folder.
+
+    Args:
+        plan: the parent plan's number.
+        draft: the parent plan's desk id.
+        card: the lane's card.
+        parent: the parent's session id.
+        unit: the unit's spec (card.unit_spec).
+        pr: the lane's draft pull request {repo, number, url}, {} for none.
+        folder: the lane's own clone.
+
+    Returns:
+        The ChildRole: record holds the draft, watched (a lane needs no watch: its report comes back to the parent).
+    """
+    name = card["name"]
+    spec = {**HOME_SPEC, **{k: v for k, v in unit.items() if k in HOME_SPEC}}
+    return {"name": name, "plan": plan, "draft": draft, "parent": parent, "branch": branch(plan, name),
+            "card": dict(card), "unit": spec, "start": "", "record": {**({"pr": dict(pr)} if pr else {}), "watched": True},
+            "behaviours": [behaviour_id(plan, name, n) for n in range(1, len(card.get("ac", [])) + 1)],
+            "lane": {"folder": folder}}
+
+
+def open_lane(con: sqlite3.Connection, parent: str, lane_role: ChildRole, cap: int, model: str) -> str:
+    """Start a lane: its crew entry running in the parent's ticket (counted against the lanes at once), and its own
+    ticket holding its role. A lane that runs already keeps both.
+
+    Args:
+        con: the connection of the transaction.
+        parent: the parent's session id.
+        lane_role: the lane's role (role).
+        cap: the lanes that may run at once.
+        model: the model id of its card.
+
+    Returns:
+        The lane's key.
+
+    Raises:
+        ValueError: the reason it may not start (crew.room: not a card, started, too many running).
+    """
+    name, lane = lane_role["name"], key(parent, lane_role["name"])
+    entry = (tickets.latest(con, parent) or {}).get("crew", {}).get(name) or {}
+    if entry.get("sid") != lane or entry.get("state") in crew.ENDED:
+        crew.start(con, parent, name, lane, cap, model)
+        fresh = tickets.latest(con, parent)
+        team = dict(fresh.get("crew") or {})
+        team[name] = {**team[name], "lane": dict(lane_role["lane"])}
+        tickets.save(con, {**fresh, "crew": team})
+    held = tickets.latest(con, lane)
+    if not (held and held.get("child")):
+        tickets.save(con, {**tickets.blank(lane), "child": lane_role})
+    return lane
+
+
+def order(port: PlanStore, parent: str, name: str, kind: str, body: str = "") -> str:
+    """An order to a lane (fix, answer or stop): taken in its ticket at once (the lane shares the parent's ledger, so no
+    signed message is needed and it waits for none), and the words to send it with SendMessage.
+
+    Args:
+        port: the ledger port.
+        parent: the parent's session id.
+        name: the lane's name.
+        kind: fix, answer or stop.
+        body: the reason or the answer.
+
+    Returns:
+        The sentence with the SendMessage call to make.
+    """
+    from harness.utils.orchestra.orders import TAKEN  # orders reaches this module from give: no import at load time
+    lane = key(parent, name)
+
+    def change(con: sqlite3.Connection, rec: Any) -> None:
+        held = tickets.latest(con, lane) or tickets.blank(lane)
+        last = int((held.get(TAKEN) or {}).get("round", 0))
+        tickets.save(con, {**held, TAKEN: {"round": last + 1, "kind": kind, "at": int(time.time() * 1000)}})
+    port.write(change)
+    words = ORDER_WORDS[kind].format(body=" ".join(str(body or "").split()))
+    agent = agent_of(port, lane)
+    call = json.dumps({"to": agent or "<the lane's agent id>", "message": words}, ensure_ascii=False)
+    stop = " If its task still runs, end it with TaskStop." if kind == "stop" else ""
+    return (f"The order to lane {name} ({kind}) is taken in its ticket. Send it the words with SendMessage: {call}."
+            f"{stop}")
+
+
+def end_plan(port: PlanStore, lane: str, reason: str) -> bool:
+    """End a lane's card plan: delivered at its merge, abandoned when the parent's plan closes without it.
+
+    Args:
+        port: the ledger port.
+        lane: the lane's key (any other session id ends nothing).
+        reason: delivered or abandoned.
+
+    Returns:
+        True when an open card plan was ended.
+    """
+    held = port.ticket(lane) if is_lane(lane) else None
+    if not held or not tickets.approved_plan(held):
+        return False
+    port.close_plan(lane, held, reason, [f"the lane's card plan ends {reason} with the parent's "
+                                         f"{'accept' if reason == 'delivered' else 'close'}"])
+    return True
+
+
+def finish(port: PlanStore, ticket: Any) -> list[str]:
+    """At the close of a plan in mode own: each lane's card plan still open ends abandoned (it was forgotten), and each
+    lane's own clone is removed (its work is merged or forgotten, and its branch is on origin).
+
+    Args:
+        port: the ledger port.
+        ticket: the parent's ticket.
+
+    Returns:
+        One line per lane ended or folder removed.
+    """
+    out = []
+    for name, entry in ((ticket or {}).get("crew") or {}).items():
+        if not is_lane(str(entry.get("sid") or "")):
+            continue
+        if end_plan(port, entry["sid"], "abandoned"):
+            out.append(f"The card plan of lane {name} ends abandoned.")
+        folder = str((entry.get("lane") or {}).get("folder") or "")
+        if folder and Path(folder, ".git").exists() and Path(folder).parent.name == FOLDER:
+            shutil.rmtree(folder, ignore_errors=True)
+            out.append(f"The clone of lane {name} ({folder}) is removed.")
+    return out

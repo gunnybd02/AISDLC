@@ -10,32 +10,25 @@ per lane as it works per child session.
 - stamp, as_caller: the MCP server is not told who calls, so the hook stamps a lane's caller into its call of the
   harness's run tool (updatedInput), and the server runs it for the lane's session; a caller the model wrote into
   any other call is taken off;
-- folder_for, make_folder, role, open_lane: orchestra.lane makes the lane's own clone, its ticket (the child role,
-  with the lane's folder) and its crew entry, running from then on and counted against the plan's lanes at once;
-- launched: the hook keeps the Agent call that starts a lane (note lane.launch, key its tool_use_id)."""
+- launched, taken: the hook keeps the Agent call that starts a lane (note lane.launch, key its tool_use_id), and binds
+  the subagent at its first take of that lane;
+- folder_of: a lane's own clone. Its start, orders and end are utils/orchestra/lanelife.py."""
 from __future__ import annotations
 
 import sqlite3
 import time
 from dataclasses import replace
-from pathlib import Path
 from typing import Any, Optional
 
 from harness.utils.contracts import Event
-from harness.utils.git.facts import top
-from harness.utils.git.run import git
 from harness.utils.ledger.store import note
-from harness.utils.orchestra import crew, lanebrief
-from harness.utils.orchestra.brief import branch
-from harness.utils.orchestra.card import HOME_SPEC, behaviour_id
-from harness.utils.plan import tickets
-from harness.utils.shapes import Card, ChildRole, PlanStore
+from harness.utils.orchestra import lanebrief
+from harness.utils.shapes import PlanStore
 
 SEP = "~"  # never in a Claude Code session id
 AGENT, LAUNCH = "lane.agent", "lane.launch"
 RUN = "mcp__harness__run"
 CALLER = "caller"
-FOLDER = "lanes"  # beside the clones of the session: <work>/lanes/p<plan>-<name>
 
 
 class LaneError(ValueError):
@@ -169,8 +162,34 @@ def routed(port: PlanStore, event: Event) -> Event:
     """
     if not event.agent or not event.session or is_lane(event.session):
         return event
-    lane = bound(port, event.session, event.agent)
+    lane = bound(port, event.session, event.agent) or taken(port, event)
     return replace(event, session=lane) if lane else event
+
+
+def taken(port: PlanStore, event: Event) -> str:
+    """At a subagent's first take of a lane (orchestra.take with args.lane), before it runs: bind the agent to that lane
+    when the parent opened and launched it and no agent has it yet.
+
+    Args:
+        port: the ledger port.
+        event: the hook call of an unbound subagent.
+
+    Returns:
+        The lane's key when the agent is bound now; "" for any other call, or a lane it may not take.
+    """
+    given = event.input if isinstance(event.input, dict) else {}
+    args = given.get("args") if isinstance(given.get("args"), dict) else {}
+    name = str(args.get("lane") or "")
+    if event.kind != "PreToolUse" or event.tool != RUN or (given.get("block"), given.get("action")) != (
+            "orchestra", "take") or not name:
+        return ""
+    lane = key(event.session, name)
+    if not ((port.ticket(lane) or {}).get("child")) or not is_launched(port, lane) or agent_of(port, lane):
+        return ""
+    try:
+        return port.write(lambda con, rec: bind(con, event.session, name, event.agent, int(time.time() * 1000)))
+    except LaneError:
+        return ""
 
 
 def stamp(event: Event) -> Optional[dict[str, Any]]:
@@ -214,102 +233,6 @@ def as_caller(ports: dict[str, Any], caller: Any) -> dict[str, Any]:
     if not parent or plans is None or not ((plans.ticket(lane) or {}).get("child")):
         raise LaneError(f"no lane {name} runs in this session")
     return {**ports, "session": lambda: lane}
-
-
-def folder_for(work: str, plan: int, name: str) -> Path:
-    """The lane's own folder: <work>/lanes/p<plan>-<name>, where work is the session's working folder, or the folder
-    beside the clone it stands in, so a lane's clone is never inside another clone.
-
-    Args:
-        work: the session's working folder.
-        plan: the parent plan's number.
-        name: the lane's name.
-
-    Returns:
-        The folder (it may not exist yet).
-    """
-    inside = top(work)
-    base = Path(inside).parent if inside else Path(work)
-    return base / FOLDER / f"p{plan}-{name}"
-
-
-def make_folder(clone: str, folder: Path) -> str:
-    """Make the lane's own clone: a local clone of the unit's clone, its origin set to that clone's own origin (in the
-    cloud, the session's proxy that holds its login), so the lane's branch and pushes go where the clone's go; a folder
-    that is a clone already is kept.
-
-    Args:
-        clone: the unit's clone in this session.
-        folder: the lane's folder.
-
-    Returns:
-        "made" or "kept".
-
-    Raises:
-        GitError: git cannot read the clone's origin, clone, or set the origin.
-    """
-    if (folder / ".git").exists():
-        return "kept"
-    origin = str(git(clone, "remote", "get-url", "origin")).strip()
-    folder.parent.mkdir(parents=True, exist_ok=True)
-    git(str(folder.parent), "clone", "-q", "--local", clone, str(folder), timeout=600)
-    git(str(folder), "remote", "set-url", "origin", origin)
-    return "made"
-
-
-def role(plan: int, draft: str, card: Card, parent: str, unit: dict[str, Any], pr: dict[str, Any],
-         folder: str) -> ChildRole:
-    """The child role a lane's ticket holds, as a child's brief would give it, with the lane's folder.
-
-    Args:
-        plan: the parent plan's number.
-        draft: the parent plan's desk id.
-        card: the lane's card.
-        parent: the parent's session id.
-        unit: the unit's spec (card.unit_spec).
-        pr: the lane's draft pull request {repo, number, url}, {} for none.
-        folder: the lane's own clone.
-
-    Returns:
-        The ChildRole: record holds the draft, watched (a lane needs no watch: its report comes back to the parent).
-    """
-    name = card["name"]
-    spec = {**HOME_SPEC, **{k: v for k, v in unit.items() if k in HOME_SPEC}}
-    return {"name": name, "plan": plan, "draft": draft, "parent": parent, "branch": branch(plan, name),
-            "card": dict(card), "unit": spec, "start": "", "record": {**({"pr": dict(pr)} if pr else {}), "watched": True},
-            "behaviours": [behaviour_id(plan, name, n) for n in range(1, len(card.get("ac", [])) + 1)],
-            "lane": {"folder": folder}}
-
-
-def open_lane(con: sqlite3.Connection, parent: str, lane_role: ChildRole, cap: int, model: str) -> str:
-    """Start a lane: its crew entry running in the parent's ticket (counted against the lanes at once), and its own
-    ticket holding its role. A lane that runs already keeps both.
-
-    Args:
-        con: the connection of the transaction.
-        parent: the parent's session id.
-        lane_role: the lane's role (role).
-        cap: the lanes that may run at once.
-        model: the model id of its card.
-
-    Returns:
-        The lane's key.
-
-    Raises:
-        ValueError: the reason it may not start (crew.room: not a card, started, too many running).
-    """
-    name, lane = lane_role["name"], key(parent, lane_role["name"])
-    entry = (tickets.latest(con, parent) or {}).get("crew", {}).get(name) or {}
-    if entry.get("sid") != lane or entry.get("state") in crew.ENDED:
-        crew.start(con, parent, name, lane, cap, model)
-        fresh = tickets.latest(con, parent)
-        team = dict(fresh.get("crew") or {})
-        team[name] = {**team[name], "lane": dict(lane_role["lane"])}
-        tickets.save(con, {**fresh, "crew": team})
-    held = tickets.latest(con, lane)
-    if not (held and held.get("child")):
-        tickets.save(con, {**tickets.blank(lane), "child": lane_role})
-    return lane
 
 
 def folder_of(port: PlanStore, sid: str) -> str:
@@ -361,3 +284,4 @@ def is_launched(port: PlanStore, lane: str) -> bool:
         True after launched kept it.
     """
     return bool(port.rows(f"SELECT 1 AS x FROM pl_notes WHERE kind = '{LAUNCH}' AND target = ? LIMIT 1", (lane,)))
+

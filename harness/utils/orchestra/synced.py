@@ -239,7 +239,8 @@ def missing(port: PlanStore, ticket: Ticket) -> list[tuple[str, str]]:
     """
     out = []
     for card in ticket["plan"].get("children", []):
-        if (ticket.get("crew") or {}).get(card["name"], {}).get("state") in ENDED_HERE:
+        entry = (ticket.get("crew") or {}).get(card["name"], {})
+        if entry.get("state") in ENDED_HERE and "~" not in str(entry.get("sid") or ""):  # a lane has no copy (plan 195)
             why = synced(port, ticket, card["name"])
             if why:
                 out.append((card["name"], why))

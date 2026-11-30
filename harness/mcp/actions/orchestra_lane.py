@@ -14,7 +14,7 @@ from harness.utils.contracts import ActionContext, ActionError, McpAction, WRITE
 from harness.utils.forge import fill, sessions
 from harness.utils.git.facts import top
 from harness.utils.git.run import GitError
-from harness.utils.orchestra import crew, lanebrief, lanes, mode
+from harness.utils.orchestra import crew, lanebrief, lanelife, lanes, mode
 from harness.utils.orchestra import draft as drafts
 from harness.utils.orchestra.card import card_of, in_force, model_of, plan_units, unit_spec
 from harness.utils.plan import home, tickets
@@ -72,14 +72,15 @@ class Lane(McpAction):
         except drafts.DraftError as e:
             raise ActionError(str(e)) from e
         number = tickets.number(ticket)
-        folder = lanes.folder_for(str(args.get("into") or os.getcwd()), number, name)
+        folder = lanelife.folder_for(str(args.get("into") or os.getcwd()), number, name)
         try:
-            made = lanes.make_folder(clone, folder)
+            made = lanelife.make_folder(clone, folder)
         except GitError as e:
             raise ActionError(f"the lane's clone {folder} was not made: {str(e)[-300:]}") from e
-        lane_role = lanes.role(number, ticket["draft"], card, sid, unit, pr, str(folder))
+        lane_role = lanelife.role(number, ticket["draft"], card, sid, unit, pr, str(folder))
         try:
-            port.write(lambda con, rec: lanes.open_lane(con, sid, lane_role, cap, sessions.model_id(card.get("model"))))
+            port.write(lambda con, rec: lanelife.open_lane(con, sid, lane_role, cap,
+                                                           sessions.model_id(card.get("model"))))
         except ValueError as e:
             raise ActionError(str(e)) from e
         call = {"description": f"Lane {name} of plan {number}", "subagent_type": AGENT_TYPE, "model": model_of(card),
