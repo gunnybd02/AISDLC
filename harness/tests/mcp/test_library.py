@@ -361,5 +361,25 @@ class ByReferenceDocsTest(unittest.TestCase):
                      "a cache write of 1 hour costs 2 times the input price", "priced on its long card"):
             self.assertIn(part, work)
 
+class LookbackNewSessionTest(unittest.TestCase):
+    def test_ac1_the_lookback_skill_has_the_new_session_section_in_order(self):
+        """AC1: the lookback skill has a section A new session: plan folder search, copy search, download, then
+        lookback.plan again (behaviour p190.newsession.ac1)."""
+        text = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("lookback").text
+        self.assertIn("## A new session: reading an old plan from the store", text)
+        section = text[text.index("## A new session"):text.index("## trace: why this code is here")]
+        steps = ["Plan folder search.", "Copy search.", "**Download.**", "**Then lookback.plan again.**"]
+        positions = [section.index(step) for step in steps]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn('run("lookback", "plan", {"plan": <n>})', section)
+
+    def test_ac2_the_skill_library_loads_every_skill_with_no_problem(self):
+        """AC2: the skill library still loads every skill with no problem: Skills(...).problems() is an empty list
+        (behaviour p190.newsession.ac2)."""
+        lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
+        self.assertEqual(lib.problems(), [])
+        self.assertIn("lookback", [s.name for s in lib.all()])
+
+
 if __name__ == "__main__":
     unittest.main()
