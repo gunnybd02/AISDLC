@@ -187,14 +187,16 @@ class Close(McpAction):
     block, name, effect = "orchestra", "close", WRITE
     summary = ("When every child is merged (accept merges it) or forgotten and its ledger copy is in the store: close "
                "the delegated plan delivered, make your own plan-close copy, and give its upload call and each child's "
-               "archive call (the hook closes it by itself when it sees the last child copy)")
+               "archive call (the hook closes it by itself when it sees the last child copy); each forgotten child's "
+               "issue and draft are closed, and with nothing delivered the control pull request")
     args_schema = {"type": "object", "properties": {}}
-    needs = ("plans", "session", "store")
+    needs = ("plans", "session", "store", "github")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
         """End the plan (utils/orchestra/land.close); the parent's plan-close copy is made in the working folder."""
         sid = session_of(ctx)
-        return answered(PARENT_ERRORS, lambda: land.close(ctx.ports["plans"], sid, store_folder(ctx), os.getcwd()))
+        return answered(PARENT_ERRORS, lambda: land.close(ctx.ports["plans"], sid, store_folder(ctx), os.getcwd(),
+                                                          ctx.ports["github"]))
 
 
 class Release(McpAction):
