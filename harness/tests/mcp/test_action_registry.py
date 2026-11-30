@@ -27,7 +27,7 @@ PINNED = {
     "orchestra.push": WRITE, "orchestra.question": WRITE, "orchestra.handback": WRITE, "orchestra.check": WRITE,
     "orchestra.accept": WRITE, "orchestra.reject": WRITE, "orchestra.answer": WRITE, "orchestra.forget": WRITE,
     "orchestra.read": READ, "orchestra.close": WRITE, "orchestra.release": WRITE, "orchestra.remove": WRITE,
-    "orchestra.digest": READ, "orchestra.doorbell": WRITE,
+    "orchestra.digest": READ, "orchestra.doorbell": WRITE, "orchestra.tidy": WRITE,
     "secret.expect": WRITE, "secret.keys": READ, "secret.run": WRITE,
 }
 

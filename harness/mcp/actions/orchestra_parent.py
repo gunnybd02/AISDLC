@@ -18,7 +18,9 @@ plan as delivered when every child is merged or forgotten.
   recorded, with its next step (utils/orchestra/doorbell.py). Through MCP that is all: the answer names the shell call
   (shell: true) that runs the autopilot, which takes the mechanical steps itself: a child that handed back is checked,
   then accepted when green or sent back with the check's reason; a handback with red CI is sent back
-  (utils/orchestra/autopilot.py). Questions stay with the model."""
+  (utils/orchestra/autopilot.py). Questions stay with the model.
+- tidy {repos}: the old harness issues and drafts of the repositories in groups, one form, then exactly the groups the
+  user ticked closed (utils/orchestra/backlog.py; many GitHub reads: run it from the shell door)."""
 from __future__ import annotations
 
 import os
@@ -27,7 +29,7 @@ from typing import Any, Callable
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, answered, session_of
 from harness.utils.git.github import GitHubError
 from harness.utils.git.run import GitError
-from harness.utils.orchestra import autopilot, cleanup, doorbell, land, orders, review
+from harness.utils.orchestra import autopilot, backlog, cleanup, doorbell, land, orders, review
 from harness.utils.orchestra.card import card_of, gate_of, in_force, plan_units
 from harness.utils.plan.item_checks import run_limits
 from harness.utils.orchestra.fetch import FetchError
@@ -35,7 +37,7 @@ from harness.utils.orchestra.fetch import FetchError
 ACTIONS = [("orchestra.check", "Check"), ("orchestra.accept", "Accept"), ("orchestra.reject", "Reject"),
            ("orchestra.answer", "Answer"), ("orchestra.forget", "Forget"), ("orchestra.read", "Read"),
            ("orchestra.close", "Close"), ("orchestra.release", "Release"), ("orchestra.remove", "Remove"),
-           ("orchestra.digest", "Digest"), ("orchestra.doorbell", "Doorbell")]
+           ("orchestra.digest", "Digest"), ("orchestra.doorbell", "Doorbell"), ("orchestra.tidy", "Tidy")]
 PARENT_ERRORS = (review.ReviewError, FetchError, GitError, GitHubError)  # the refusals of its steps, answered as the action's error
 NAME = {"type": "string", "description": "the child's name, as its card names it"}
 MINUTES = {"type": "integer", "description": "minutes each test run may take, 1 to 30 (default 10)"}
@@ -298,3 +300,20 @@ class Doorbell(McpAction):
                                                           name, "fix", why)
         except PARENT_ERRORS as e:
             return f"Autopilot: {checked}\nIt stopped there for {name}: {e} Tell the user."
+
+
+class Tidy(McpAction):
+    """orchestra.tidy: the old harness issues and drafts, closed by the groups the user ticks."""
+    block, name, effect = "orchestra", "tidy", WRITE
+    summary = ("List the old harness issues and drafts of the repositories (repos: [owner/name]) in groups (issues of "
+               "merged children, of unmerged children, drafts quiet a day; plans open here are left whole) and answer "
+               "one form; after the user's ticks, the next call closes exactly the ticked groups (many GitHub reads: "
+               "run it from the shell door)")
+    args_schema = {"type": "object", "properties": {"repos": {"type": "array", "items": {"type": "string"}}},
+                   "required": ["repos"]}
+    needs = ("plans", "session", "github")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """The form to ask, or what the ticked groups closed (utils/orchestra/backlog.run)."""
+        return answered(PARENT_ERRORS, lambda: backlog.run(ctx.ports["plans"], session_of(ctx), ctx.ports["github"],
+                                                           list(args.get("repos") or [])))
