@@ -130,6 +130,36 @@ class FetchTest(unittest.TestCase):
         fetch.expect(self.state, [{"fileId": "F1", "child": "kid", "title": "t.db.xz"}])
         self.assertIn("joined already", fetch.caught(self.state, self.ledger, self.download("F1", again)))
 
+    def test_rejoin_keeps_the_old_memory_aside_and_joins_each_named_copy_into_a_fresh_one(self):
+        """s2.rejoin.fresh (plan 179): the copies joined before the plan-id fix lost their plans; rejoin keeps the old
+        memory aside (memory-<ms>.db, beside it), starts a fresh one, and expects each copy it is given, so each
+        download joins into the fresh memory; the action refuses an empty list and an entry with no fileId."""
+        from harness.mcp.actions.ledger import Rejoin
+        from harness.utils.contracts import ActionContext, ActionError
+        fetch.expect(self.state, [{"fileId": "F1", "child": "kid", "title": "t.db.xz"}])
+        fetch.caught(self.state, self.ledger, self.download("F1", self.copy_file()))
+        self.assertEqual(self.logs(), ["a", "b"])
+        ctx = ActionContext({"ledger": Port(self.ledger)})
+        with self.assertRaises(ActionError):
+            Rejoin().run(ctx, {"files": []})
+        with self.assertRaises(ActionError):
+            Rejoin().run(ctx, {"files": [{"title": "child-stop-2026-11-29-1529-2.db.xz"}]})
+        text = Rejoin().run(ctx, {"files": [{"fileId": "F2", "title": "child-stop-2026-11-29-1529-2.db.xz"}]})
+        self.assertIn('download_file_content {"fileId": "F2"}', text)
+        self.assertFalse(join.memory_of(self.ledger).exists())  # a fresh memory comes with the first download
+        aside = sorted(self.state.glob("memory-*.db"))
+        self.assertEqual(len(aside), 1)
+        self.assertIn(aside[0].name, text)
+        old = sqlite3.connect(aside[0])
+        try:
+            self.assertEqual(sorted(r[0] for r in old.execute("SELECT uid FROM pl_logs")), ["a", "b"])  # kept
+        finally:
+            old.close()
+        self.assertIn("F2", fetch.read(self.state))
+        shown = fetch.caught(self.state, self.ledger, self.download("F2", self.copy_file("kid2", (("c", "z"),), 2)))
+        self.assertIn("1 rows taken", shown)
+        self.assertEqual(self.logs(), ["c"])  # the fresh memory holds only what was joined again
+
     def test_ac6_the_close_names_the_same_calls_a_failed_join_only_says_why_and_files_stay_short(self):
         """AC6: the autopilot's close names the same calls, a failed join only says why, each changed file stays at
         most 400 lines"""

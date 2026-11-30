@@ -67,6 +67,31 @@ def calls(items: list[dict[str, str]]) -> list[str]:
     return out
 
 
+def rebuild(state: str | Path, ledger: str | Path, items: list[dict[str, str]]) -> list[str]:
+    """Start the memory again from the store's copies (plan 179: the copies joined before the plan-id fix lost their
+    plans): the memory is kept aside as memory-<ms>.db beside it, a fresh one starts with the first join, and each copy
+    named is expected, so each download the model makes joins into the fresh memory.
+
+    Args:
+        state: the harness's state folder.
+        ledger: the ledger's file (the memory is beside it).
+        items: [{fileId, title, child?}] of the copies to join again.
+
+    Returns:
+        The words for the model: where the old memory is, then one download call per copy.
+    """
+    from harness.utils.ledger.join import memory_of
+    memory, said = memory_of(ledger), "There was no memory yet: a fresh one starts with the first download."
+    if memory.is_file():
+        aside = memory.with_name(f"memory-{int(time.time() * 1000)}.db")
+        os.replace(memory, aside)
+        said = f"The old memory is kept as {aside.name} beside the ledger; a fresh one starts with the first download."
+    named = [{"fileId": str(i["fileId"]), "child": str(i.get("child") or "a child"), "title": str(i.get("title") or "")}
+             for i in items]
+    expect(state, named)
+    return [said] + calls(named)
+
+
 def saved_paths(response: Any) -> list[Path]:
     """The files Claude Code saved a download to, named in the tool's answer."""
     return [Path(p) for p in sorted({m for s in vault.texts(response) for m in vault.SAVED.findall(s)})]
