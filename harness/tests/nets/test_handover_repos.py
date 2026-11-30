@@ -136,6 +136,29 @@ class HandoverReposTest(unittest.TestCase):
         self.assertIn("Plan 183 saw the close end a forgotten child's issue (not planned) and its pull request, and the "
                       "control pull request of a plan closed with nothing delivered.", section)
 
+    def test_s2_docs_forget_stop_185(self):
+        """s2.docs.forget-stop (plan 185): the rows of plan 184 (the handover rows of 182 and 183) and plan 185 (forget
+        posts the child's stop order with accept's code); item 11 and the orchestrate skill say so."""
+        from pathlib import Path
+        text = read_handover()
+        row184 = text[text.index("| #379 | Plan 184"):].split("\n")[0]
+        for part in ("docs only", "the rows of plans 182 and 183", "plan-close copy 250"):
+            self.assertIn(part, row184)
+        row185 = text[text.index("| #380 | Plan 185"):].split("\n")[0]
+        for part in ("forget tells the child to stop", "with accept's code (`orders.give`)",
+                     "posted as a review on the child's draft and counted as sent", "the `send_message` call",
+                     "`orchestra.forget` passes its GitHub port", "the close waits for that copy, as after accept",
+                     "forget still closes nothing", "Not proven live yet"):
+            self.assertIn(part, row185)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Plan 185 makes forget post the child's stop order, as accept does: the forgotten child uploads "
+                      "its stop copy and ends (not proven live yet).", section)
+        skill = Path(__file__).resolve().parents[2] / "mcp" / "skill_docs" / "orchestrate" / "SKILL.md"
+        orchestrate = " ".join(skill.read_text(encoding="utf-8").split())
+        for part in ("it closes nothing at once", "It posts the child's signed stop order as a review on its draft, as "
+                     "accept does (plan 185", "the child uploads its stop copy and ends, and the close waits for that copy"):
+            self.assertIn(part, orchestrate)
+
 
 if __name__ == "__main__":
     unittest.main()
