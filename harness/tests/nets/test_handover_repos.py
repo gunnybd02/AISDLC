@@ -227,6 +227,23 @@ class HandoverReposTest(unittest.TestCase):
         section = " ".join(what_comes_next(text).split())
         self.assertIn("Plan 188 built all five steps in one plan, as the user asked (skill `lookback`).", section)
 
+    def test_s3_docs_lookback_live_189(self):
+        """s3.docs.lookback-live (plan 189): the row of plan 189 records plan 188's live checks and the three fixes;
+        item 12 says they passed and what is not proven live."""
+        text = read_handover()
+        row = text[text.index("| #383 | Plan 189"):].split("\n")[0]
+        for part in ("release 33ec71e", "plan-close copy 255", "its merge answer had no `Review:` line",
+                     'id 180 as "revision 2 of plan 179"', "its copy named, downloaded and joined by the hook (332 rows)",
+                     "Aegis's 0f508fb to plan 181", "the first commit f739740 to no link",
+                     "matched the cost page ($2.780494 and $0.161686)", "the review of plan 188 was written and read back",
+                     "asked for 100 folders, an answer too big for the hook", "now 20, newest first, no content snippets",
+                     "a story listed a behaviour once per revision (now once)", 'read "Now: executing"'):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Its live checks after the merge passed on real plans, commits, copies and costs (row #383), and "
+                      "plan 189 fixed the three things they found. Not proven live: a fresh ledger carrying the plan "
+                      "number on (its unit test only).", section)
+
 
 if __name__ == "__main__":
     unittest.main()

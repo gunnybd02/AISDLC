@@ -52,6 +52,13 @@ class StorePlansTest(unittest.TestCase):
         approvals(self.port, sid, {q: YES})
         return self.port.ticket(sid)["plan"]["id"]
 
+    def test_the_named_search_is_small_enough_for_the_hook_to_read(self):
+        """s1.store.search-small (plan 189): a 100-folder answer was too big for the hook to read (plan 188 live)."""
+        with mock.patch.dict(os.environ, {store.ENV: ROOT}):
+            call = json.loads(storeplans.search_call().split(" ", 1)[1])
+        self.assertEqual((call["pageSize"], call["orderBy"], call["excludeContentSnippets"]), (20, "modifiedTime desc", True))
+        self.assertIn(f"'{ROOT}' in ancestors", call["query"])
+
     def test_a_store_search_keeps_its_plan_folders_and_copies_and_numbers_carry_on(self):
         with mock.patch.dict(os.environ, {store.ENV: ROOT}):
             self.assertTrue(storeplans.fresh(self.port))

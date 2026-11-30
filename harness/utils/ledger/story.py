@@ -152,7 +152,10 @@ def plan_lines(ledger: str | Path, f: Found) -> list[str]:
     approved = [e for e in events if e["event"] == "approved"]
     lines.append(f"{len(revs)} revision{'s' if len(revs) != 1 else ''}: " + "; ".join(
         f"rev {e['rev']} approved {when(e['at'])} (id {e['ref']})" for e in approved))
-    if events:
+    ended = card_end(r, f) if events and events[-1]["event"] not in ("delivered", "dropped") else ""
+    if ended:
+        lines.append(ended)
+    elif events:
         lines.append(f"Now: {events[-1]['event']} {when(events[-1]['at'])}" + (
             f", {round((events[-1]['at'] - approved[0]['at']) / 60000)} minutes after its approval" if approved else ""))
     closed = r.rows("SELECT choice, summary FROM pl_plan_closures WHERE plan_id = ? ORDER BY at DESC LIMIT 1", (f.desk,))
@@ -170,8 +173,9 @@ def plan_lines(ledger: str | Path, f: Found) -> list[str]:
         lines.append(f"Verify: {len(runs)} runs, {len(green)} green, {len(runs) - len(green)} red"
                      + (f"; the last green {when(green[-1]['at'])}" if green else ""))
     kept = r.rows(f"SELECT id FROM pl_behaviors WHERE plan_id IN ({marks}) AND op = 'add' ORDER BY at", tuple(f.ids))
-    if kept:
-        lines.append(f"Behaviours ({len(kept)}): " + ", ".join(b["id"] for b in kept[:SHOWN]))
+    behaviours = list(dict.fromkeys(b["id"] for b in kept))  # once each: every approved revision adds them again
+    if behaviours:
+        lines.append(f"Behaviours ({len(behaviours)}): " + ", ".join(behaviours[:SHOWN]))
     lines += children_lines(ledger, f, r)
     merged = [json.loads(n["text"] or "{}") for n in r.rows("SELECT text FROM pl_notes WHERE kind = 'mr.merged' ORDER BY at")]
     merged = [m for m in merged if m.get("desk") == f.desk or (f.where == "ledger" and not m.get("desk")
@@ -186,6 +190,21 @@ def plan_lines(ledger: str | Path, f: Found) -> list[str]:
         lines.append(f"Refused {total} time{'s' if total != 1 else ''}: "
                      + ", ".join(f"{d['rule']} ({d['n']})" for d in denied[:3]))
     return lines
+
+
+def card_end(r: Reader, f: Found) -> str:
+    """The end of a child's card plan, which never gets a delivered event: whose it is, when it handed back and when
+    it took its stop order, from its ticket (plan 189); "" when the plan is no child's card plan."""
+    rows = r.rows("SELECT body FROM pl_tickets WHERE sid = ? AND json_extract(body, '$.child.name') IS NOT NULL "
+                  "ORDER BY at DESC LIMIT 1", (f.sid,))
+    if not rows:
+        return ""
+    body = json.loads(rows[0]["body"] or "{}")
+    role, taken = body.get("child") or {}, body.get("orderTaken") or {}
+    said = ([f"handed back {when((body.get('handback') or {}).get('at'))}"] if (body.get("handback") or {}).get("at")
+            else []) + ([f"stopped {when(taken.get('at'))}"] if taken.get("kind") == "stop" else [])
+    return (f"Now: the card plan of child {role.get('name', '?')} (plan {role.get('plan', '?')}): "
+            + ("; ".join(said) if said else "still open, no handback yet"))
 
 
 def children_lines(ledger: str | Path, f: Found, r: Reader) -> list[str]:
