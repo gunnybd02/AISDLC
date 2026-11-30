@@ -74,7 +74,8 @@ class StoryBase(unittest.TestCase):
         kid.touch_session("c1")
         desk = self.approve(kid, "c1", "Card plan of kid")
         kid.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, "c1"), "child": {
-            "name": "kid", "plan": 3, "parent": "s1"}}))
+            "name": "kid", "plan": 3, "parent": "s1"}, "handback": {"at": 1795773371600},
+            "orderTaken": {"round": 1, "kind": "stop", "at": 1795773509950}}))
         out = tree(self, {})
         path = snapshot(kid.path, out / "kid", {"title": "kid__x-001__t__stop__c__c1.db", "session": "c1"})["path"]
         join(self.port.path, [str(path)])
@@ -82,6 +83,20 @@ class StoryBase(unittest.TestCase):
 
 
 class StoryTest(StoryBase):
+    def test_each_behaviour_once_and_a_childs_card_plan_ends_with_its_handback_and_stop(self):
+        """s2.story.tidy (plan 189): plan 179's story showed 12 behaviours for 6; a child's card plan read executing."""
+        def kept(con, rec):
+            for n, (plan, bid) in enumerate(((1, "s1.export"), (2, "s1.export"), (2, "s2.door"))):
+                rec.insert(con, "pl_behaviors", {"uid": f"b{n}", "sid": "s1", "plan_id": plan, "repo": "", "op": "add",
+                                                 "id": bid, "entry": "{}", "at": 100 + n})
+        self.port.write(kept)
+        text = story.tell(self.port.path, story.find(self.port.path, plan=1))
+        self.assertIn("Behaviours (2): s1.export, s2.door", text)
+        child = story.tell(self.port.path, story.find(self.port.path, desk=self.child_desk))
+        self.assertIn("Now: the card plan of child kid (plan 3): handed back 2026-11-27 09:56; stopped 2026-11-27 09:58",
+                      child)
+        self.assertNotIn("Now: executing", child)
+
     def test_a_plan_by_number_tells_its_story_from_the_ledger(self):
         found = story.find(self.port.path, plan=1)
         self.assertEqual([(f.where, f.number, f.ids, f.desk) for f in found if f.where == "ledger"],
