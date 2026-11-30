@@ -88,6 +88,9 @@ README). Ask the user what is unclear. Go on when you can name every file to cha
 `run("plan", "plan_drop", {})` stops one that still waits. A new plan approved while another is open closes the old
 one as superseded: to change work in hand, revise.
 
+**Parts as subagent lanes in this session** (`orchestra: {"mode": "own", "atOnce": N}`, plan 195): the skill
+`lanes` (`guide("lanes", "skills")`). A lane that takes its card follows its brief, not this skill.
+
 **Parts for child sessions**: the whole procedure is the skill `orchestrate` (`guide("orchestrate", "skills")`). In
 short (`docs/05b-orchestra-cloud.md`): a full plan with `children`, each card
 `{name, unit, goal, ac, read?, change, tests?, actions?}`; each AC names a visible case; a unit is `home`

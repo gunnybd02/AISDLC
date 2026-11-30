@@ -13,6 +13,9 @@ unit's tests. Green (every AC has a green test) is accepted and merged into main
 merged on its own, and no merge waits for the end. Not green goes back to the child with the reason. The design:
 `docs/system.md` (parts of the Sessions build) and `docs/05b-orchestra-cloud.md`.
 
+This is mode `session` (the default). A plan may instead run its cards as subagent lanes inside this session,
+`orchestra: {"mode": "own", "atOnce": N}`: then follow `guide("lanes", "skills")`.
+
 ## When
 | Use it | Do not |
 |---|---|
