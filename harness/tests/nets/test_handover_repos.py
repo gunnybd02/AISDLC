@@ -96,6 +96,25 @@ class HandoverReposTest(unittest.TestCase):
         store = " ".join((docs / "store" / "SKILL.md").read_text(encoding="utf-8").split())
         self.assertIn('run("ledger", "rejoin", {"files": [{"fileId", "title"}]})', store)
 
+    def test_s1_docs_live_181(self):
+        """s1.docs.live-181 (plan 182): the row of plan 181 says accept closed the child's issue as completed, the close
+        waited for the stop copy and the plan row joined with no clash; it ends with plan 179's live results after its
+        merge and why there is no plan 180; item 11 says what plan 181 saw live."""
+        text = read_handover()
+        row = text[text.index("| aegis #23-#25 | Plan 181"):].split("\n")[0]
+        for part in ("`cheers` (Haiku, aegis #25, $0.33, not sent back)", "the autopilot merged it at 4fc9e91",
+                     "\"Its issue #23 is closed (completed)\"", "closed at 01:22:07 with the reason completed",
+                     "\"cheers (its stop copy is not in the store yet)\"", "joined the memory (161 rows, no clash)",
+                     "plan 18 in the memory, with its 2 behaviours and 1 verify", "control #24 was merged by `plan.merge` at 55318ee",
+                     "plan-close copy 246", "release cfc2bac", "plan-close copy 244",
+                     "closed 103 (86 issues as completed, 10 as not planned, 7 drafts)",
+                     "plans of 16 of 16 sessions (2 before), 0 clashes",
+                     "id 180 is plan 179's second revision"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Plan 181 saw it live: accept closed the child's issue, the close waited for the stop copy, and "
+                      "the stop copy's plan row joined the memory with no clash.", section)
+
 
 if __name__ == "__main__":
     unittest.main()
