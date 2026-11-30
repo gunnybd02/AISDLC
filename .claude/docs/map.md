@@ -59,7 +59,7 @@ upkeep keeps totals and backups; the model reads it through one read-only query.
 |---|---|---|
 | Every call, span, turn, prompt, file write, shell line, skill load and the tokens of each turn are recorded by the harness itself; a schema version with one upgrade door; upkeep; closures; chain check (PR 44, `docs/12-ledger.md`) | One memory across machines: each cloud machine has its own ledger; `ledger.join` (PR 81) joins downloaded copies into a memory beside it, but only by hand until plan 156: now each child's copy is downloaded and joined at its plan's close by itself, the memory upgrading itself first; copies of older plans and of other sessions still join by hand | The report and look-back tools reading the memory |
 | The Drive store: a copy at checkpoints, a child's copy before it is archived (`docs/05b-orchestra-cloud.md`) | The transcript archive (raw session content) | Waits for the user's decision: it would go to Drive with every copy |
-| | Tools to look back: trace commits to plans, notes, review annotations by plan | A Look-back plan, after Repositories by URL |
+| | Tools to look back: trace commits to plans, notes, review annotations by plan | **Look-back** (`lookback-design.md`, plan 187), a proposal: a read-only block `lookback`, five steps |
 
 ## 4. MCP server: the brain's hands
 
@@ -99,7 +99,9 @@ A plug-in plan adds its block, its rules and its tests, and names in this map wh
    proposal for the user to agree on, is `repos-design.md` (plan 159): four steps, each its own plan, all done: a plan
    in its repository's clone (plan 160), the skills table (plan 161), the repository's own documents and the ready
    check in `system.md` (plan 162).
-3. **Look-back**: trace, notes, reviews, cost by plan.
+3. **Look-back**: trace, notes, reviews, cost by plan. Its design, a proposal for the user to agree on, is
+   `lookback-design.md` (plan 187): a read-only block `lookback` (a plan's story, the trace of a commit, notes and
+   reviews, cost by plan), five steps, each its own plan.
 4. **Plug-ins**: the gateway for other MCP servers, then each block the user names.
 
 Each is one total plan, approved in one form, built step by step through the harness.
