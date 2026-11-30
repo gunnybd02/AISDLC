@@ -170,7 +170,8 @@ the plan changed since the last green verify.
 Shell commands: write them plain (one command, plain paths), and edit files with the Edit and Write tools. A command
 the harness cannot read whole (a script, a loop, `$VAR` paths, `git checkout <branch>`) asks the user, except in
 auto mode: there it runs, and the harness compares the repositories before and after. A file it changed outside the
-plan is named right after (`plan.outside_after`) and holds the turn (`stop.outside`) until it is undone or added.
+plan is named right after (`plan.outside_after`) and holds the turn (`stop.outside`) until it is undone or added; a
+file it made (a `.pyc` of a test run) goes with `run("plan", "undo", {"files": [...]})`.
 
 ## 4. Ship
 - Commit named files outside a step: `run("git", "commit", {"files": ["a.py"], "message": "..."})`. Paths from the

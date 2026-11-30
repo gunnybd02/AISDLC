@@ -56,6 +56,24 @@ class LaneCostTest(unittest.TestCase):
         self.assertIsNone(lanecost.transcript_of(str(self.main), "s1", "a2"))
         self.assertIsNone(lanecost.transcript_of("", "s1", "a1"))
 
+    def test_s1_cost_lane_rows_a_lanes_cost_is_its_own_rows_first(self):
+        """s1.cost.lane-rows (plan 199): costs.child_use gives a lane's cost from its own token rows and tool calls,
+        found by its key in pl_children, with no handback comment kept; a card that ran as no lane, or a lane with no
+        token row, has none of its own."""
+        from harness.utils.ledger import costs
+        self.hook("a1")
+        add = ("INSERT INTO pl_children (uid, plan_id, name, unit, state, round, sid, model, goal, ac, at) "
+               "VALUES (?, 7, ?, 'home', 'running', 0, ?, '', '', '[]', 1)")
+        for uid, name, sid in (("u1", "hello", "s1~hello"), ("u2", "bye", "s1~bye"), ("u3", "kid", "session_x")):
+            self.port.write(lambda con, rec, row=(uid, name, sid): con.execute(add, row))
+        got = costs.child_use(self.port, 7, "hello")
+        self.assertEqual(got["tokens"]["claude-sonnet-5-5"]["output"], 56 + 119)
+        calls = self.port.rows("SELECT COUNT(*) AS n FROM act_tool_calls WHERE sid = 's1~hello'")[0]["n"]
+        self.assertEqual(got["toolCalls"], calls)
+        self.assertIsNone(lanecost.use(self.port, 7, "bye"))  # bound, but no transcript: no rows
+        self.assertIsNone(lanecost.use(self.port, 7, "kid"))  # a child session, no lane
+        self.assertIsNone(costs.child_use(self.port, 7, "kid"))
+
 
 if __name__ == "__main__":
     unittest.main()

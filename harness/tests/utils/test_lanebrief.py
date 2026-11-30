@@ -27,6 +27,15 @@ class LaneBriefTest(unittest.TestCase):
         self.assertIsNone(lanebrief.parse("You are child session \"hello\" of the delegated plan 7"))
         self.assertIsNone(lanebrief.parse(None))
 
+    def test_s4_lanebrief_no_hand_tests_verify_only_and_undo_for_a_stray_file(self):
+        """s4.lanebrief.no-hand-tests (plan 199): the brief says verify is the only way to run tests, forbids running
+        them by hand, and names plan.undo for a file made outside the card."""
+        text = lanebrief.brief(7, CARD, "/w/lanes/p7-hello", "orch/p7/hello", ["p7.hello.ac1", "p7.hello.ac2"])
+        never = text[text.index("Never:"):]
+        self.assertIn("running tests by hand (python3 -m unittest, pytest", never)
+        self.assertIn("it is the only way you run tests, and it leaves no bytecode behind", text)
+        self.assertIn('run("plan", "undo", {"files": ["<its path>"]})', text)
+
 
 if __name__ == "__main__":
     unittest.main()

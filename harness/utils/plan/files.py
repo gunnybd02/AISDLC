@@ -142,19 +142,24 @@ def matches(patterns: Iterable[str], rel: str) -> bool:
 
 TEST_FOLDERS = ("tests", "test", "__tests__")
 TEST_NAME = re.compile(r"^test_|[._](test|spec)\.[^.]+$", re.I)  # test_a.py, a_test.go, a.test.js, a.spec.ts
+BYTECODE = (".pyc", ".pyo")  # with any file under __pycache__: made by running Python, never a test (plan 199)
 
 
 def is_test(rel: str) -> bool:
     """Whether a path from a plan's root is a test file: it lies in a folder named tests, test or __tests__, or its
-    name is test_*, *_test.<ext>, *.test.<ext> or *.spec.<ext>.
+    name is test_*, *_test.<ext>, *.test.<ext> or *.spec.<ext>; never bytecode (a .pyc or .pyo file, or any file under
+    __pycache__), which running Python leaves and nobody writes.
 
     Args:
         rel: a path from the plan's root.
 
     Returns:
-        True for a test file (tests/a.py, src/test_a.py, a_test.go, a.spec.ts); False for src/a.py and testing.md.
+        True for a test file (tests/a.py, src/test_a.py, a_test.go, a.spec.ts); False for src/a.py, testing.md and
+        tests/__pycache__/test_a.cpython-313.pyc.
     """
     parts = rel_key(rel).replace("\\", "/").split("/")
+    if "__pycache__" in parts[:-1] or parts[-1].lower().endswith(BYTECODE):
+        return False
     return any(p in TEST_FOLDERS for p in parts[:-1]) or bool(TEST_NAME.search(parts[-1]))
 
 

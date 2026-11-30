@@ -3,7 +3,7 @@ add file grants and drop grants (the newest decides), and a folder above a plann
 import unittest
 
 from harness.gear.translate.planfiles import allowed
-from harness.utils.plan.files import allows, holds, named, rel_key
+from harness.utils.plan.files import allows, holds, is_test, named, rel_key
 from harness.tests import tree
 
 PLAN = {"files": ["src/**/*.py", "docs/", "a?.md", "one.py"], "tests": ["tests/test_*.py"],
@@ -36,6 +36,17 @@ class FilesTest(unittest.TestCase):
 
     def test_a_plan_without_tests_names_its_files(self):
         self.assertEqual(named({"files": ["docs/a.md"]}), {rel_key("docs/a.md")})
+
+    def test_s2_files_bytecode_is_no_test_file(self):
+        """s2.files.bytecode (plan 199): a .pyc or .pyo file, or any file under __pycache__, is no test file, even
+        under tests; the test files beside it still are."""
+        for rel in ("tests/ac/__pycache__/test_hug_ac.cpython-313.pyc", "tests/test_a.pyc", "test_a.PYO",
+                    "tests/__pycache__/notes.txt", "__pycache__/hug.cpython-313.pyc"):
+            with self.subTest(rel=rel):
+                self.assertFalse(is_test(rel))
+        for rel in ("tests/ac/test_hug_ac.py", "src/test_a.py", "a.spec.ts", "tests/data.json"):
+            with self.subTest(rel=rel):
+                self.assertTrue(is_test(rel))
 
 
 if __name__ == "__main__":

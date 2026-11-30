@@ -26,7 +26,7 @@ A refusal names its reason. Do what the reason says; never try another spelling 
 | `shell.unexplained` | the harness cannot read the command whole, and the call has no words on it | say in the tool's description what the command does and what it changes (three words at least), run it again |
 | `shell.unread` | the same, with words, in a mode other than auto: the user is asked in Claude Code's own prompt | wait for the user; next time prefer a plain command or the Edit tool |
 | `shell.after` | auto mode: the same command runs with no question; the harness keeps its repositories as they were | nothing: it is judged after it runs |
-| `plan.outside_after`, `plan.none_after` | after it ran (auto mode), it changed a file the plan does not name, or any file with no plan | undo that change, or `add file` with a behaviour (`guide("work", "skills")`, part 3) |
+| `plan.outside_after`, `plan.none_after` | after it ran (auto mode), it changed a file the plan does not name, or any file with no plan | undo that change (a file it made, such as a `.pyc`: `run("plan", "undo", {"files": [...]})`), or `add file` with a behaviour (`guide("work", "skills")`, part 3) |
 
 The reader cannot see whole: an unknown program or script, `python3 -m`, `$(...)`, backticks, a path from a variable
 or a wildcard, a loop, inline code that may write, a git that changes the work tree (`checkout <branch>`, `pull`,
@@ -119,7 +119,9 @@ Run the harness action that gave it again (for a child: `orchestra spawn`) and s
 `python3 <core>/anchor.py cli verify` (or `run("verify", "run", {"plan": "<pd-id>"})`) and fix what is red.
 
 `stop.outside`: a file this session changed is outside the plan and still holds that change (a command checked after
-it ran left it). Undo it, or `add file` it with a behaviour. A second stop ends the turn.
+it ran left it). Undo it (a file the session made: `run("plan", "undo", {"files": [...]})`, which deletes only files
+the repository does not track, holding content this session wrote), or `add file` it with a behaviour. A second stop
+ends the turn.
 
 ## When the harness itself is in the way
 - A refusal that looks wrong: tell the user what was refused and why it looks wrong. Do not work around it.
