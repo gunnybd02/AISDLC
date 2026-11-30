@@ -14,6 +14,7 @@ search. The only thing written is that expectation, as the close writes it."""
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
 from dataclasses import dataclass, field
@@ -26,6 +27,7 @@ from harness.utils.shapes import PlanStore
 
 MOST = 40  # lines of a story; the rest is read with db_query
 SHOWN = 8  # items of one list shown
+COPY_NUMBER = re.compile(r"-(\d+)\.db\.(?:xz|gz)$")  # a copy's own number, the end of its name
 
 
 class Reader:
@@ -258,9 +260,24 @@ def own_record(memory: Path, name: str, f: Found) -> str:
     return ""
 
 
+def copy_number(title: str) -> int:
+    """A ledger copy's number, the last part of its name (parent-close-2026-11-30-0508-260.db.xz is 260): the ledger's
+    own count of its copies, so the highest is the newest; 0 when the name has none.
+
+    Args:
+        title: the copy's file name.
+
+    Returns:
+        The number.
+    """
+    found = COPY_NUMBER.search(title)
+    return int(found.group(1)) if found else 0
+
+
 def missing(port: PlanStore, number: int) -> str:
     """The answer for a plan in neither the ledger nor the memory: its copy the store showed, named with its download
-    and kept as expected, else the store search that shows the plan folders.
+    and kept as expected (the close copy, else the folder's newest copy: plan 191), else the search of its folder, newest
+    first, else the store search that shows the plan folders.
 
     Args:
         port: the ledger port (its path, and the store's kept folders and copies).
@@ -271,18 +288,21 @@ def missing(port: PlanStore, number: int) -> str:
     """
     head = f"Plan {number} is in neither this ledger nor the memory."
     folders = {f["id"]: f["title"] for f in storeplans.plan_folders(port, number)}
-    copies = sorted((c for c in storeplans.copies(port) if c["parent"] in folders
-                     and c["title"].startswith(("plan-close", "parent-close"))), key=lambda c: c["title"])
-    if copies:
-        c = copies[-1]
+    kept = sorted((c for c in storeplans.copies(port) if c["parent"] in folders),
+                  key=lambda c: (copy_number(c["title"]), c["title"]))
+    closes = [c for c in kept if c["title"].startswith(("plan-close", "parent-close"))]
+    if kept:
+        c, which = (closes[-1], "its copy") if closes else (kept[-1], "no close copy of it (it may be open still); "
+                                                                      "its newest copy")
         fetch.expect(Path(port.path).parent, [{"fileId": c["id"], "child": f"plan {number}", "title": c["title"]}])
-        return (f"{head} The store holds its copy {c['title']}: download_file_content {json.dumps({'fileId': c['id']})} "
+        return (f"{head} The store holds {which} {c['title']}: download_file_content {json.dumps({'fileId': c['id']})} "
                 f"(in {folders[c['parent']]}); the hook joins it into the memory; then ask lookback.plan again.")
     if folders:
         fid = next(iter(folders))
-        query = f"'{fid}' in parents and '{store.folder()}' in ancestors"
+        query = {"query": f"'{fid}' in parents and '{store.folder()}' in ancestors", "orderBy": "modifiedTime desc",
+                 "pageSize": storeplans.SHOWN, "excludeContentSnippets": True}  # newest first: the close copy is newest
         return (f"{head} The store has its folder {folders[fid]}: search it for its copies with search_files "
-                f"{json.dumps({'query': query})}; the harness keeps the copies it shows; then ask lookback.plan again.")
+                f"{json.dumps(query)}; the harness keeps the copies it shows; then ask lookback.plan again.")
     if not store.folder():
         return f"{head} And no store folder is set (HARNESS_DRIVE_FOLDER), so no copy of it can be found."
     return (f"{head} Search the store's plan folders first: {storeplans.search_call()}; the harness keeps what it shows; "
