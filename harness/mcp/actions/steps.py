@@ -1,19 +1,21 @@
 """plan steps: step_done commits the current step of the session's plan (the harness checks it, then commits; the last
 step delivers the plan), step_skip gives the current step up, test_add registers a test of a behaviour (the CLI's add
-test door, for a caller that runs no CLI: a lane, plan 195). git commit from the shell is refused."""
+test door, for a caller that runs no CLI: a lane, plan 195), undo deletes files the session made outside its plan
+(plan 199). git commit from the shell is refused."""
 from __future__ import annotations
 
 import os
 from typing import Any
 
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, session_of
+from harness.utils.ledger.writes import wrote
 from harness.utils.orchestra import child
-from harness.utils.plan import grants
+from harness.utils.plan import grants, undo
 from harness.utils.plan.closing import close_question
 from harness.utils.plan.steps import step_done, step_skip
 
 ACTIONS = [("plan.step_done", "StepDone"), ("plan.step_skip", "StepSkip"), ("plan.plan_close", "PlanClose"),
-           ("plan.test_add", "TestAdd")]
+           ("plan.test_add", "TestAdd"), ("plan.undo", "Undo")]
 class StepDone(McpAction):
     """plan.step_done: the harness checks the current step and commits it."""
     block, name, effect = "plan", "step_done", WRITE
@@ -84,3 +86,28 @@ class TestAdd(McpAction):
             return grants.add_test(port, sid, plan, path, args["behavior"], args["what"])
         except grants.DoorError as e:
             raise ActionError(str(e)) from e
+
+
+class Undo(McpAction):
+    """plan.undo: the harness deletes files the caller's session made outside its plan (plan 199)."""
+    block, name, effect = "plan", "undo", WRITE
+    summary = ("Delete files this session made outside its plan, as plan.outside_after and stop.outside ask: each must "
+               "be one the repository does not track and the plan does not name, holding content this session wrote")
+    args_schema = {"type": "object", "properties": {
+        "files": {"type": "array", "items": {"type": "string"},
+                  "description": "the files, from the plan's root or absolute"}}, "required": ["files"]}
+    needs = ("plans", "session")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Delete the files (utils/plan/undo.py) and record each delete as the session's write. ActionError for no
+        plan in force or any path refused (then nothing is deleted)."""
+        sid, port = session_of(ctx), ctx.ports["plans"]
+        plan = port.approved(sid)
+        if plan is None:
+            raise ActionError("no approved plan is in force for this caller")
+        try:
+            done = undo.undo(plan, port.written(sid), [str(f) for f in args.get("files") or []])
+        except undo.UndoError as e:
+            raise ActionError(str(e)) from e
+        port.write(lambda con, rec: [wrote(con, sid, full) for full in done])
+        return f"Deleted {len(done)} file(s) this session made outside plan {plan['plan_id']}: {', '.join(done)}."

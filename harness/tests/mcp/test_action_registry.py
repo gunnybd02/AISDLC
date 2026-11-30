@@ -21,6 +21,7 @@ PINNED = {
     "plan.plan_drop": WRITE,
     "plan.merge": WRITE,
     "plan.step_done": WRITE, "plan.step_skip": WRITE, "plan.plan_close": READ, "plan.test_add": WRITE,
+    "plan.undo": WRITE,
     "verify.run": WRITE,
     "git.run": WRITE, "git.commit": WRITE, "git.push": WRITE, "git.mr_open": WRITE,
     "orchestra.tickets": WRITE, "orchestra.spawn": WRITE, "orchestra.started": WRITE, "orchestra.status": READ, "orchestra.take": WRITE,
