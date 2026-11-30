@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.utils.contracts import READ, WRITE, ActionContext, ActionError, McpAction
-from harness.utils.ledger import copies, store
+from harness.utils.ledger import copies, fetch, store
 from harness.utils.ledger.export import FOLDER_ID
 from harness.utils.plan.life import settle
 from harness.utils.ledger.db import LedgerError, query
@@ -17,7 +17,7 @@ from harness.utils.ledger.join import join, memory_of
 
 ACTIONS = [("ledger.db_query", "DbQuery"), ("ledger.join", "Join"), ("ledger.plans_settle", "PlansSettle"), ("ledger.export", "Export"),
            ("ledger.store_status", "StoreStatus"), ("ledger.usage_backfill", "UsageBackfill"),
-           ("ledger.annotate", "Annotate"), ("ledger.chain_check", "ChainCheck")]
+           ("ledger.annotate", "Annotate"), ("ledger.chain_check", "ChainCheck"), ("ledger.rejoin", "Rejoin")]
 STORE_NOTE = ("\nStore: run('ledger', 'export', {reason: 'push'}) and upload the copy as its answer says "
               "(guide('store', 'skills')).")
 
@@ -75,6 +75,27 @@ class Join(McpAction):
             return "\n".join(join(ctx.ports["ledger"].path, files))
         except LedgerError as e:
             raise ActionError(str(e)) from e
+
+
+class Rejoin(McpAction):
+    """ledger.rejoin: the memory started again from the store's copies (utils/ledger/fetch.rebuild)."""
+    block, name, effect = "ledger", "rejoin", WRITE
+    summary = ("Start the memory again from the store's ledger copies: the old memory is kept aside beside the ledger, "
+               "each copy named (files: [{fileId, title}], from a Drive search of the store) is expected, and the answer "
+               "gives one download call each; the hook joins each download into the fresh memory")
+    args_schema = {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "object"}}},
+                   "required": ["files"]}
+    needs = ("ledger",)
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """The old memory set aside and the download calls; ActionError for no copies or one with no fileId."""
+        items = [i for i in args.get("files") or [] if isinstance(i, dict)]
+        if not items:
+            raise ActionError("name the copies to join again: files [{fileId, title}], from a Drive search of the store")
+        if any(not str(i.get("fileId") or "").strip() for i in items):
+            raise ActionError("each copy needs its Drive fileId, as the store search answered it")
+        path = Path(ctx.ports["ledger"].path)
+        return "\n".join(fetch.rebuild(path.parent, path, items))
 
 
 class PlansSettle(McpAction):

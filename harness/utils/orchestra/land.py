@@ -11,13 +11,13 @@ import json
 import os
 import uuid
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from harness.utils.contracts import now
 from harness.utils.git.github import GitHubError
 from harness.utils.ledger import copies, fetch, places
 from harness.utils.ledger.db import LedgerError
-from harness.utils.orchestra import crew, orders, synced
+from harness.utils.orchestra import crew, orders, synced, tidy
 from harness.utils.orchestra.card import unit_spec
 from harness.utils.orchestra.draft import DRAFTS, ready
 from harness.utils.orchestra.review import ReviewError, child_of, set_entry
@@ -117,7 +117,7 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
     archive = (f"Once its ledger copy is in the store (it uploads it at the stop order), archive its session: {cloud.ARCHIVE} "
                f"{json.dumps({'session_id': entry.get('sid')})}" if entry.get("sid") else "")
     return " ".join(x for x in (f"{name} accepted and merged: #{held['number']} into {into} at {tested[:12]} "
-                                f"({sha[:12]}).", stop, archive) if x)
+                                f"({sha[:12]}).", tidy.accepted(ticket, name, github), stop, archive) if x)
 
 
 MR_MERGED = "mr.merged"  # pl_notes: target = the repository, key = the pull request's number, text = the merge as JSON
@@ -158,9 +158,12 @@ def posted(stop: str) -> bool:
     return stop.startswith("The signed order")
 
 
-def close(port: PlanStore, sid: str, folder: str = "", into: str = "") -> str:
+def close(port: PlanStore, sid: str, folder: str = "", into: str = "",
+          github: Optional[Callable[..., Any]] = None) -> str:
     """End the delegated plan: every child merged (accept) or forgotten, the parent's own files committed, and, with a
-    store, each child's ledger copy there (utils/orchestra/synced.py) or waived by the user. No form 2 is asked.
+    store, each child's ledger copy there (utils/orchestra/synced.py) or waived by the user. No form 2 is asked. With
+    github, each forgotten child's issue and draft are closed, and with nothing delivered the control pull request
+    (utils/orchestra/tidy.py).
 
     Args:
         port: the ledger port.
@@ -168,6 +171,7 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "") -> str:
         folder: the store's Drive folder; "" when none is set.
         into: the session's working folder: the parent's plan-close copy is made there (own_copy); "" leaves the
             export to the model.
+        github: call(method, path, fields); None closes nothing on GitHub.
 
     Returns:
         The plan delivered, with the archive call of each child session and the parent's own copy; or what it still
@@ -202,7 +206,7 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "") -> str:
     said = (f"Plan {plan['id']} ({ticket['draft']}) is closed with nothing delivered: no child was merged and no step of "
             "its own was done; it is kept as abandoned." if nothing else
             f"Plan {plan['id']} ({ticket['draft']}) is delivered: every child is merged or forgotten.")
-    return "\n".join([said] + lines
+    return "\n".join([said] + lines + tidy.closed(ticket, github, nothing)
                      + memory_calls(port, ticket)
                      + ["Delete the check-in if you set one (delete_trigger), and report to the user. GitHub deletes "
                         "each merged branch when the repository deletes head branches on merge."]
@@ -309,7 +313,8 @@ def close_when_done(port: PlanStore, sid: str, folder: str, into: str) -> list[s
     places.keep_working(port, sid, into)  # the hook saw the session's own folder: the plan-close copy is written there
     if not ready_to_close(port, sid, folder):
         return []
+    from harness.utils.git.github import call  # the hook holds no github port: a forgotten child's issue needs it
     try:
-        return ["Autopilot: " + close(port, sid, folder, into)]
+        return ["Autopilot: " + close(port, sid, folder, into, call)]
     except ReviewError:
         return []

@@ -21,7 +21,7 @@ from harness.utils.plan.life import accepts as drop_accepts
 from harness.utils.plan.ship import mr_accepts
 from harness.utils.forge import merges, sessions
 from harness.utils.gateway.release import accepts as release_accepts
-from harness.utils.orchestra import child, crew, doorbell, draft, orders, register, synced
+from harness.utils.orchestra import backlog, child, crew, doorbell, draft, orders, register, synced
 from harness.utils.orchestra.cleanup import removal_accepts
 from harness.utils.plan.request import FORM_ONLY
 from harness.utils.sessions import registry
@@ -196,6 +196,7 @@ class Act:
             notes += orders.arrived(self.port, event)  # a child read its notifications: an order may be in them
             notes += release_accepts(self.port, facts.get("answers") or {})
             notes += removal_accepts(self.port, facts.get("answers") or {})  # a remove checklist the user ticked
+            notes += backlog.tidy_accepts(self.port, facts.get("answers") or {})  # a tidy form the user ticked
             notes += synced.waiver_accepts(self.port, facts.get("answers") or {})  # a child closed without its copy
             notes += synced.seen(self.port, event)  # a Drive answer shows copies of this session's orchestra run
             notes += delivery(self.port, event.session, facts.get("git_commit"), facts.get("plan"))

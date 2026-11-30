@@ -190,16 +190,24 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    child's watch, so a stop posted after the merge never arrived (plan 107). The child uploads its ledger copy and
    ends; a failed post gives the `send_message` call instead, and the merge goes on; a merge GitHub refuses after the
    stop says the child was told to stop. Its answer gives the `archive_session` call. GitHub's automatic delete of head branches (the
-   user turns it on once in the repository's settings) removes the child's branch.
-4. A child that will not come back: `run("orchestra", "forget", {"name", "why"})`. A session the user wants back:
-   `run("orchestra", "release", {"name", "why"})`. `run("orchestra", "read", {"name"})` shows a receipt.
+   user turns it on once in the repository's settings) removes the child's branch. After the merge it closes the
+   child's issue as completed (plan 179); a refusal is one line of its answer.
+4. A child that will not come back: `run("orchestra", "forget", {"name", "why"})`: it closes nothing at once (it may
+   be spawned again on its issue and draft); the plan's close closes them as not planned. A session the user wants
+   back: `run("orchestra", "release", {"name", "why"})`: its issue and draft are the user's.
+   `run("orchestra", "read", {"name"})` shows a receipt.
 
 ## 5. Close
 The hook closes the plan by itself when it sees the last child's copy in a Drive answer and every child is merged or
 forgotten: its note starts `Autopilot: Plan ... is delivered` and gives your plan-close copy's upload call and each
 archive call. Else, when every child is merged or forgotten: `run("orchestra", "close", {})`. When no child was
 merged and no step of your own was done, close says the plan `is closed with nothing delivered` and keeps it as
-abandoned (plan 171): tell the user so.
+abandoned (plan 171): tell the user so; then it also closes the control pull request (plan 179).
+After a stop order the close waits for the child's stop copy (`child-stop-...`): "its stop copy is not in the store
+yet" means search again a little later; ten minutes after the stop its handback copy is enough (plan 179).
+Old harness issues and drafts of plans before plan 179: `run("orchestra", "tidy", {"repos": ["owner/name"]})` from the
+shell door (many GitHub reads); it answers one form of groups; ask it exactly as given, then tidy again, once: it
+closes exactly the ticked groups. A plan open here and a draft touched in the last day are left alone.
 - Your own files: on your control branch `plan/p<plan>` (fetch it, then `switch -c plan/p<plan> FETCH_HEAD`), commit
   them as the branch is, with no merge of the base (the commit gate refuses `git merge`): a bare `step_done` commits
   there, its empty start commit on the plan's base counting as where the branch may stand (plan 109; before it,

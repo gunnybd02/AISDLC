@@ -37,6 +37,72 @@ class JoinTest(unittest.TestCase):
         ledger.close()
         return snapshot(db, self.root / "out" / name, {"title": f"{name}__x-001__t__stop__c__s1.db", "session": name})["path"]
 
+    def child_ledger(self, name):
+        """A child's ledger: its id note, one plan (id 1, as every ledger numbers its first plan) and rows that name it."""
+        db = self.root / name / "harness.db"
+        db.parent.mkdir()
+        ledger = Ledger.open(db)
+
+        def rows(con):
+            con.execute("INSERT INTO pl_notes (uid, kind, target, key, text, why, sid, at) "
+                        "VALUES (?, 'store.ledger', 'ledger', ?, '', '', ?, 1)", (f"n-{name}", f"led-{name}", name))
+            con.execute("INSERT INTO rec_plans (id, sid, status, at, uid) VALUES (1, ?, 'approved', 100, ?)",
+                        (name, f"plan-{name}"))
+            con.execute("INSERT INTO pl_verify (uid, sid, plan_id, ok, at) VALUES (?, ?, 1, 1, 100)", (f"v-{name}", name))
+            con.execute("INSERT INTO rec_commits (plan_id, service, commit_sha, at, uid) VALUES (1, 'agent-code', ?, 100, ?)",
+                        (f"sha-{name}", f"c-{name}"))
+            con.execute("INSERT INTO pl_plan_extras (plan_id, body) VALUES (1, ?)", (name,))
+        ledger.write(rows)
+        ledger.close()
+        return db
+
+    def exported(self, db, name, seq, since=0):
+        """A copy of a ledger as the store holds it; since makes it a slice."""
+        record = {"title": f"{name}__x-{seq:03d}__t__stop__c__s1.db", "session": name}
+        return snapshot(db, self.root / "out" / f"{name}-{seq}", record, since=since)["path"]
+
+    def test_each_childs_plan_keeps_its_rows_in_the_memory(self):
+        """s1.join.plan-ids (plan 179): every ledger numbers its first plan 1; the join gives each copy's new plan a
+        memory id of its own and reads each plan_id of the copy's rows through it, so two children's plans and rows
+        stay apart (today the second plan was dropped as a clash and its rows pointed at the first child's plan). A
+        later slice of the same ledger, whose plan row is not in it, maps through that ledger's earlier copy; a second
+        whole copy of a child keeps its plan, held by its uid."""
+        first, second = self.child_ledger("kida"), self.child_ledger("kidb")
+        text = Join().run(self.ctx, {"files": [self.exported(first, "kida", 1), self.exported(second, "kidb", 1)]})
+        self.assertNotIn("clashed", text)
+        mem = sqlite3.connect(memory_of(self.ledger))
+        try:
+            plans = dict(mem.execute("SELECT uid, id FROM rec_plans").fetchall())
+            self.assertEqual(set(plans), {"plan-kida", "plan-kidb"})
+            self.assertNotEqual(plans["plan-kida"], plans["plan-kidb"])
+            for name in ("kida", "kidb"):
+                mine = plans[f"plan-{name}"]
+                self.assertEqual(mem.execute("SELECT plan_id FROM pl_verify WHERE uid = ?", (f"v-{name}",)).fetchone()[0],
+                                 mine)
+                self.assertEqual(mem.execute("SELECT plan_id FROM rec_commits WHERE uid = ?", (f"c-{name}",)).fetchone()[0],
+                                 mine)
+                self.assertEqual(mem.execute("SELECT body FROM pl_plan_extras WHERE plan_id = ?", (mine,)).fetchone()[0],
+                                 name)
+        finally:
+            mem.close()
+        again = Ledger.open(first)
+        again.write(lambda con: con.execute("INSERT INTO pl_verify (uid, sid, plan_id, ok, at) VALUES "
+                                            "('v2-kida', 'kida', 1, 1, 500)"))
+        again.close()
+        more = Ledger.open(second)
+        more.write(lambda con: con.execute("INSERT INTO pl_logs (uid, body, at) VALUES ('l-kidb', 'more', 600)"))
+        more.close()
+        sliced = self.exported(first, "kida", 2, since=400)  # its plan row (at 100) is not in the slice
+        whole = self.exported(second, "kidb", 3)  # a second whole copy of kidb: same plan uid
+        self.assertNotIn("clashed", Join().run(self.ctx, {"files": [sliced, whole]}))
+        mem = sqlite3.connect(memory_of(self.ledger))
+        try:
+            self.assertEqual(mem.execute("SELECT count(*) FROM rec_plans").fetchone()[0], 2)
+            self.assertEqual(mem.execute("SELECT plan_id FROM pl_verify WHERE uid = 'v2-kida'").fetchone()[0],
+                             plans["plan-kida"])
+        finally:
+            mem.close()
+
     def test_slices_of_one_ledger_join_back_whole(self):
         """s1.join-slices: a ledger copied as slices (export.sliced: rows from a time on) joins back, each row once."""
         db = self.root / "one" / "harness.db"

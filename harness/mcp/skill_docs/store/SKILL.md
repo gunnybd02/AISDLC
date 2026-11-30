@@ -84,7 +84,11 @@ A copy the store holds that this ledger did not make (a child's, seen by the par
 one copy, except that a plan's later copies repeat its earlier ones (its newest copy is its whole content).
 The store's own rows (the ledger's id, the copies' records) are in every copy, and its record says `since` (the time
 the slice starts). Tables with no time column stay whole. To read a whole session, join its copies:
-`run("ledger", "join", {"files": [...]})` takes each row once.
+`run("ledger", "join", {"files": [...]})` takes each row once. Every ledger numbers its plans from 1: the join gives
+each copy's plan a memory id of its own and its rows follow it (plan 179). To start the memory again (copies joined
+before plan 179 lost their plans): search the store (`title contains 'child-' and '<store folder>' in ancestors`),
+then `run("ledger", "rejoin", {"files": [{"fileId", "title"}]})`: the old memory is kept aside, and each download
+call it gives joins into a fresh memory.
 
 ## When it cannot be done
 | Answer | Meaning | Move |
