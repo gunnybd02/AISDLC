@@ -2,13 +2,14 @@
 <the folder of the session's transcript>/<session>/subagents/agent-<agent id>.jsonl, as Claude Code keeps it (seen on
 2026-11-30). The record port reads its new lines into the usage rows of the lane's key at each call of the bound lane
 (usage.read_new, a message counted once however often it is read), so the lane's handback carries its tokens in its
-Usage line (usage.handback_line), and look-back and the cost page count them as a child's. A lane whose transcript is
-not found keeps no usage: its cost then reads "no usage kept"."""
+Usage line (usage.handback_line), and look-back and the cost page count them as a child's: use gives them first
+(costs.child_use), so no comment is needed. A lane whose transcript is not found keeps no usage: its cost then reads
+"no usage kept"."""
 from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from harness.utils.contracts import Event
 from harness.utils.ledger import usage
@@ -54,3 +55,32 @@ def read(con: sqlite3.Connection, event: Event) -> int:
         return usage.read_new(con, event.session, path, main=False)
     except OSError:
         return 0
+
+
+def use(port: Any, plan: Any, child: str) -> Optional[dict[str, Any]]:
+    """A lane's own usage (plan 199): the token rows and tool calls the ledger keeps under its key, read from its whole
+    transcript, so its cost needs no handback comment. The key is the sid of its card in pl_children.
+
+    Args:
+        port: the ledger port, or a reader of a copy (rows).
+        plan: the plan's number.
+        child: the card's name.
+
+    Returns:
+        {tokens: {model: {token type: n}}, toolCalls}; None for a card that ran as no lane, or a lane with no token row.
+    """
+    keys = sorted({str(r["sid"] or "") for r in port.rows(
+        "SELECT DISTINCT sid FROM pl_children WHERE plan_id = ? AND name = ?", (plan, child))} - {""})
+    keys = [k for k in keys if lanes.is_lane(k)]
+    if not keys:
+        return None
+    marks = ",".join("?" * len(keys))
+    rows = port.rows(f"SELECT model, token_type AS kind, SUM(tokens) AS n FROM pl_usage WHERE sid IN ({marks}) "
+                     "GROUP BY model, token_type", tuple(keys))
+    if not rows:
+        return None
+    tokens: dict[str, dict[str, int]] = {}
+    for r in rows:
+        tokens.setdefault(r["model"] or "", {})[r["kind"]] = r["n"]
+    calls = port.rows(f"SELECT COUNT(*) AS n FROM act_tool_calls WHERE sid IN ({marks})", tuple(keys))[0]["n"]
+    return {"tokens": tokens, "toolCalls": calls}

@@ -321,13 +321,29 @@ def heard(port: PlanStore, sid: str, name: str, entry: dict[str, Any], comments:
         mine = meta.get("child") == name and meta.get("from") == PARENT  # never the child's words
         sender = name if ours else PARENT if mine else f"@{(c.get('user') or {}).get('login', '?')}"
         kept = {"from": sender, "fromSession": entry.get("sid") if ours else sid if mine else None,
-                "to": entry.get("sid") if mine else sid, "url": c.get("html_url"), "body": mask(body)[:KEPT]}
+                "to": entry.get("sid") if mine else sid, "url": c.get("html_url"), "body": kept_text(body)}
         if keep(port, sid, COMMENT, str(c.get("id")), name, kept):
             first = " ".join(body.split("<!--")[0].split())[:300]
             out.append(f"from {sender}: {first}")
             if ours and meta.get("kind") in STORY:  # heard the first time: the child stopped here
                 told(port, sid, name, entry, STORY[meta["kind"]], posted(c))
     return out
+
+
+def kept_text(body: str) -> str:
+    """A comment's body as the ledger keeps it: masked and cut to KEPT characters, with its last Usage line added back
+    when the cut took it off (plan 199: a long handback lost its cost).
+
+    Args:
+        body: the comment's body.
+
+    Returns:
+        The kept text.
+    """
+    text = mask(body)
+    usage = next((line for line in reversed(text.splitlines()) if line.startswith("Usage: ")), "")
+    cut = text[:KEPT]
+    return cut if not usage or usage in cut else f"{cut}\n{usage}"
 
 
 def posted(comment: dict[str, Any]) -> int:

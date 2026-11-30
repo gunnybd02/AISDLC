@@ -341,6 +341,18 @@ class HeardTest(review_tests.LockedScenario):
         self.check()
         self.assertEqual(costs.child_use(self.port, self.plan, "hello")["toolCalls"], 9)
 
+    def test_s1_talk_usage_kept_a_long_handback_keeps_its_usage_line(self):
+        """s1.talk.usage-kept (plan 199): a heard comment longer than KEPT characters keeps its last Usage line, so
+        costs.child_use finds the usage of a long handback; a short text is kept as it is"""
+        from harness.utils.ledger import costs
+        self.hand_back()
+        long = self.usage().replace("Changed: hello", "Changed: " + "x" * (talk.KEPT + 700))
+        self.said[-1]["body"] = self.said[-1]["body"].replace("Changed: hello", long)
+        self.check()
+        self.assertEqual(costs.child_use(self.port, self.plan, "hello")["toolCalls"], 9)
+        self.assertEqual(talk.kept_text("a" * 10), "a" * 10)
+        self.assertEqual(talk.kept_text("a" * (talk.KEPT + 5) + "\nUsage: {}"), "a" * talk.KEPT + "\nUsage: {}")
+
     def test_ac5_the_files_stay_within_400_lines_with_one_copy_of_the_hearing(self):
         """AC5: review.py and doorbell.py stay at most 400 lines each, with no second copy of the hearing code"""
         from pathlib import Path

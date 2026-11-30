@@ -7,8 +7,8 @@
   single for an MR of a plan with none or of no plan.
 - A plan's own cost (the tokens of its turns, and its tool calls) counts once: on the plan's last MR that is not a
   child's; a plan with no such MR gets a row of its own, and so does a child with no MR (mr is "").
-- A child's tokens are those of the Usage line of its last handback comment (pl_notes child.comment); else of a copy
-  given once to cost_report and kept (pl_notes child.copy). USD is tokens times list prices (usage.LIST_PRICES).
+- A child's tokens are a lane's own rows (lanecost.use); else those of the Usage line of its last handback comment
+  (pl_notes child.comment); else of a copy given once to cost_report and kept (pl_notes child.copy). USD is tokens times list prices (usage.LIST_PRICES).
 - A child is one child of one plan: names repeat across plans, so its Usage line and its kept copy (key "97/copyfill")
   are keyed by plan and name.
 - cost_report also reads the repository's merged pull requests from GitHub (import_merged) and keeps each once as a
@@ -24,7 +24,7 @@ import time
 from datetime import datetime
 from typing import Any, Callable, Optional
 
-from harness.utils.ledger import childcost, usage
+from harness.utils.ledger import childcost, lanecost, usage
 from harness.utils.ledger.store import note
 
 MERGED, COMMENT, COPY = "mr.merged", "child.comment", "child.copy"
@@ -270,14 +270,18 @@ def copy_key(port: Any, key: Any) -> Optional[str]:
 
 
 def child_use(port: Any, plan: Any, child: str) -> Optional[dict[str, Any]]:
-    """A child's usage: its last handback comment's Usage line, else the copy kept for it; None when neither. A child is
-    one child of one plan: another plan's child of the same name is not it.
+    """A child's usage: a lane's own token rows first (lanecost.use, plan 199), else its last handback comment's Usage
+    line, else the copy kept for it; None when none. A child is one child of one plan: another plan's child of the same
+    name is not it.
 
     Args:
         port: the ledger port.
         plan: the child's plan number.
         child: the child's name.
     """
+    lane = lanecost.use(port, plan, child)
+    if lane is not None:
+        return split(lane)
     for r in reversed(port.rows("SELECT text, at FROM pl_notes WHERE kind = ? AND key = ? ORDER BY at, rowid", (COMMENT, child))):
         if comment_plan(port, child, int(r["at"] or 0)) != plan:
             continue
