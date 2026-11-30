@@ -19,6 +19,15 @@ class HookIOTest(unittest.TestCase):
         self.assertEqual((event.mode, event.call), ("auto", "toolu_1"))
         self.assertEqual((HookIO.read(json.dumps(PAYLOAD)).mode, HookIO.read(json.dumps(PAYLOAD)).call), ("", ""))
 
+    def test_s1_hook_agent_read_the_subagent_of_a_call_is_read(self):
+        """s1.hook.agent-read (plan 194): Claude Code names the subagent that made a call (agent_id); the main agent's
+        call names none, so its agent is empty."""
+        event = HookIO.read(json.dumps({**PAYLOAD, "agent_id": "a1b2c3", "agent_type": "Explore"}))
+        self.assertEqual(event.agent, "a1b2c3")
+        self.assertEqual(event, Event("PreToolUse", "Bash", {"command": "ls"}, "s1", "C:/x", agent="a1b2c3"))
+        self.assertEqual(HookIO.read(json.dumps(PAYLOAD)).agent, "")
+        self.assertEqual(HookIO.read(json.dumps({**PAYLOAD, "agent_id": None})).agent, "")
+
     def test_a_payload_that_is_not_a_hook_event_is_refused(self):
         for text in ("not json", "[]", json.dumps({"tool_name": "Bash"}), json.dumps({**PAYLOAD, "tool_input": "x"})):
             with self.subTest(text=text), self.assertRaises(HookError):
