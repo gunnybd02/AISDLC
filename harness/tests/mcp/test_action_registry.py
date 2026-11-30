@@ -24,6 +24,7 @@ PINNED = {
     "verify.run": WRITE,
     "git.run": WRITE, "git.commit": WRITE, "git.push": WRITE, "git.mr_open": WRITE,
     "orchestra.tickets": WRITE, "orchestra.spawn": WRITE, "orchestra.started": WRITE, "orchestra.status": READ, "orchestra.take": WRITE,
+    "orchestra.lane": WRITE,
     "orchestra.push": WRITE, "orchestra.question": WRITE, "orchestra.handback": WRITE, "orchestra.check": WRITE,
     "orchestra.accept": WRITE, "orchestra.reject": WRITE, "orchestra.answer": WRITE, "orchestra.forget": WRITE,
     "orchestra.read": READ, "orchestra.close": WRITE, "orchestra.release": WRITE, "orchestra.remove": WRITE,

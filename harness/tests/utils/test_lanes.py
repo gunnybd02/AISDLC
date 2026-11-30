@@ -19,6 +19,14 @@ class LaneKeyTest(unittest.TestCase):
         self.assertEqual((lanes.name_of(LANE), lanes.name_of("s1")), ("thanks", ""))
 
 
+class LaneFolderTest(unittest.TestCase):
+    def test_a_lanes_folder_is_beside_the_clones_never_inside_one(self):
+        """s4.lane.start: <work>/lanes/p<plan>-<name>; from inside a clone, beside that clone."""
+        repo = git_repo(self, {"a.py": "X = 1\n"})
+        self.assertEqual(lanes.folder_for(str(repo), 7, "hello"), repo.parent / "lanes" / "p7-hello")
+        self.assertEqual(lanes.folder_for(str(repo.parent), 7, "hello"), repo.parent / "lanes" / "p7-hello")
+
+
 class LaneRouteTest(unittest.TestCase):
     def setUp(self):
         self.claude_dir = copy_tree(self)

@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Protocol
 
 
-from harness.utils.contracts import RULE_ACTIONS, Detector, Event, Finding, Port, Translator, Verdict, waived
+from harness.utils.contracts import (RULE_ACTIONS, Detector, Event, Finding, Port, Translator, Verdict, refused,
+                                     waived)
 from harness.utils.git.asks import accepts
 from harness.utils.ledger import childcost, layout, store, storeplans
 from harness.utils.plan import stop
@@ -167,6 +168,8 @@ class Act:
         if event.kind == "UserPromptSubmit" or (event.kind == "PreToolUse" and (
                 event.tool.startswith(HARNESS_TOOLS) or facts.get("harness_cli"))):
             self.port.touch_session(lanes.parent_of(event.session))  # the server's caller is the parent, never a lane
+        if event.kind == "PreToolUse" and event.tool == "Agent" and not refused(verdict):
+            notes += lanes.launched(self.port, event)  # plan 195: the parent's Agent call of a lane's brief
         if event.kind == "UserPromptSubmit" and event.session:
             from harness.assemble.engine.cli_live import turn_update  # cli_live imports build, which imports this
             notes += turn_update(Path(self.port.path).parent.parent)  # plan 192: merged main at a turn's start

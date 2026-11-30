@@ -95,8 +95,8 @@ def refusal(items: Optional[dict[str, Any]], door: str) -> str:
     """
     plan = (items or {}).get("id", "")
     if door == "spawn" and of(items) == OWN:
-        return (f"plan {plan} runs its cards as subagent lanes (orchestra own): start each as a lane of this session, "
-                "not with spawn")
+        return (f"plan {plan} runs its cards as subagent lanes (orchestra own): start each with "
+                "run('orchestra', 'lane', {name}), not spawn")
     if door == "lane" and of(items) != OWN:
         return (f"plan {plan} runs its cards as child sessions (orchestra session): start each with "
                 "run('orchestra', 'spawn', {name}); a lane needs a plan with orchestra {mode: own}")
