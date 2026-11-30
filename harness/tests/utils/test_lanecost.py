@@ -74,6 +74,37 @@ class LaneCostTest(unittest.TestCase):
         self.assertIsNone(lanecost.use(self.port, 7, "kid"))  # a child session, no lane
         self.assertIsNone(costs.child_use(self.port, 7, "kid"))
 
+    def add_card(self, plan, name, sid):
+        """A card of a plan in pl_children, under the lane key sid."""
+        add = ("INSERT INTO pl_children (uid, plan_id, name, unit, state, round, sid, model, goal, ac, at) "
+               "VALUES (?, ?, ?, 'home', 'running', 0, ?, '', '', '[]', 1)")
+        uid = f"{plan}-{name}-{sid}"
+        self.port.write(lambda con, rec: con.execute(add, (uid, plan, name, sid)))
+
+    def add_output(self, sid, message, tokens):
+        """One output row of a lane's key, as the ledger keeps a message's usage."""
+        add = ("INSERT INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) "
+               "VALUES (?, ?, 'output', ?, 'claude-sonnet-5-5', 'kid', 1, 1)")
+        self.port.write(lambda con, rec: con.execute(add, (sid, message, tokens)))
+
+    def test_p200_lanecost_ac1_two_lane_keys_of_a_card_add_their_output(self):
+        """p200.lanecost.ac1: lanecost.use of plan 7 for card kid, whose lane keys s1~kid and s2~kid hold output rows
+        5 and 7, gives output 12."""
+        self.add_card(7, "kid", "s1~kid")
+        self.add_card(7, "kid", "s2~kid")
+        self.add_output("s1~kid", "msg_k1", 5)
+        self.add_output("s2~kid", "msg_k2", 7)
+        got = lanecost.use(self.port, 7, "kid")
+        self.assertEqual(got["tokens"]["claude-sonnet-5-5"]["output"], 12)
+
+    def test_p200_lanecost_ac2_a_plan_not_holding_the_card_gives_none(self):
+        """p200.lanecost.ac2: lanecost.use of plan 8 for card kid, which pl_children lists only under plan 7, gives
+        None; plan 7 itself still gives the card's usage."""
+        self.add_card(7, "kid", "s1~kid")
+        self.add_output("s1~kid", "msg_k1", 5)
+        self.assertIsNotNone(lanecost.use(self.port, 7, "kid"))
+        self.assertIsNone(lanecost.use(self.port, 8, "kid"))
+
 
 if __name__ == "__main__":
     unittest.main()
