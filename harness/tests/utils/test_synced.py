@@ -116,6 +116,27 @@ class SyncedTest(Scenario):
         self.assertTrue(notes and notes[0].startswith(f"Verified in the store: hello's database {stop}"), notes)
         self.assertEqual(self.port.ticket("s1")["crew"]["hello"]["stored"]["title"], stop)
 
+    def test_after_a_stop_order_the_close_waits_for_the_stop_copy(self):
+        """s5.synced.stop-wait (plan 179): plan 172's autopilot closed on the handback copy alone and the stop copy
+        never joined the memory. After a stop order (its order.sent note) the child is synced only by its stop copy
+        (child-stop-...), until 10 minutes after the stop; then its handback copy is enough again."""
+        import json
+        self.accepted_and_merged()
+        stop_at = int(time.time() * 1000)
+        self.port.write(lambda con, rec: con.execute(
+            "INSERT INTO pl_notes (uid, kind, target, key, text, why, sid, at) VALUES ('o1', 'order.sent', 'hello', '1', ?, "
+            "'', 's1', ?)", (json.dumps({"kind": "stop", "to": "review of #5", "mac": "m"}), stop_at)))
+        notes = self.drive_answer([title(seq=1)])  # its handback copy, of the stop's minute
+        self.assertFalse(any(n.startswith("Autopilot: Plan ") for n in notes), notes)
+        ticket = self.port.ticket("s1")
+        self.assertEqual(synced.synced(self.port, ticket, "hello"), "its stop copy is not in the store yet")
+        self.assertIn("its stop copy is not in the store yet", land.close(self.port, "s1", folder=FOLDER))
+        self.assertIsNone(synced.synced(self.port, ticket, "hello", now_ms=stop_at + synced.STOP_WAIT_MS + 1))
+        stop = layout.short_name("child", "stop", int((time.time() + 5) * 1000), 2)
+        notes = self.drive_answer([stop])  # the stop copy arrives: the autopilot closes the plan on it
+        self.assertTrue(notes[-1].startswith("Autopilot: Plan "), notes)
+        self.assertIn(stop, notes[0])
+
     def test_a_search_in_the_childs_folder_tells_whose_copy_it_is(self):
         """An answer that names no parent: the folder the search names (parentId = ...) is the copy's."""
         given = {"query": f"title contains 'child-' and parentId = '{self.child_folder}'"}

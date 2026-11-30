@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
 COPY = re.compile(r"^child-[a-z-]+-(?P<stamp>\d{4}-\d\d-\d\d-\d{4})-(?P<n>\d+)\.db\.(?:xz|gz)$")  # layout.short_name
 SLACK_MS = 60 * 1000  # a copy's name says the minute: one minute of slack against the handback
+STOP_WAIT_MS = 10 * 60 * 1000  # after a stop order, how long the close waits for the stop copy (plan 179)
+STOP_COPY = "child-stop-"  # the name of the copy a child exports at its stop order (layout.short_name)
 WAIVER = re.compile(r"^Close plan (?P<draft>pd-[a-z0-9-]+) without the database of (?P<name>[a-z0-9-]+) "
                     r"\[(?P<code>w[0-9a-f]{12})\]\?$")
 ENDED_HERE = ("accepted", "forgotten", "released", "removed")
@@ -189,24 +191,39 @@ def waiver_accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
     return notes
 
 
-def synced(port: PlanStore, ticket: Ticket, name: str) -> Optional[str]:
+def stopped_at(port: PlanStore, sid: str, name: str) -> int:
+    """When the parent's last stop order to a child was sent (its order.sent note, utils/orchestra/orders.record), in
+    ms; 0 when none was."""
+    rows = port.rows("SELECT text, at FROM pl_notes WHERE kind = 'order.sent' AND target = ? AND sid = ?", (name, sid))
+    return max([int(r["at"] or 0) for r in rows if json.loads(r["text"] or "{}").get("kind") == "stop"] or [0])
+
+
+def synced(port: PlanStore, ticket: Ticket, name: str, now_ms: int = 0) -> Optional[str]:
     """Why a child of the plan is not synced, or None when it is (its copy is in the store, not older than its
-    handback) or the user waived it.
+    handback) or the user waived it. After a stop order only its stop copy (child-stop-...) syncs it, until
+    STOP_WAIT_MS after the stop; then its handback copy is enough again (plan 179: the autopilot closed on the handback
+    copy and the stop copy never joined the memory).
 
     Args:
         port: the ledger port.
         ticket: the parent's ticket.
         name: the child's name.
+        now_ms: now, in ms (0: the clock).
 
     Returns:
-        "no copy found" or "its newest copy is older than its handback", or None.
+        "no copy found", "its newest copy is older than its handback", "its stop copy is not in the store yet", or None.
     """
     entry = (ticket.get("crew") or {}).get(name, {})
     stored, handed = entry.get("stored") or {}, int((entry.get("receipt") or {}).get("at") or 0)
-    if stored and stored.get("at", 0) >= handed - SLACK_MS:
+    stop = stopped_at(port, str(ticket.get("sid") or ""), name)
+    waiting = stop and (now_ms or int(time.time() * 1000)) < stop + STOP_WAIT_MS
+    if stored and stored.get("at", 0) >= handed - SLACK_MS and not (
+            waiting and not str(stored.get("title") or "").startswith(STOP_COPY)):
         return None
     if port.rows("SELECT 1 AS x FROM pl_asks WHERE sid = '' AND key = ?", (code_of(ticket["draft"], name),)):
         return None
+    if stored and stored.get("at", 0) >= handed - SLACK_MS:
+        return "its stop copy is not in the store yet"
     return "its newest copy is older than its handback" if stored else "no copy found"
 
 
