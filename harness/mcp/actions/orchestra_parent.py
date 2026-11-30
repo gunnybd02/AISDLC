@@ -7,7 +7,7 @@ plan as delivered when every child is merged or forgotten.
 - accept {name}: a green check this round; open its pull request (nothing is merged).
 - reject {name, why}: send it back: a send-back note on its branch, then spawn opens a fresh session of it.
 - answer {name, text}: the reply to a child's question: an answer note on its branch, then a fresh session.
-- forget {name, why}: drop a child that will not come back.
+- forget {name, why}: drop a child that will not come back; its signed stop order is posted on its draft.
 - read {name}: its receipt.
 - close: every child merged or forgotten, its ledger copy in the store: the plan is delivered (no form 2), and the
   parent's plan-close copy is made; the hook does it by itself when it sees the last child copy (land.close_when_done).
@@ -160,15 +160,17 @@ class Answer(McpAction):
 class Forget(McpAction):
     """orchestra.forget: drop a child that will not come back."""
     block, name, effect = "orchestra", "forget", WRITE
-    summary = "Drop a child that will not come back, with why; its card may be spawned again"
+    summary = ("Drop a child that will not come back, with why: its stop order is posted on its draft; its card may "
+               "be spawned again")
     args_schema = {"type": "object", "properties": {"name": NAME, "why": {"type": "string"}},
                    "required": ["name", "why"]}
-    needs = ("plans", "session")
+    needs = ("plans", "session", "github")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Forget the child (utils/orchestra/review.forget)."""
+        """Forget the child and tell it to stop (utils/orchestra/review.forget)."""
         sid = session_of(ctx)
-        return answered(PARENT_ERRORS, lambda: review.forget(ctx.ports["plans"], sid, args["name"], args["why"]))
+        return answered(PARENT_ERRORS, lambda: review.forget(ctx.ports["plans"], sid, args["name"], args["why"],
+                                                             ctx.ports["github"]))
 
 
 class Read(McpAction):

@@ -193,8 +193,9 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    user turns it on once in the repository's settings) removes the child's branch. After the merge it closes the
    child's issue as completed (plan 179); a refusal is one line of its answer.
 4. A child that will not come back: `run("orchestra", "forget", {"name", "why"})`: it closes nothing at once (it may
-   be spawned again on its issue and draft); the plan's close closes them as not planned. A session the user wants
-   back: `run("orchestra", "release", {"name", "why"})`: its issue and draft are the user's.
+   be spawned again on its issue and draft); the plan's close closes them as not planned. It posts the child's signed
+   stop order as a review on its draft, as accept does (plan 185; a failed post gives the `send_message` call): the
+   child uploads its stop copy and ends, and the close waits for that copy. A session the user wants back: `run("orchestra", "release", {"name", "why"})`: its issue and draft are the user's.
    `run("orchestra", "read", {"name"})` shows a receipt.
 
 ## 5. Close
