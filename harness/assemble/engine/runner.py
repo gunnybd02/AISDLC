@@ -21,7 +21,7 @@ from harness.utils.plan.life import accepts as drop_accepts
 from harness.utils.plan.ship import mr_accepts
 from harness.utils.forge import merges, sessions
 from harness.utils.gateway.release import accepts as release_accepts
-from harness.utils.orchestra import backlog, child, crew, doorbell, draft, orders, register, synced
+from harness.utils.orchestra import backlog, child, crew, doorbell, draft, lanes, orders, register, synced
 from harness.utils.orchestra.cleanup import removal_accepts
 from harness.utils.plan.request import FORM_ONLY
 from harness.utils.sessions import registry
@@ -166,7 +166,7 @@ class Act:
         notes = []
         if event.kind == "UserPromptSubmit" or (event.kind == "PreToolUse" and (
                 event.tool.startswith(HARNESS_TOOLS) or facts.get("harness_cli"))):
-            self.port.touch_session(event.session)
+            self.port.touch_session(lanes.parent_of(event.session))  # the server's caller is the parent, never a lane
         if event.kind == "UserPromptSubmit" and event.session:
             from harness.assemble.engine.cli_live import turn_update  # cli_live imports build, which imports this
             notes += turn_update(Path(self.port.path).parent.parent)  # plan 192: merged main at a turn's start

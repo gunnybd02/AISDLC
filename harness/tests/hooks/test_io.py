@@ -28,6 +28,15 @@ class HookIOTest(unittest.TestCase):
         self.assertEqual(HookIO.read(json.dumps(PAYLOAD)).agent, "")
         self.assertEqual(HookIO.read(json.dumps({**PAYLOAD, "agent_id": None})).agent, "")
 
+    def test_s1_hook_transcript_each_event_keeps_the_transcript_path(self):
+        """s1.hook.transcript (plan 195): the transcript_path of any hook is kept, so a lane's own transcript is found
+        beside it; a payload with none keeps an empty one."""
+        path = "/root/.claude/projects/-home-user/s1.jsonl"
+        self.assertEqual(HookIO.read(json.dumps({**PAYLOAD, "transcript_path": path})).transcript, path)
+        self.assertEqual(HookIO.read(json.dumps(PAYLOAD)).transcript, "")
+        stop = HookIO.read(json.dumps({"hook_event_name": "Stop", "session_id": "s1", "transcript_path": path}))
+        self.assertEqual((stop.transcript, stop.input["transcript_path"]), (path, path))  # Stop keeps it in input too
+
     def test_a_payload_that_is_not_a_hook_event_is_refused(self):
         for text in ("not json", "[]", json.dumps({"tool_name": "Bash"}), json.dumps({**PAYLOAD, "tool_input": "x"})):
             with self.subTest(text=text), self.assertRaises(HookError):
