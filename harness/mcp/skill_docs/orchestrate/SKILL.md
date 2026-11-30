@@ -156,6 +156,8 @@ the card (seen live in plan 138). After a revision, tickets uploads the ticket f
 in "Register first" (a soft note: it never refuses). Only the uploads made before that merge went to `P<id>-...`.
 **A question keeps the child's work** (plan 116): a child's question commits its changed card files and its test
 files in its signal commit, so a new session of the child continues from its branch; any other changed file is named.
+When nothing changes after it, the child's bare `step_done` adopts that commit once a green verify saw its files
+(plan 203), so the step is done with its ACs active; `step_skip` would leave them skipped and the check uncovered.
 
 A repository with no CI skips the CI phase. The harness's own repository has none since plan 106: each step's full
 verify in the session is the check, and the check reruns each AC's tests. When only the user can decide, ask the user

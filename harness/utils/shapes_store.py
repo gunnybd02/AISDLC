@@ -300,7 +300,7 @@ class TicketStore(Protocol):
         """
 
     def step_commit(self, sid: str, ticket: Ticket, plan: ApprovedPlan, repo: str, sha: Optional[str],
-                    fixing: bool) -> Ticket:
+                    fixing: bool, adopted: Sequence[str] = ()) -> Ticket:
         """Keep the step's commit and move the ticket on; the ticket after.
 
         Args:
@@ -308,8 +308,9 @@ class TicketStore(Protocol):
             ticket: the ticket as the caller saw it.
             plan: the plan in force.
             repo: the repository of the commit.
-            sha: the step's commit, or None when the commits git.commit noted are adopted.
+            sha: the step's commit, or None when commits made before are adopted.
             fixing: True for a fix commit: the ticket stays in deliver.
+            adopted: with sha None, the commits to adopt (a child's question commits); () adopts git.commit's noted ones.
 
         Returns:
             The ticket after the move.

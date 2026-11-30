@@ -47,6 +47,7 @@ No issues, ticket files, control pull request or store copies are needed for lan
 | push its branch | `run("orchestra", "push", {})` |
 | hand back, then end with one line | `run("orchestra", "handback", {"changed", "checked", "notChecked", "risks", "testsChanged"})` |
 | a question outside its card, then end | `run("orchestra", "question", {"question"})` |
+| after a question's commit, with nothing changed since: `step_done` adopts that commit (never `step_skip`) | `run("plan", "step_done", {"message"})` |
 
 The hook stamps the lane's caller into each `mcp__harness__run` call, so the server runs it for the lane. A lane
 never runs the harness's CLI in the shell (`lane.cli`), never asks the user, never merges, pushes only its own branch,

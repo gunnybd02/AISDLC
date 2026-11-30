@@ -124,7 +124,8 @@ starts `#N <name>: `. Your merge request goes into main; you never push to main 
 runs your AC tests on it merged with main, names every older test you changed, and merges it when each AC is green. "Registration failed": the reason is a question comment on your draft; stop at once. You talk by comments your
 harness posts on your draft (question, handback); the orchestrator's are there too. Nothing goes under `.harness/`.
 Then the loop of part 3, and
-`run("orchestra", "push", {})` after every step. A question: `run("orchestra", "question", {"question"})`. Last:
+`run("orchestra", "push", {})` after every step. A question: `run("orchestra", "question", {"question"})`; it commits
+your changed card files, and when nothing changes after it `step_done` adopts that commit (never `step_skip` it). Last:
 `run("orchestra", "handback", {"changed", "checked", "notChecked", "risks", "testsChanged"})`. Both are pushed, and
 the harness posts each as a comment on your draft pull request: that is how your words reach the orchestrator, whom
 your push wakes. Never `send_message` (auto mode refuses it), then stop: you wait, and the harness

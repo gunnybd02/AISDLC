@@ -174,6 +174,48 @@ class StepsTest(unittest.TestCase):
         self.write("a.py", "X = 2\n")
         self.refused("repository moved")
 
+    def ask_with(self, rel, text):
+        """A child's question commit (wip, plan 116) holding rel, kept in the ticket's asks as work.ask keeps it."""
+        from harness.utils.plan import tickets
+        self.write(rel, text)
+        git(self.repo, "add", rel)
+        git(self.repo, "commit", "-q", "-m", "Question 1 of api (plan 7)")
+        sha = git(self.repo, "rev-parse", "HEAD").strip()
+
+        def asked(con, rec):
+            fresh = tickets.latest(con, "s1")
+            tickets.save(con, {**fresh, "asks": list(fresh.get("asks", [])) + [{"n": 1, "text": "q", "at": 1, "sha": sha}]})
+        self.port.write(asked)
+        return sha
+
+    def test_s1_steps_adopt_question_a_step_its_question_committed_is_done(self):
+        """s1.steps.adopt-question (plan 203): a bare step_done adopts the question commit that holds the step's file
+        once a green verify saw it: no new commit, the step done with its behaviour active; with no green verify of
+        that content it is refused (step-unproven)."""
+        self.approve(STEPS)
+        sha = self.ask_with("a.py", "X = 2\n")
+        self.refused("step-unproven")  # no green verify yet
+        self.verify()
+        said = step_done(self.port, "s1", "Set A")
+        self.assertIn(f"Adopted {sha[:12]} (the commit of your question", said)
+        self.assertIn("Step 1 is done; step 2 of 2 is open", said)
+        ticket = self.port.ticket("s1")
+        self.assertEqual((ticket["stepCommits"]["0"], ticket["commits"][-1]), ([sha], sha))
+        self.assertEqual(self.subjects()[0], "Question 1 of api (plan 7)")  # nothing was committed again
+        self.assertNotIn("skip", [r["op"] for r in self.port.rows("SELECT op FROM pl_behaviors")])
+
+    def test_s1_steps_adopt_once_an_earlier_steps_question_commit_is_not_adopted_again(self):
+        """s1.steps.adopt-once (plan 203): the next step with no change is refused as before: the question commit
+        counted for the step it was adopted by; a question commit holding no plan file is never adopted."""
+        self.approve(STEPS)
+        self.ask_with("a.py", "X = 2\n")
+        self.verify()
+        step_done(self.port, "s1", "Set A")
+        self.refused("step-nothing-to-commit", "Set B")
+        self.ask_with("other.py", "Y = 2\n")  # a question commit of no file of the plan
+        self.verify()
+        self.refused("step-nothing-to-commit", "Set B")
+
     def test_a_skip_gives_the_step_up_and_a_write_in_deliver_goes_back_for_a_fix(self):
         self.approve(STEPS)
         self.write("a.py", "X = 2\n")
