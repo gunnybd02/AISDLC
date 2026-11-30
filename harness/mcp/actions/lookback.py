@@ -4,7 +4,8 @@ the clone, GitHub). The one thing written is the expectation of a copy an answer
 hook joins that download into the memory.
 
 - plan {plan | id}: one plan's story (utils/ledger/story.py).
-- trace {sha | path, line, repo?}: a commit, or the commit of a file's line, led to its plan (utils/ledger/trace.py)."""
+- trace {sha | path, line, repo?}: a commit, or the commit of a file's line, led to its plan (utils/ledger/trace.py).
+- notes {plan | id}: a plan's notes by kind and its reviews (utils/ledger/plannotes.py)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,10 +13,10 @@ from typing import Any
 
 from harness.utils.contracts import READ, ActionContext, ActionError, McpAction
 from harness.utils.git.github import repo_of
-from harness.utils.ledger import story, trace
+from harness.utils.ledger import plannotes, story, trace
 from harness.utils.plan import home
 
-ACTIONS = [("lookback.plan", "Plan"), ("lookback.trace", "Trace")]
+ACTIONS = [("lookback.plan", "Plan"), ("lookback.trace", "Trace"), ("lookback.notes", "Notes")]
 PLAN = {"type": "integer", "description": "a plan number (as its store folder P<n>- and branches name it)"}
 DESK = {"type": "string", "description": "a desk id, pd-<time>-<6 hex>: one plan of any session"}
 
@@ -46,6 +47,24 @@ class Plan(McpAction):
         if desk:
             return f"Plan {desk} is in neither this ledger nor the memory: ask by its number to have its copy named."
         return story.missing(port, number)
+
+
+class Notes(McpAction):
+    """lookback.notes: a plan's notes and reviews."""
+    block, name, effect = "lookback", "notes", READ
+    summary = ("What a plan's record kept besides its proof: its notes by kind (merges, orders, child comments, costs, "
+               "CI, tests, copies) and its reviews; with no review, the ledger.annotate call that writes one")
+    args_schema = {"type": "object", "properties": {"plan": PLAN, "id": DESK}, "required": []}
+    needs = ("ledger",)
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """The notes and reviews of the plan named, or how to find its copy."""
+        number, desk = which(args)
+        port = ctx.ports["ledger"]
+        found = story.find(port.path, plan=number or None, desk=desk)
+        if found:
+            return plannotes.notes(port.path, found)
+        return story.missing(port, number) if number else f"Plan {desk} is in neither this ledger nor the memory."
 
 
 def clone_for(ledger: str | Path, repo: str) -> str:

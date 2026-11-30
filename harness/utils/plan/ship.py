@@ -16,6 +16,7 @@ from typing import Any, Optional
 
 from harness.utils.contracts import asked, refused
 from harness.utils.git.github import GitHubError, repo_of
+from harness.utils.ledger import plannotes
 from harness.utils.orchestra import land
 from harness.utils.orchestra.doorbell import GREEN, NONE, RED, ci_state
 from harness.utils.orchestra.draft import ready_pr
@@ -262,7 +263,8 @@ def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any]
         return f"{line} The plan stays open: run('orchestra', 'close', {{}}) ends it when every child is merged."
     port.close_plan(sid, ticket, tickets.DELIVERED, [f"Merged #{number} into {base}, merge commit {merged}; {ci}."])
     return "\n".join([line, f"Plan {tickets.number(ticket)} ({ticket['draft']}) is delivered."]  # its number, not a revision's id
-                     + ([land.own_copy(port, sid, folder, into)] if folder else []))
+                     + ([land.own_copy(port, sid, folder, into)] if folder else [])
+                     + [plannotes.review_call(ticket["draft"], tickets.number(ticket))])  # a review at every close
 
 
 def mr_code(repo: str, branch: str, target: str, title: str, description: str) -> str:

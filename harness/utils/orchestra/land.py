@@ -15,7 +15,7 @@ from typing import Any, Callable, Optional
 
 from harness.utils.contracts import now
 from harness.utils.git.github import GitHubError
-from harness.utils.ledger import copies, fetch, places
+from harness.utils.ledger import copies, fetch, places, plannotes
 from harness.utils.ledger.db import LedgerError
 from harness.utils.orchestra import crew, orders, synced, tidy
 from harness.utils.orchestra.card import unit_spec
@@ -206,7 +206,8 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "",
     said = (f"Plan {plan['id']} ({ticket['draft']}) is closed with nothing delivered: no child was merged and no step of "
             "its own was done; it is kept as abandoned." if nothing else
             f"Plan {plan['id']} ({ticket['draft']}) is delivered: every child is merged or forgotten.")
-    return "\n".join([said] + lines + tidy.closed(ticket, github, nothing)
+    review = plannotes.review_call(ticket["draft"], tickets.number(ticket))  # a review at every close (plan 188)
+    return "\n".join([said] + lines + tidy.closed(ticket, github, nothing) + [review]
                      + memory_calls(port, ticket)
                      + ["Delete the check-in if you set one (delete_trigger), and report to the user. GitHub deletes "
                         "each merged branch when the repository deletes head branches on merge."]
