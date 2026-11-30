@@ -49,15 +49,19 @@ def brief(plan: int, card: Card, folder: str, branch: str, behaviours: list[str]
         "2. Write the tests of each AC, then the code.",
         '3. Register each AC\'s test: run("plan", "test_add", {"file": "<path from your folder>", "behavior": '
         '"<the AC\'s id>", "what": "AC<n>: <what it proves>"}).',
-        '4. run("verify", "run", {"plan": "<your card plan\'s id>"}) until it is green.',
+        '4. run("verify", "run", {"plan": "<your card plan\'s id>"}) until it is green: it is the only way you run '
+        "tests, and it leaves no bytecode behind.",
         '5. run("plan", "step_done", {"message": "<one line: what changed>"}), then run("orchestra", "push", {}).',
         '6. Last: run("orchestra", "handback", {"changed": [...], "checked": [...], "notChecked": [...], '
         '"risks": [...], "testsChanged": []}). Then end with one line: handed back.',
         'A question outside your card: run("orchestra", "question", {"question": "..."}), then end. The orchestrator '
         "answers with a message, and you go on from it.",
+        'A file you made outside your card (a refusal names it, such as a .pyc): run("plan", "undo", {"files": '
+        '["<its path>"]}) deletes it.',
         "",
-        "Never: AskUserQuestion; the harness's CLI in the shell (python3 .../anchor.py cli ...); git merge, pull, rebase "
-        "or a push of any other branch; a file outside your folder; a commit by hand (step_done commits).",
+        "Never: AskUserQuestion; the harness's CLI in the shell (python3 .../anchor.py cli ...); running tests by hand "
+        "(python3 -m unittest, pytest, a test file run as a script); git merge, pull, rebase or a push of any other "
+        "branch; a file outside your folder; a commit by hand (step_done commits).",
     ])
 
 
