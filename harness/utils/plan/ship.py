@@ -215,6 +215,11 @@ def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any]
         number = 0
     if number < 1:
         raise ShipError("merge-bad-pr: pr is the number of the plan's pull request")
+    running = land.waiting(ticket)
+    if running:  # plan 191: the control pull request merged first ended the watch a child's handback review needed
+        raise ShipError(f"merge-children-running: {', '.join(running)} still run: each child's handback review lands on "
+                        "your control pull request and wakes you only while it is open; merge it once every child is "
+                        "merged or forgotten; nothing is merged")
     repo = top(plan["root"])
     origin = home.origin_of(plan["root"]) if repo else ""
     try:
