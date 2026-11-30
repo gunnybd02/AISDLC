@@ -329,8 +329,29 @@ class HandoverReposTest(unittest.TestCase):
                      "Not proven until the live run"):
             self.assertIn(part, row)
         section = " ".join(what_comes_next(text).split())
-        self.assertIn("the rest is plan 195 (row #389), proven by unit tests and a drill of two lanes. Next: the live "
-                      "run of two lanes at once (Aegis and AISDLC), in its own plan.", section)
+        self.assertIn("the rest is plan 195 (row #389), proven by unit tests and a drill of two lanes.", section)
+
+    def test_s6_docs_lane_fixes_196_and_199(self):
+        """s6.docs.lane-fixes (plan 199): the rows of plan 196 (two lanes at once live, five problems found) and plan
+        199 (the five fixed); item 10 says so and what comes next; the skills name plan.undo."""
+        text = read_handover()
+        row196 = text[text.index("| aegis #43-#44, #390 | Plan 196"):].split("\n")[0]
+        for part in ("`hug` in Aegis (aegis #43, merged at 778cf5c)", "`lifetest` in AISDLC (#390, merged at e17f05e)",
+                     "`~hug` 20 calls and `~lifetest` 14", "75 and 52 token rows", "copies 267 and 268",
+                     "Found five problems, fixed in plan 199", "cut at 2000 characters, losing the Usage line"):
+            self.assertIn(part, row196)
+        row199 = text[text.index("| #391 | Plan 199"):].split("\n")[0]
+        for part in ("`talk.kept_text`", "`lanecost.use`", "`files.is_test` leaves out `.pyc`", "The action `plan.undo`",
+                     "one refused path deletes nothing", "sends no message", "not proven live yet: a lane using `plan.undo`"):
+            self.assertIn(part, row199)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Plan 196 ran two lanes at once live (Aegis and AISDLC, row aegis #43-#44, #390) and found five "
+                      "problems; plan 199 fixed them (row #391).", section)
+        skills = HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs"
+        for name in ("lanes", "refused", "work"):
+            with self.subTest(skill=name):
+                self.assertIn('run("plan", "undo", {"files": [...]})',
+                              (skills / name / "SKILL.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

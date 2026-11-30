@@ -41,7 +41,8 @@ No issues, ticket files, control pull request or store copies are needed for lan
 | take its card: the hook binds this subagent to the lane | `mcp__harness__run` with `{"block": "orchestra", "action": "take", "args": {"lane": "<name>"}}` |
 | write the tests of each AC, then the code, in its own clone only | Write/Edit, full paths |
 | register each AC's test | `run("plan", "test_add", {"file", "behavior", "what"})` |
-| verify until green | `run("verify", "run", {"plan": "<card plan id>"})` |
+| verify until green: the only way it runs tests, never by hand | `run("verify", "run", {"plan": "<card plan id>"})` |
+| delete a file it made outside its card (a refusal names it) | `run("plan", "undo", {"files": [...]})` |
 | commit | `run("plan", "step_done", {"message"})` |
 | push its branch | `run("orchestra", "push", {})` |
 | hand back, then end with one line | `run("orchestra", "handback", {"changed", "checked", "notChecked", "risks", "testsChanged"})` |
@@ -58,7 +59,8 @@ When a lane's report comes back:
   green registered test. Green: `run("orchestra", "accept", {"name"})` merges it and ends its card plan delivered.
 - Not green: `run("orchestra", "reject", {"name", "why"})`. A question: `run("orchestra", "answer", {"name", "text"})`.
   For a lane the order is taken in its ticket at once (no signed message); the answer gives the `SendMessage` call to
-  its agent: make it, and the lane goes on.
+  its agent: make it, and the lane goes on. A stop to a lane that ended (it handed back or asked: accept's stop) is
+  taken in its ticket only: no message is sent, since one would wake it again.
 - A lane that will not finish: `run("orchestra", "forget", {"name", "why"})`, then `TaskStop` its task.
 - `run("orchestra", "status", {})` lists the lanes with the children's states.
 
@@ -68,6 +70,6 @@ for no lane copy (a lane's rows are in your ledger), archives no lane, ends a fo
 removes the lanes' clones. Then the plan-close copy, as for any plan.
 
 ## Cost
-A lane's tokens are read from its own transcript (beside this session's, under `subagents/`) into its own rows; its
-handback's Usage line carries them, so `lookback.cost` and the cost page show each lane as a child row. All lane
-tokens are this session's bill.
+A lane's tokens are read from its own transcript (beside this session's, under `subagents/`) into its own rows, and
+`lookback.cost` and the cost page read those rows first, so each lane is a child row with no comment needed; its
+handback's Usage line carries them too. All lane tokens are this session's bill.
