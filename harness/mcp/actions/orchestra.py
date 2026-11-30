@@ -33,7 +33,7 @@ from harness.utils.forge import fill, sessions
 from harness.utils.git.run import GitError, git
 from harness.utils.ledger import layout, store
 from harness.utils.orchestra import brief as briefs
-from harness.utils.orchestra import autopilot, child, crew, issues, orders, register, work
+from harness.utils.orchestra import autopilot, child, crew, issues, mode, orders, register, work
 from harness.utils.orchestra import draft as drafts  # draft is also the desk id of a plan here
 from harness.utils.orchestra.card import card_of, in_force, model_of, plan_units, unit_spec
 from harness.utils.plan import home, skills, tickets
@@ -126,6 +126,8 @@ class Spawn(McpAction):
         paths or an open session to adopt, or the draft cannot be opened."""
         sid = session_of(ctx)
         own = in_force(ctx.ports["plans"], sid)
+        if other := mode.refusal(own, "spawn"):  # plan 195: a plan in mode own starts lanes, not sessions
+            raise ActionError(other)
         limits = run_limits(own, ctx.ports["limits"]())
         plan, draft, card = room(ctx.ports["plans"], sid, args["name"], limits["children"])
         wrong = model_problem(card, args.get("model"))

@@ -45,6 +45,14 @@ class DeskTest(unittest.TestCase):
         self.assertTrue(desk.CHECKS["children"]([{**good, "actions": ["merge"]}], ()))
         self.assertRegex(desk.new_id(), r"^pd-[0-9a-z]+-[0-9a-f]{6}$")
 
+    def test_the_desk_keeps_and_checks_the_orchestra_mode(self):
+        """plan 195: orchestra is a known item, kept as given and checked by utils/orchestra/mode.py."""
+        own = {"mode": "own", "atOnce": 2}
+        self.assertEqual(desk.clean({"orchestra": own})["orchestra"], own)
+        self.assertNotIn("unknown item orchestra", desk.unknown({"orchestra": own}))
+        self.assertEqual(desk.CHECKS["orchestra"](own, ()), [])
+        self.assertTrue(desk.CHECKS["orchestra"]({"mode": "lanes"}, ()))
+
 
 class RevisedBehavioursTest(unittest.TestCase):
     def test_a_replaced_test_or_steps_item_takes_the_behaviours_it_made_with_it(self):
