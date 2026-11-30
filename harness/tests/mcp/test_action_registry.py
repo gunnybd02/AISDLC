@@ -29,6 +29,7 @@ PINNED = {
     "orchestra.read": READ, "orchestra.close": WRITE, "orchestra.release": WRITE, "orchestra.remove": WRITE,
     "orchestra.digest": READ, "orchestra.doorbell": WRITE, "orchestra.tidy": WRITE,
     "secret.expect": WRITE, "secret.keys": READ, "secret.run": WRITE,
+    "lookback.plan": READ,
 }
 
 
