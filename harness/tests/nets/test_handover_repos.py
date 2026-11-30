@@ -353,6 +353,27 @@ class HandoverReposTest(unittest.TestCase):
                 self.assertIn('run("plan", "undo", {"files": [...]})',
                               (skills / name / "SKILL.md").read_text(encoding="utf-8"))
 
+    def test_s2_docs_adopt_question_200_and_203(self):
+        """s2.docs.adopt-question (plan 203): the rows of plan 200 (the fixes of plan 199 seen live, the skipped step
+        found) and plan 203 (step_done adopts a question commit); item 10 says so; the skills name the adoption."""
+        text = read_handover()
+        row200 = text[text.index("| aegis #45-#46, #392 | Plan 200"):].split("\n")[0]
+        for part in ("`wave` in Aegis (aegis #45, merged at e153fcf)", "`lanecost` in AISDLC (#392, merged at aae4a46)",
+                     "All five fixes seen live", "`plan.undo` deleted three stray files", "copies 270 and 271",
+                     "the check found 0 of 2 until a send-back", "fixed in plan 203"):
+            self.assertIn(part, row200)
+        row203 = text[text.index("| #393 | Plan 203"):].split("\n")[0]
+        for part in ("`steps.asked_commits`", "hold only files the plan allows", "`steps.adopt`",
+                     "never adopted again", "not proven live yet"):
+            self.assertIn(part, row203)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("plan 203 lets `step_done` adopt that commit (row #393)", section)
+        skills = HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs"
+        for name in ("orchestrate", "lanes", "work"):
+            with self.subTest(skill=name):
+                words = " ".join((skills / name / "SKILL.md").read_text(encoding="utf-8").split())
+                self.assertRegex(words, r"`?step_done`? adopts (that|the question's|that question) commit")
+
 
 if __name__ == "__main__":
     unittest.main()
