@@ -44,8 +44,8 @@ class Plan(McpAction):
         number, desk = which(args)
         port = ctx.ports["ledger"]
         found = story.find(port.path, plan=number or None, desk=desk)
-        if found:
-            return story.tell(port.path, found)
+        if found:  # by number, also another session's plan of it in the store (plan 192)
+            return "\n".join([story.tell(port.path, found)] + (story.others(port, number) if number else []))
         if desk:
             return f"Plan {desk} is in neither this ledger nor the memory: ask by its number to have its copy named."
         return story.missing(port, number)

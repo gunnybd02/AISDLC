@@ -27,7 +27,9 @@ By number or desk id, from the ledger first, then the memory (the copies joined 
 its approval, where it is now, the close, its steps and commits, its verify runs, its behaviours, each child with its
 last state and whether its own record is in the memory, the pull requests merged, the refusals. A later revision's id
 names its plan (`id 180 is revision 2 of plan 179`). The same number in other sessions' records is listed by desk id:
-ask again with `{id}`. A story is cut at 40 lines; read the rest with `ledger.db_query`.
+ask again with `{id}`. Two sessions can take one number: by number, the answer also names another session's store
+folder of it (`Another session's plan 191 is in the store, folder P191-...`) with its copy to download or its search
+(plan 192). A story is cut at 40 lines; read the rest with `ledger.db_query`.
 
 ```text
 Plan 185 "Forget tells the child to stop" (pd-mx2n7y3m-cb7058), read from the ledger
@@ -51,7 +53,8 @@ A new session's ledger holds none of the old plans, so its story comes from the 
    newest first). Make exactly the search the answer names; the hook keeps the folders it shows.
 2. **Copy search.** Ask again: it names the search of the plan's folder, `'<plan folder id>' in parents`, with
    `orderBy: modifiedTime desc`, so the newest copies, the close copy among them, come first. Copies end in `.db.xz`
-   (`.db.gz` before plan 134). A child's copies sit in its own folder under the plan folder.
+   (`.db.gz` before plan 134). A child's copies sit in its own folder under the plan folder. Until that newest-first
+   search is seen, the answer names it again rather than an older copy kept from another search (plan 192).
 3. **Download.** Call `download_file_content` with the id of each copy you need. The hook joins it into the memory;
    you see one line, never the bytes.
 4. **Then lookback.plan again.** `run("lookback", "plan", {"plan": <n>})`, or `{"id": "<desk id>"}`. The story now

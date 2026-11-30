@@ -20,7 +20,7 @@ from harness.utils.ledger import plannotes
 from harness.utils.orchestra import land
 from harness.utils.orchestra.doorbell import GREEN, NONE, RED, ci_state
 from harness.utils.orchestra.draft import ready_pr
-from harness.utils.plan import home
+from harness.utils.plan import branching, home
 from harness.utils.plan.item_checks import repo_key
 from harness.utils.git.asks import take
 from harness.utils.git.branches import current
@@ -142,7 +142,7 @@ def git_push(port: PlanStore, sid: str, judge: GitJudge) -> str:
         raise ShipError(f"git-push-wrong-phase: a plan pushes in Deliver, after its last step (it is in {ticket['phase']})")
     branch = current(repo)
     if not branch or port.protected(branch, repo):
-        raise ShipError(f"git-push-protected-branch: {branch or 'a detached HEAD'} is not a branch of the plan")
+        raise ShipError(f"git-push-protected-branch: {branching.refusal(branch, ticket)}")
     verdict = judge(repo, ["push", "-u", "origin", branch])
     if refused(verdict) or asked(verdict):
         raise ShipError(verdict.reason)

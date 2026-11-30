@@ -30,7 +30,7 @@ from harness.utils.git.facts import blob, head, new_repo, top
 from harness.utils.git.run import GitError, git
 from harness.utils.plan.files import matches
 from harness.utils.plan.grants import test_missing
-from harness.utils.plan import tickets
+from harness.utils.plan import branching, tickets
 from harness.utils.plan.tickets import EXECUTE, steps_of
 from harness.utils.plan.verify import dirty
 from harness.utils.shapes import ApprovedPlan, CommitJudge, PlanBehaviour, PlanStore, Step, Ticket
@@ -182,8 +182,9 @@ def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional
     problems = owed(port, plan, n, changed_files)
     if problems:
         raise StepError("step-owed: " + "; ".join(problems))
-    if not first and port.protected(current(repo), repo):
-        raise StepError(f"step-protected-branch: {current(repo)} is protected; work on a branch of the plan")
+    on = current(repo)
+    if not first and (not on or port.protected(on, repo)):  # plan 192: a detached HEAD too, with the move named
+        raise StepError(f"step-protected-branch: {branching.refusal(on, ticket)}")
     prefix = os.path.relpath(os.path.realpath(plan["root"]), os.path.realpath(repo)).replace("\\", "/")
     paths = [f if prefix == "." else f"{prefix}/{f}" for f in changed_files]
     if judge is not None:

@@ -9,7 +9,7 @@ from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
 from harness.utils.contracts import YES
-from harness.utils.ledger import fetch, store, story
+from harness.utils.ledger import fetch, store, storeplans, story
 from harness.utils.ledger.export import snapshot
 from harness.utils.ledger.join import join
 from harness.utils.ledger.store import note
@@ -143,6 +143,7 @@ class StoryTest(StoryBase):
                 ("parent-push-2026-11-30-0457-258.db.xz", "C258", "F90"),
                 ("parent-turn-2026-11-30-0457-259.db.xz", "C259", "F90"),
                 ("child-stop-2026-11-30-0456-300.db.xz", "K300", "FKID")), start=2)])
+            self.port.write(lambda con, rec: note(con, "store.folder_searched", "F90", "F90", "", "s1", 8))  # plan 192
             text = story.missing(self.port, 90)
             self.assertIn('its newest copy parent-turn-2026-11-30-0457-259.db.xz: download_file_content {"fileId": "C259"}',
                           text)
@@ -151,6 +152,54 @@ class StoryTest(StoryBase):
                                                   "F90", "s1", 9))
             self.assertIn('its copy parent-close-2026-11-30-0508-260.db.xz: download_file_content {"fileId": "C260"}',
                           story.missing(self.port, 90))
+
+    def test_s2_story_close_first_the_newest_first_search_comes_before_an_older_copy(self):
+        """s2.story.close-first (plan 192): the fresh session kept copies 258 and 259 of plan 190's folder from a search
+        with no order; plan 191's fix would then name 259, made before the close. With no close copy kept and no
+        newest-first search of the folder seen, missing names that search; once it is seen, the close copy it showed;
+        a folder whose newest-first search showed no copy says so."""
+        with mock.patch.dict(os.environ, {store.ENV: ROOT}):
+            self.port.write(lambda con, rec: [note(con, "store.plan_folder", "P90-a-plan", "F90", ROOT, "s1", 1)] + [
+                note(con, "store.copy", t, k, "F90", "s1", n) for n, (t, k) in enumerate((
+                    ("parent-push-2026-11-30-0457-258.db.xz", "C258"), ("parent-turn-2026-11-30-0457-259.db.xz",
+                                                                        "C259")), start=2)])
+            text = story.missing(self.port, 90)
+            self.assertNotIn("download_file_content", text)
+            call = json.loads(text.split("search_files ", 1)[1].split("; the harness", 1)[0])
+            self.assertEqual((call["orderBy"], call["pageSize"]), ("modifiedTime desc", 20))
+            from harness.utils.contracts import Event
+            self.assertIn("1 ledger copies kept", " ".join(storeplans.seen(self.port, Event(
+                "PostToolUse", "mcp__Google_Drive__search_files", call, "s1", "/w", json.dumps({"files": [{
+                    "id": "C260", "title": "parent-close-2026-11-30-0508-260.db.xz", "mimeType": "application/x-xz",
+                    "parentId": "F90"}]})))))
+            self.assertIn('its copy parent-close-2026-11-30-0508-260.db.xz: download_file_content {"fileId": "C260"}',
+                          story.missing(self.port, 90))
+            self.port.write(lambda con, rec: [note(con, "store.plan_folder", "P91-empty", "F91", ROOT, "s1", 9),
+                                              note(con, "store.folder_searched", "F91", "F91", "", "s1", 10)])
+            self.assertIn("The store's folder P91-empty shows no ledger copy of it", story.missing(self.port, 91))
+
+    def test_s3_story_other_sessions_a_number_this_ledger_holds_names_the_other_sessions_folder(self):
+        """s3.story.other-sessions (plan 192): plan 191 was this session's and the fresh session's; lookback.plan 191
+        here told only this ledger's. story.others names each kept store folder of the number that is not this
+        ledger's own (its store.folder notes), with its copy or its search; this ledger's own folder is not named."""
+        with mock.patch.dict(os.environ, {store.ENV: ROOT}):
+            self.port.write(lambda con, rec: [
+                note(con, "store.folder", "P1-add-the-export-door", "FPROJ", "FOWN", "s1", 1),  # this ledger's own
+                note(con, "store.plan_folder", "P1-add-the-export-door", "FOWN", "FPROJ", "s1", 2),
+                note(con, "store.plan_folder", "P1-notes-of-another-session", "FOTHER", "FPROJ2", "s1", 3),
+                note(con, "store.copy", "plan-turn-2026-11-30-0954-1.db.xz", "C1", "FOTHER", "s1", 4),
+                note(con, "store.folder_searched", "FOTHER", "FOTHER", "", "s1", 5)])
+            lines = story.others(self.port, 1)
+            self.assertEqual(len(lines), 1)
+            self.assertIn("Another session's plan 1 is in the store, folder P1-notes-of-another-session:", lines[0])
+            self.assertIn('download_file_content {"fileId": "C1"}', lines[0])
+            self.assertNotIn("P1-add-the-export-door", lines[0])
+            self.assertEqual(story.others(self.port, 3), [])
+            from harness.mcp.actions.lookback import Plan
+            from harness.utils.contracts import ActionContext
+            text = Plan().run(ActionContext({"ledger": self.port}), {"plan": 1})
+            self.assertIn('Plan 1 "Add the export door"', text)
+            self.assertIn("Another session's plan 1 is in the store, folder P1-notes-of-another-session", text)
 
     def test_a_plan_in_neither_names_its_copy_or_the_store_search(self):
         with mock.patch.dict(os.environ, {store.ENV: ROOT}):
