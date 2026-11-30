@@ -244,6 +244,24 @@ class HandoverReposTest(unittest.TestCase):
                       "plan 189 fixed the three things they found. Not proven live: a fresh ledger carrying the plan "
                       "number on (its unit test only).", section)
 
+    def test_s5_docs_four_fixes_191(self):
+        """s5.docs.four-fixes (plan 191): the row of plan 190 records its run and the four things it found; the row of
+        plan 191 names each fix; item 12 points at them."""
+        text = read_handover()
+        found = text[text.index("| aegis #32-#36, #384-#385 | Plan 190"):].split("\n")[0]
+        for part in ("the first plan with children in two repositories", "plan-close copy 260", "$4.19 in all",
+                     "traced all nine function files to their plans by their issue titles",
+                     "lookback asked the same search 12 times", "ended the watch its handback review needed",
+                     "nod's failed with database is locked", "named `.db.gz` copies"):
+            self.assertIn(part, found)
+        fixed = text[text.index("| #386 | Plan 191"):].split("\n")[0]
+        for part in ("asks newest first, 20 at most", "`BEGIN IMMEDIATE`", "4 of 6 failed with database is locked",
+                     "keeps a copy expected when its join raised", "`merge-children-running`", "names `.db.xz`"):
+            self.assertIn(part, fixed)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Plan 190 ran children in Aegis and AISDLC and a fresh session, and found four bugs; plan 191 fixed "
+                      "them (row #386).", section)
+
 
 if __name__ == "__main__":
     unittest.main()
