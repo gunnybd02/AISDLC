@@ -3,7 +3,7 @@
 - folder_for, make_folder, role, open_lane: orchestra.lane makes the lane's own clone, its ticket (the child role,
   with the lane's folder) and its crew entry, running from then on and counted against the plan's lanes at once;
 - order: an order to a lane (fix, answer, stop) is taken in its ticket at once (it shares the parent's ledger) and
-  sent with SendMessage;
+  sent with SendMessage, which wakes a lane that ended; a stop to a lane that ended sends nothing (plan 199);
 - end_plan, finish: the lane's card plan ends delivered at its merge, abandoned at the parent's close when it was
   forgotten, and the close removes each lane's clone."""
 from __future__ import annotations
@@ -139,16 +139,22 @@ def order(port: PlanStore, parent: str, name: str, kind: str, body: str = "") ->
         body: the reason or the answer.
 
     Returns:
-        The sentence with the SendMessage call to make.
+        The sentence with the SendMessage call to make; for a stop to a lane that ended already (it handed back or
+        asked, and took no order since, or its crew entry ended), the sentence that no message is sent (plan 199).
     """
-    from harness.utils.orchestra.orders import TAKEN  # orders reaches this module from give: no import at load time
+    from harness.utils.orchestra.orders import TAKEN, wait_of  # orders reaches this module from give: no load import
     lane = key(parent, name)
+    entry = ((port.ticket(parent) or {}).get("crew") or {}).get(name) or {}
+    ended = wait_of(port.ticket(lane)) in ("waiting", "stopped") or entry.get("state") in crew.ENDED
 
     def change(con: sqlite3.Connection, rec: Any) -> None:
         held = tickets.latest(con, lane) or tickets.blank(lane)
         last = int((held.get(TAKEN) or {}).get("round", 0))
         tickets.save(con, {**held, TAKEN: {"round": last + 1, "kind": kind, "at": int(time.time() * 1000)}})
     port.write(change)
+    if kind == "stop" and ended:
+        return (f"The stop of lane {name} is taken in its ticket. The lane ended already (it handed back or asked), so "
+                "no message is sent: a SendMessage would only wake it again.")
     words = ORDER_WORDS[kind].format(body=" ".join(str(body or "").split()))
     agent = agent_of(port, lane)
     call = json.dumps({"to": agent or "<the lane's agent id>", "message": words}, ensure_ascii=False)

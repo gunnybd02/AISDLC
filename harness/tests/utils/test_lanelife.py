@@ -1,9 +1,13 @@
-"""The life of a lane (plan 196, utils/orchestra/lanelife.py): the order words and the folder of a lane."""
+"""The life of a lane (plan 196, utils/orchestra/lanelife.py): the order words and the folder of a lane; a stop to a
+lane that ended sends no message (plan 199)."""
 import tempfile
 import unittest
 from pathlib import Path
 
-from harness.utils.orchestra import lanelife
+from harness.assemble.engine.ports import LedgerPort
+from harness.utils.orchestra import lanelife, lanes, orders
+from harness.utils.plan import tickets
+from harness.tests.e2e import copy_tree
 
 
 class LaneLifeTest(unittest.TestCase):
@@ -18,6 +22,39 @@ class LaneLifeTest(unittest.TestCase):
         """p196.lifetest.ac2: a folder in no clone, with plan 7 and name hug, gives <folder>/lanes/p7-hug."""
         with tempfile.TemporaryDirectory() as work:
             self.assertEqual(lanelife.folder_for(work, 7, "hug"), Path(work) / "lanes" / "p7-hug")
+
+
+class LaneStopTest(unittest.TestCase):
+    def setUp(self):
+        self.port = LedgerPort(copy_tree(self))
+
+    def lane(self, name, agent, **held):
+        """A lane bound to its agent, its ticket holding its role and what it did (handback, asks)."""
+        self.port.write(lambda con, rec: lanes.bind(con, "s1", name, agent, 1))
+        lane = lanes.key("s1", name)
+        self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank(lane), "child": {"name": name}, **held}))
+
+    def test_s5_lanelife_ended_stop_sends_no_message_a_running_lane_gets_one(self):
+        """s5.lanelife.ended-stop (plan 199): a stop to a lane that handed back, asked, or whose crew entry ended is
+        taken in its ticket and asks no SendMessage; a running lane still gets the SendMessage call and TaskStop."""
+        self.lane("hug", "a1", handback={"at": 5})
+        self.lane("nod", "a2", asks=[{"at": 5}])
+        self.lane("bow", "a3")
+        self.lane("wave", "a4")
+        self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank("s1"), "crew": {
+            "wave": {"sid": "s1~wave", "state": "accepted"}}}))
+        for name in ("hug", "nod", "wave"):
+            with self.subTest(name=name):
+                said = lanelife.order(self.port, "s1", name, "stop")
+                self.assertIn(f"The stop of lane {name} is taken in its ticket.", said)
+                self.assertIn("no message is sent", said)
+                self.assertNotIn("SendMessage:", said)
+                self.assertEqual(orders.wait_of(self.port.ticket(lanes.key("s1", name))), "stopped")
+        running = lanelife.order(self.port, "s1", "bow", "stop")
+        self.assertIn('SendMessage: {"to": "a3", "message": "Stop now', running)
+        self.assertIn("TaskStop", running)
+        fix = lanelife.order(self.port, "s1", "hug", "fix", "AC1 fails.")  # a fix wakes an ended lane on purpose
+        self.assertIn('SendMessage: {"to": "a1"', fix)
 
 
 if __name__ == "__main__":
