@@ -1,0 +1,138 @@
+"""Store plans (plan 188, Look-back step 1): a plan's number across sessions, and the store's plan folders and ledger
+copies as Drive answers show them.
+
+Every ledger numbers its plans from 1 (join.py), so a new session's plan 1 would clash with the older plan 1 the store
+names (P1-<title>). The hook reads each answer of the Drive tool search_files whose query names the store's folder
+(store.folder) and keeps, once each:
+- each plan folder it shows (a folder titled P<n>-<slug>): a pl_notes row of kind PLAN_FOLDER (target its title, key its
+  Drive id, text its parent's id);
+- each ledger copy it shows (a .db.xz or .db.gz whose short name starts plan-, parent-, child- or session-): a row of kind
+  COPY (target its title, key its Drive id, text its parent's id).
+A plan the form approves takes the next number after the highest the ledger or the store holds (carry_on, called by
+utils/plan/opening.py), so numbers carry on from the store; a child's grant plan keeps the ledger's own count. The desk
+id (pd-<time>-<random>) stays the key that never clashes: two sessions planning at once may still take one number.
+Harness code cannot call Drive: a fresh ledger's plan_present names the one search (search_call)."""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import time
+from typing import Any
+
+from harness.utils.ledger import store
+from harness.utils.ledger.recorder import Recorder
+from harness.utils.shapes import PlanStore
+
+PLAN_FOLDER, COPY = "store.plan_folder", "store.copy"
+FOLDER_TITLE = re.compile(r"^P(\d+)-[a-z0-9-]*$")
+COPY_TITLE = re.compile(r"^(plan|parent|child|session)-[a-z-]+-\d{4}-\d{2}-\d{2}-\d{4}-\d+\.db\.(xz|gz)$")
+SEARCH = "search_files"  # the Drive tool's search (mcp__<server>__search_files)
+
+
+def under_store(event: Any) -> bool:
+    """Whether a hook call is the answer of a Drive search whose query names the store's folder.
+
+    Args:
+        event: the hook call.
+
+    Returns:
+        True for a PostToolUse of an MCP tool ending in search_files whose input names the store folder's id.
+    """
+    root = store.folder()
+    tool = str(getattr(event, "tool", "") or "")
+    return bool(root and getattr(event, "kind", "") == "PostToolUse" and tool.startswith("mcp__")
+                and tool.endswith("__" + SEARCH) and root in json.dumps(getattr(event, "input", None) or {}))
+
+
+def seen(port: PlanStore, event: Any) -> list[str]:
+    """Keep each plan folder and ledger copy a Drive search under the store shows, once each.
+
+    Args:
+        port: the ledger port.
+        event: a hook call (only a Drive search under the store is read).
+
+    Returns:
+        One line when something new was kept: the highest plan folder the store shows; [] otherwise.
+    """
+    if not under_store(event):
+        return []
+    found = []
+    for e in store.folder_entries(event.response):
+        title, fid = str(e.get("title") or e.get("name") or ""), str(e.get("id") or "")
+        parent = str(e.get("parentId") or "")
+        if FOLDER_TITLE.match(title) and e.get("mimeType") == store.FOLDER_MIME:
+            found.append((PLAN_FOLDER, title, fid, parent))
+        elif COPY_TITLE.match(title):
+            found.append((COPY, title, fid, parent))
+
+    def write(con: sqlite3.Connection, rec: Any) -> list[tuple[str, str, str, str]]:
+        new = []
+        for kind, title, fid, parent in found:
+            if not con.execute("SELECT 1 FROM pl_notes WHERE kind = ? AND key = ?", (kind, fid)).fetchone():
+                store.note(con, kind, title, fid, parent, getattr(event, "session", ""), int(time.time() * 1000))
+                new.append((kind, title, fid, parent))
+        return new
+    new = port.write(write) if found else []
+    if not new:
+        return []
+    folders, copies = sum(1 for n in new if n[0] == PLAN_FOLDER), sum(1 for n in new if n[0] == COPY)
+    return [f"The store shows plan folders up to P{floor_of(port)}: a plan approved here takes a higher number "
+            f"({folders} plan folders and {copies} ledger copies kept)."]
+
+
+def highest(titles: list[str]) -> int:
+    """The highest plan number of plan folder titles (P<n>-...); 0 for none."""
+    return max([int(m.group(1)) for t in titles if (m := FOLDER_TITLE.match(str(t)))] or [0])
+
+
+def floor(con: sqlite3.Connection) -> int:
+    """The highest plan number of the plan folders kept, read on a connection; 0 for none."""
+    return highest([r[0] for r in con.execute("SELECT target FROM pl_notes WHERE kind = ?", (PLAN_FOLDER,))])
+
+
+def floor_of(port: PlanStore) -> int:
+    """The highest plan number of the plan folders kept, read through the port; 0 for none."""
+    return highest([r["target"] for r in port.rows("SELECT target FROM pl_notes WHERE kind = ?", (PLAN_FOLDER,))])
+
+
+def carry_on(con: sqlite3.Connection) -> None:
+    """Before a plan the form approves is numbered: make the next number come after the highest plan folder the store
+    showed, when the ledger's own next number is not higher already (rec_plans' AUTOINCREMENT sequence is raised).
+
+    Args:
+        con: the connection of the approval's transaction.
+    """
+    top = floor(con)
+    if not top or Recorder.next_id(con, "rec_plans", "id") > top:
+        return
+    if con.execute("SELECT 1 FROM sqlite_sequence WHERE name = 'rec_plans'").fetchone():
+        con.execute("UPDATE sqlite_sequence SET seq = ? WHERE name = 'rec_plans'", (top,))
+    else:
+        con.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('rec_plans', ?)", (top,))
+
+
+def fresh(port: PlanStore) -> bool:
+    """Whether a ledger has a store and has seen none of its plan folders and approved no plan by the form yet: its
+    first plan should carry on from the store's numbers."""
+    return bool(store.folder() and not port.rows("SELECT 1 AS x FROM rec_plans WHERE reason = 'form' LIMIT 1")
+                and not port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ? LIMIT 1", (PLAN_FOLDER,)))
+
+
+def search_call() -> str:
+    """The one Drive search that shows the store's plan folders, newest first."""
+    query = f"mimeType = '{store.FOLDER_MIME}' and '{store.folder()}' in ancestors and title contains 'P'"
+    return f"search_files {json.dumps({'query': query, 'orderBy': 'modifiedTime desc', 'pageSize': 100})}"
+
+
+def copies(port: PlanStore) -> list[dict[str, str]]:
+    """The ledger copies kept from the store's answers: [{id, title, parent}], oldest kept first."""
+    return [{"id": r["key"], "title": r["target"], "parent": r["text"]}
+            for r in port.rows("SELECT key, target, text FROM pl_notes WHERE kind = ? ORDER BY at, rowid", (COPY,))]
+
+
+def plan_folders(port: PlanStore, number: int) -> list[dict[str, str]]:
+    """The plan folders kept for one plan number (P<number>-...): [{id, title, parent}]; two sessions may have one each."""
+    return [{"id": r["key"], "title": r["target"], "parent": r["text"]}
+            for r in port.rows("SELECT key, target, text FROM pl_notes WHERE kind = ? ORDER BY at, rowid", (PLAN_FOLDER,))
+            if (m := FOLDER_TITLE.match(r["target"] or "")) and int(m.group(1)) == int(number)]

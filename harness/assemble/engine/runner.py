@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Optional, Protocol
 
 from harness.utils.contracts import RULE_ACTIONS, Detector, Event, Finding, Port, Translator, Verdict, waived
 from harness.utils.git.asks import accepts
-from harness.utils.ledger import childcost, layout, store
+from harness.utils.ledger import childcost, layout, store, storeplans
 from harness.utils.plan import stop
 from harness.utils.plan.files import allows, relative
 from harness.utils.plan.approval import approvals
@@ -199,6 +199,7 @@ class Act:
             notes += backlog.tidy_accepts(self.port, facts.get("answers") or {})  # a tidy form the user ticked
             notes += synced.waiver_accepts(self.port, facts.get("answers") or {})  # a child closed without its copy
             notes += synced.seen(self.port, event)  # a Drive answer shows copies of this session's orchestra run
+            notes += storeplans.seen(self.port, event)  # a store search shows plan folders and copies (plan 188)
             notes += delivery(self.port, event.session, facts.get("git_commit"), facts.get("plan"))
             notes += store.uploaded(self.port, event)  # a Drive tool answered with a copy of the ledger
             notes += layout.placed(self.port, event)  # a Drive tool showed a folder of the project tree the harness asked for

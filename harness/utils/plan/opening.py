@@ -1,5 +1,6 @@
 """PlanOpening (docs 04, section 3): the user approved a waiting revision in the form. One transaction writes, in order:
-1. rec_plans: the plan number (a chained row); the same sid, sha and approval as the open ticket's plan is reused;
+1. rec_plans: the plan number (a chained row); the same sid, sha and approval as the open ticket's plan is reused; a
+   plan the form approves takes a number after the highest plan folder the store showed (utils/ledger/storeplans.py);
 2. pl_behaviors: one 'add' row per behaviour with a test (status active); one without a test lives in the plan only;
 3. pl_tickets: the ticket (utils/plan/tickets.py) in phase execute; a plan with children makes it delegated
    (utils/orchestra/crew.open_delegated: the grant, the crew, a pending story row per child), and the change and
@@ -17,6 +18,7 @@ import uuid
 from typing import TYPE_CHECKING, Any, Optional
 
 from harness.utils.contracts import YES, now
+from harness.utils.ledger import storeplans
 from harness.utils.orchestra import card, crew
 from harness.utils.plan import tickets
 from harness.utils.shapes import Revision
@@ -95,6 +97,8 @@ def open_plan(con: sqlite3.Connection, rec: Recorder, sid: str, waiting: Revisio
     if held and held.get("sha") == sha and held.get("plan_id") == plan_id:
         rid = held["id"]
     else:
+        if not by:  # a plan the form approves carries on from the store's numbers (plan 188); a grant plan never
+            storeplans.carry_on(con)
         rid = rec.insert(con, "rec_plans", {
             "sid": sid, "sha": hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()[:8],
             "reason": "grant" if by else "form", "scope": json.dumps(scope, ensure_ascii=False), "services": json.dumps(items.get("services", [])),
