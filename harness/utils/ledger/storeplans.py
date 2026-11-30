@@ -28,6 +28,7 @@ PLAN_FOLDER, COPY = "store.plan_folder", "store.copy"
 FOLDER_TITLE = re.compile(r"^P(\d+)-[a-z0-9-]*$")
 COPY_TITLE = re.compile(r"^(plan|parent|child|session)-[a-z-]+-\d{4}-\d{2}-\d{2}-\d{4}-\d+\.db\.(xz|gz)$")
 SEARCH = "search_files"  # the Drive tool's search (mcp__<server>__search_files)
+SHOWN = 20  # folders the named search asks for, newest first: 100 made an answer too big for the hook (plan 189)
 
 
 def under_store(event: Any) -> bool:
@@ -122,7 +123,7 @@ def fresh(port: PlanStore) -> bool:
 def search_call() -> str:
     """The one Drive search that shows the store's plan folders, newest first."""
     query = f"mimeType = '{store.FOLDER_MIME}' and '{store.folder()}' in ancestors and title contains 'P'"
-    return f"search_files {json.dumps({'query': query, 'orderBy': 'modifiedTime desc', 'pageSize': 100})}"
+    return f"search_files {json.dumps({'query': query, 'orderBy': 'modifiedTime desc', 'pageSize': SHOWN, 'excludeContentSnippets': True})}"
 
 
 def copies(port: PlanStore) -> list[dict[str, str]]:
