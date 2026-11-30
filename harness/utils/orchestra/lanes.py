@@ -6,11 +6,15 @@ per lane as it works per child session.
 - key, is_lane, parent_of, name_of: the lane's key and its parts;
 - bind, bound, agent_of: the subagent of a lane, kept as one note lane.agent (target the agent id, key the parent's
   session, text the lane's key), written once;
-- routed: the hook judges and records a call of a subagent bound to a lane as the lane's session."""
+- routed: the hook judges and records a call of a subagent bound to a lane as the lane's session;
+- stamp, as_caller: the MCP server is not told who calls, so the hook stamps a lane's caller into its call of the
+  harness's run tool (updatedInput), and the server runs it for the lane's session; a caller the model wrote into
+  any other call is taken off."""
 from __future__ import annotations
 
 import sqlite3
 from dataclasses import replace
+from typing import Any, Optional
 
 from harness.utils.contracts import Event
 from harness.utils.ledger.store import note
@@ -18,6 +22,8 @@ from harness.utils.shapes import PlanStore
 
 SEP = "~"  # never in a Claude Code session id
 AGENT = "lane.agent"
+RUN = "mcp__harness__run"
+CALLER = "caller"
 
 
 class LaneError(ValueError):
@@ -153,3 +159,46 @@ def routed(port: PlanStore, event: Event) -> Event:
         return event
     lane = bound(port, event.session, event.agent)
     return replace(event, session=lane) if lane else event
+
+
+def stamp(event: Event) -> Optional[dict[str, Any]]:
+    """The input the harness's run tool gets for a call before it runs: a lane's call carries its caller {lane}; any
+    other call carries no caller, even one the model wrote.
+
+    Args:
+        event: the hook call, routed.
+
+    Returns:
+        The new input (Claude Code's updatedInput); None when the input stays as it is.
+    """
+    if event.kind != "PreToolUse" or event.tool != RUN or not isinstance(event.input, dict):
+        return None
+    if is_lane(event.session):
+        return {**event.input, CALLER: {"lane": name_of(event.session)}}
+    if CALLER in event.input:
+        return {k: v for k, v in event.input.items() if k != CALLER}
+    return None
+
+
+def as_caller(ports: dict[str, Any], caller: Any) -> dict[str, Any]:
+    """The server's ports for one call: a call with a caller lane runs for the lane's session.
+
+    Args:
+        ports: the server's ports (session: () -> the parent's session; plans: the ledger port).
+        caller: the call's caller ({lane}), or None.
+
+    Returns:
+        The ports as they are, or with session the lane's key.
+
+    Raises:
+        LaneError: the lane does not run in the calling session (its ticket holds no role).
+    """
+    name = str(caller.get("lane") or "") if isinstance(caller, dict) else ""
+    if not name:
+        return ports
+    session, plans = ports.get("session"), ports.get("plans")
+    parent = session() if callable(session) else ""
+    lane = key(parent, name)
+    if not parent or plans is None or not ((plans.ticket(lane) or {}).get("child")):
+        raise LaneError(f"no lane {name} runs in this session")
+    return {**ports, "session": lambda: lane}

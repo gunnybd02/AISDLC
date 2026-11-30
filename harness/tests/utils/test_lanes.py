@@ -67,6 +67,18 @@ class LaneRouteTest(unittest.TestCase):
         self.assertEqual(self.port.session(), "s1")
         self.assertEqual(self.rows(f"SELECT last_at FROM sessions WHERE sid = '{LANE}'"), [(0,)])
 
+    def test_s2_lanes_stamp_a_lanes_run_call_carries_its_caller(self):
+        """s2.lanes.stamp: the bound lane's call of the run tool gets its caller as updatedInput, over any the model
+        wrote; the parent's call loses a caller it wrote; a call with none, or of another tool, is left as it is."""
+        self.bind("thanks", "a1")
+        status = {"block": "plan", "action": "plan_status", "args": {}}
+        answer = self.hook(lanes.RUN, {**status, "caller": {"lane": "nod"}}, agent="a1")
+        self.assertEqual(answer["updatedInput"], {**status, "caller": {"lane": "thanks"}})
+        self.assertEqual(self.hook(lanes.RUN, {**status, "caller": {"lane": "thanks"}})["updatedInput"], status)
+        self.assertNotIn("updatedInput", self.hook(lanes.RUN, status))
+        self.assertNotIn("updatedInput", self.hook(lanes.RUN, status, agent="a9"))  # unbound: the parent's, as it is
+        self.assertNotIn("updatedInput", self.hook("mcp__harness__find", {"query": "x", "caller": {}}, agent="a1"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -102,6 +102,8 @@ Run the harness action that gave it again (for a child: `orchestra spawn`) and s
 | `child.waiting` | this child handed back or asked and waits for the orchestrator's signed order | stop; a valid order in your notifications reopens the work |
 | `child.stopped` | the orchestrator's stop order ended this child | `run("ledger", "export", {"reason": "stop"})`, upload it, end |
 | `this session is no child` | take, push, question and handback are a child's | a parent uses spawn and started |
+| `lane.cli` | a subagent ran the harness's CLI, which would act as the parent | use `mcp__harness__run`; a lane registers a test with `run("plan", "test_add", {...})` |
+| `no lane <name> runs in this session` | the hook stamped a caller whose lane has no ticket | the parent starts the lane first |
 | `has not passed a check this round` | accept needs a green check after the last send-back | `run("orchestra", "check", {"name"})` |
 | `holds no receipt`, `not handed back since it was sent back`, `tip ... is not its receipt` | the branch does not hold a fresh receipt as its last commit | wait for the child's "handed back", or `reject` it |
 | `the user decides now` | 3 send-backs already | ask the user: forget it, or what to do |

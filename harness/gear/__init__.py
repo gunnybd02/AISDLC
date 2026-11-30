@@ -13,6 +13,7 @@ ITEMS = [
     {"kind": "translator", "name": "fill_calls", "ref": "harness.gear.translate.fill:FillCalls"},
     {"kind": "translator", "name": "agent_places", "ref": "harness.gear.translate.agent:AgentPlaces"},
     {"kind": "translator", "name": "child_calls", "ref": "harness.gear.translate.child:ChildCalls"},
+    {"kind": "translator", "name": "lane_calls", "ref": "harness.gear.translate.lane:LaneCalls"},
     {"kind": "translator", "name": "plan_paths", "ref": "harness.gear.translate.planfiles:PlanPaths"},
     {"kind": "translator", "name": "commit_facts", "ref": "harness.gear.translate.commit:CommitFacts"},
     {"kind": "translator", "name": "actions", "ref": "harness.gear.translate.action:Actions"},

@@ -159,7 +159,8 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
         and is recorded and shown as its key names only (utils/secret/vault.caught, updatedMCPToolOutput). A call
         whose fill tag the harness may fill is judged as the kept call and answered with it as updatedInput; after
         it ran, the tag is used (utils/forge/fill.py). A call of a subagent bound to a lane is judged and recorded as
-        the lane's session (utils/orchestra/lanes.routed, plan 195).
+        the lane's session (utils/orchestra/lanes.routed, plan 195), and its call of the run tool gets its caller as
+        updatedInput (lanes.stamp); a caller the model wrote into another call is taken off.
     """
     items = items_of(claude_dir)
     hook_io = Loader.resolve(items["hook_io"])
@@ -179,8 +180,11 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
         why = fill.problem(port, event.session, event.tool, event.input)
         verdict = replace(verdict, reason=f"{verdict.reason} {why}".strip()) if why else verdict
     out = hook_io.write(event, verdict, outcome.notes)
+    stamped = lanes.stamp(event) if found is None else None  # a lane's caller rides in its run call (plan 195)
     if found is not None and event.kind == "PreToolUse":
         out = hook_io.with_input(out, verdict, sent)
+    elif stamped is not None:
+        out = hook_io.with_input(out, verdict, stamped)
     elif found is not None and event.kind == "PostToolUse":
         fill.used(port, found[0])  # it ran: the tag is not filled again
     return out if shown is None else hook_io.with_mcp_output(out, shown)
