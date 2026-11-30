@@ -159,6 +159,41 @@ class HandoverReposTest(unittest.TestCase):
                      "accept does (plan 185", "the child uploads its stop copy and ends, and the close waits for that copy"):
             self.assertIn(part, orchestrate)
 
+    def test_s1_docs_lookback_design_187(self):
+        """s1.docs.lookback-design (plan 187): the Look-back design names the four questions, what exists, five steps,
+        the risks and five choices; map.md and the handover point at it; handover item 7 no longer names Repositories
+        by URL as next; the rows of plans 186 and 187 are there."""
+        from pathlib import Path
+        docs = Path(__file__).resolve().parents[3] / ".claude" / "docs"
+        design = " ".join((docs / "lookback-design.md").read_text(encoding="utf-8").split())
+        for part in ("**Status: a proposal for the user to agree on. Plan 187 writes no code.**",
+                     "1. Why is this code here?", "2. What did plan N do?", "3. What did we learn?",
+                     "4. What did it cost?", "## What exists today", "`pl_annotations` has 0 rows",
+                     "`lookback.plan {plan}`", "`lookback.trace {sha}` or `{path, line}`", "`lookback.notes {plan}`",
+                     "`lookback.cost {plan}`", "## The order of work", "## Risks", "## For the user to decide",
+                     "5. The answers: text in the chat (recommended)"):
+            self.assertIn(part, design)
+        mapped = " ".join((docs / "map.md").read_text(encoding="utf-8").split())
+        self.assertIn("**Look-back** (`lookback-design.md`, plan 187), a proposal", mapped)
+        self.assertNotIn("A Look-back plan, after Repositories by URL", mapped)
+        text = read_handover()
+        row186 = text[text.index("| aegis #29-#31 | Plan 186"):].split("\n")[0]
+        for part in ("`salute` (Haiku, aegis #31, $0.16, never merged)",
+                     "\"The signed order to salute (stop, round 1) is posted as a review on its draft\"",
+                     "\"salute (its stop copy is not in the store yet)\"", "the child took the order at 02:40:11",
+                     "its stop copy reached the store at 02:40:19", "closed issue #29 (not planned)",
+                     "the stop copy joined the memory (183 rows)", "plan-close copy 253", "release 3610e70"):
+            self.assertIn(part, row186)
+        row187 = text[text.index("| #381 | Plan 187"):].split("\n")[0]
+        for part in ("docs only", "`.claude/docs/lookback-design.md`", "five steps", "five choices for the user"):
+            self.assertIn(part, row187)
+        section = " ".join(what_comes_next(text).split())
+        self.assertNotIn("until then `map.md`'s next part, Repositories by URL", section)
+        self.assertIn("Plan 186 saw it live: the forgotten child took the stop order, uploaded its stop copy and ended",
+                      section)
+        self.assertIn("12. **Look-back** (`map.md`'s next part): its design is `.claude/docs/lookback-design.md` "
+                      "(plan 187)", section)
+
 
 if __name__ == "__main__":
     unittest.main()
