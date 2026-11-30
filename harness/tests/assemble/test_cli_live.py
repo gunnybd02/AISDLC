@@ -169,6 +169,34 @@ class LiveUpdateTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("not main", text)
 
+    def test_s4_live_turn_update_a_turns_start_takes_merged_main_at_most_once_in_ten_minutes(self):
+        """s4.live.turn-update (plan 192): the fresh session kept the release it began with and needed a manual live
+        update. At a turn's start (UserPromptSubmit), at most once each TURN_EVERY, the harness fetches main and, when
+        it moved and its doctor is clean, puts it in force with one note; with nothing merged, within the wait, or off
+        main, it says nothing and nothing moves."""
+        from harness.assemble.engine.cli_live import TURN_EVERY, turn_update
+        update_door(self.port, self.home)  # a release is in force, as in every cloud session
+        running = current(self.home)
+        self.assertEqual(turn_update(self.home, now=10 ** 6), [])  # nothing merged
+        self.merge_on_origin()
+        self.assertEqual(turn_update(self.home, now=10 ** 6 + TURN_EVERY - 1), [])  # within the wait: not even fetched
+        self.assertEqual(current(self.home), running)
+        notes = turn_update(self.home, now=10 ** 6 + TURN_EVERY)
+        self.assertEqual(len(notes), 1, notes)
+        self.assertIn("At this turn's start the harness took the newest main", notes[0])
+        self.assertIn("is in force", notes[0])
+        self.assertEqual(current(self.home), stamp(self.home))
+        self.assertNotEqual(current(self.home), running)
+        taken = current(self.home)
+        git(self.home.parent, "checkout", "-q", "-b", "mine")  # off main, as a harness plan's branch is
+        self.change_on_origin(HEALTH, NEW, NEW + " now", "Say it once more")
+        self.assertEqual(turn_update(self.home, now=10 ** 6 + 2 * TURN_EVERY), [])
+        self.assertEqual(current(self.home), taken)
+        git(self.home.parent, "checkout", "-q", "main")
+        (self.home / "state" / "live-turn-check").unlink()  # the wait starts again: Act runs it at the real time
+        notes = Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": "go on"}, "s1", "/tmp"), {}, Verdict("allow"))
+        self.assertTrue(any("At this turn's start the harness took the newest main" in n for n in notes), notes)
+
     def test_a_session_starts_on_the_newest_main_when_its_doctor_is_clean(self):
         running = stamp(self.home)
         self.assertIn("up to date", self.started())

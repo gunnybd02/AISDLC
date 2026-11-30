@@ -3,6 +3,7 @@ code, runs its own doctor (every check of a start: loader, names, argument types
 it in force only with the user's word: a one-use pass of exactly that sha, given by the answer Allow to the
 form question 'Allow publishing harness release <sha>?' (a session cannot answer a form; utils/git/asks.py
 keeps the pass).
+turn_update does the same at a turn's start, at most once in 10 minutes and silently unless main moved (plan 192).
 update brings the newest main of the harness's own clone into a running session: it pins the code that runs now when
 no release is in force, fast-forwards the clone (utils/git/pull.py: clean, on main, nothing untracked under harness/)
 and puts it in force when its doctor is clean, with no form: main changes only by a pull request the user allowed, so
@@ -17,8 +18,9 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from harness.assemble.engine.live_mcp import healthy
 from harness.utils.forge.merges import merged  # the one owner of the merge tool's name and answer
@@ -153,6 +155,41 @@ def after_merge(home: str | Path, event: Any) -> list[str]:
         return [f"The harness keeps release {current(home)} after the merge: {e}"]
     _, text = publish_main(home)
     return [f"After the merge, main {before[:12]} -> {after[:12]}. {text}"]
+
+
+TURN_EVERY = 10 * 60 * 1000  # ms between two turn checks of main (plan 192)
+TURN_MARK = "live-turn-check"  # in the state folder: the time of the last turn check, in ms
+
+
+def turn_update(home: str | Path, now: Optional[int] = None) -> list[str]:
+    """At a turn's start (plan 192): at most once each TURN_EVERY, bring the newest main into the clone and put it in
+    force when its doctor is clean, as a session's start does, so a fix merged while a session runs reaches it. Only a
+    clone with a release in force, on main and clean, moves; it never raises and says nothing unless main moved.
+
+    Args:
+        home: the home, the .claude folder of the harness's clone.
+        now: the time in ms (tests give it); the clock's by default.
+
+    Returns:
+        One note for the model: the release put in force, or why the one in force stays; [] otherwise.
+    """
+    try:
+        at = int(time.time() * 1000) if now is None else int(now)
+        mark = Path(home) / "state" / TURN_MARK
+        last = int(mark.read_text(encoding="utf-8").strip() or 0) if mark.is_file() else 0
+        if at - last < TURN_EVERY:
+            return []
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text(str(at), encoding="utf-8")
+        if current(home) is None:
+            return []  # no release in force: the work tree runs, as a harness developer's may
+        before, after = fast_forward(home)
+        if before == after:
+            return []
+        _, text = publish_main(home)
+    except Exception:  # off main, local changes, no network: the session keeps its release and says nothing
+        return []
+    return [f"At this turn's start the harness took the newest main: {before[:12]} -> {after[:12]}. {text}"]
 
 
 def pin(home: str | Path) -> str:
