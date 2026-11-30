@@ -165,6 +165,19 @@ def copies(port: PlanStore) -> list[dict[str, str]]:
             for r in port.rows("SELECT key, target, text FROM pl_notes WHERE kind = ? ORDER BY at, rowid", (COPY,))]
 
 
+def own_folders(port: PlanStore) -> set[str]:
+    """The Drive ids of the store folders this ledger found or made for itself (store.FOLDER notes: text is the id),
+    its own plan folders among them; a plan folder not in it was another session's (plan 192).
+
+    Args:
+        port: the ledger port.
+
+    Returns:
+        The folder ids.
+    """
+    return {r["text"] for r in port.rows("SELECT text FROM pl_notes WHERE kind = ?", (store.FOLDER,)) if r["text"]}
+
+
 def plan_folders(port: PlanStore, number: int) -> list[dict[str, str]]:
     """The plan folders kept for one plan number (P<number>-...): [{id, title, parent}]; two sessions may have one each."""
     return [{"id": r["key"], "title": r["target"], "parent": r["text"]}

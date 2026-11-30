@@ -306,6 +306,23 @@ def folder_answer(port: PlanStore, number: int, fid: str, title: str) -> str:
             "harness keeps the copies it shows; then ask lookback.plan again.")
 
 
+def others(port: PlanStore, number: int) -> list[str]:
+    """Another session's plans of a number this ledger holds too (plan 192: two sessions may take one number): each
+    kept store folder of the number that is not this ledger's own, with its copy or its search (folder_answer).
+
+    Args:
+        port: the ledger port.
+        number: the plan number.
+
+    Returns:
+        One line per such folder; [] when there is none.
+    """
+    own = storeplans.own_folders(port)
+    return [f"Another session's plan {number} is in the store, folder {f['title']}: "
+            + folder_answer(port, number, f["id"], f["title"])
+            for f in storeplans.plan_folders(port, number) if f["id"] not in own]
+
+
 def missing(port: PlanStore, number: int) -> str:
     """The answer for a plan in neither the ledger nor the memory: for each of its store folders, its copy or the search
     to make (folder_answer), else the store search that shows the plan folders.

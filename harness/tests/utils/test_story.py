@@ -178,6 +178,29 @@ class StoryTest(StoryBase):
                                               note(con, "store.folder_searched", "F91", "F91", "", "s1", 10)])
             self.assertIn("The store's folder P91-empty shows no ledger copy of it", story.missing(self.port, 91))
 
+    def test_s3_story_other_sessions_a_number_this_ledger_holds_names_the_other_sessions_folder(self):
+        """s3.story.other-sessions (plan 192): plan 191 was this session's and the fresh session's; lookback.plan 191
+        here told only this ledger's. story.others names each kept store folder of the number that is not this
+        ledger's own (its store.folder notes), with its copy or its search; this ledger's own folder is not named."""
+        with mock.patch.dict(os.environ, {store.ENV: ROOT}):
+            self.port.write(lambda con, rec: [
+                note(con, "store.folder", "P1-add-the-export-door", "FPROJ", "FOWN", "s1", 1),  # this ledger's own
+                note(con, "store.plan_folder", "P1-add-the-export-door", "FOWN", "FPROJ", "s1", 2),
+                note(con, "store.plan_folder", "P1-notes-of-another-session", "FOTHER", "FPROJ2", "s1", 3),
+                note(con, "store.copy", "plan-turn-2026-11-30-0954-1.db.xz", "C1", "FOTHER", "s1", 4),
+                note(con, "store.folder_searched", "FOTHER", "FOTHER", "", "s1", 5)])
+            lines = story.others(self.port, 1)
+            self.assertEqual(len(lines), 1)
+            self.assertIn("Another session's plan 1 is in the store, folder P1-notes-of-another-session:", lines[0])
+            self.assertIn('download_file_content {"fileId": "C1"}', lines[0])
+            self.assertNotIn("P1-add-the-export-door", lines[0])
+            self.assertEqual(story.others(self.port, 3), [])
+            from harness.mcp.actions.lookback import Plan
+            from harness.utils.contracts import ActionContext
+            text = Plan().run(ActionContext({"ledger": self.port}), {"plan": 1})
+            self.assertIn('Plan 1 "Add the export door"', text)
+            self.assertIn("Another session's plan 1 is in the store, folder P1-notes-of-another-session", text)
+
     def test_a_plan_in_neither_names_its_copy_or_the_store_search(self):
         with mock.patch.dict(os.environ, {store.ENV: ROOT}):
             self.assertEqual(story.find(self.port.path, plan=9), [])
