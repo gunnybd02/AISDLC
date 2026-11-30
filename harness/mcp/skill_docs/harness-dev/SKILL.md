@@ -33,7 +33,8 @@ Read `.claude/docs/architecture.md` for the part to change, and `.claude/docs/ha
 `run("health", "items", {})` lists what each block declares.
 
 ## 2. Plan
-As in the `work` skill: present, ask the form, wait for "Approve". Work on a branch, never on `main`. Name the test
+As in the `work` skill: present, ask the form, wait for "Approve". Work on a branch, never on `main`: the approval
+makes it (`plan/p<N>-<hex>`) when the home is on `main`. Name the test
 file of each change in the plan. `anchor.py`, `.claude/settings.json` and `.mcp.json` are written only with the
 user's word: name the change in the plan, and Claude Code asks the user before each write. Work in the home clone
 (`~/.harness` in the cloud), and name this repository in the plan with its suite:
@@ -133,7 +134,8 @@ From the repository root: `python3 -m unittest discover -s harness/tests -t .` p
 A session never runs the files it edits. It runs a release: a copy of `harness/` under `state/live/<sha>/`.
 - A new session takes the newest main at its start, when the doctor is clean.
 - A running session: `python3 <core>/anchor.py cli live update` brings merged main and puts it in force when its doctor
-  is clean, with no form (the merge was the user's word). No restart.
+  is clean, with no form (the merge was the user's word). No restart. At a turn's start the harness does the same by
+  itself, at most once in 10 minutes, when the home is on `main` and clean (plan 192): one note says so.
 - The work tree's own code before a merge (a PC): `python3 <core>/anchor.py cli live publish`, the same form.
 - `python3 <core>/anchor.py cli live status` says which release is in force.
 

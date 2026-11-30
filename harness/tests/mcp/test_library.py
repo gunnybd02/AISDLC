@@ -363,26 +363,30 @@ class ByReferenceDocsTest(unittest.TestCase):
 
 class LookbackNewSessionTest(unittest.TestCase):
     def test_ac1_the_lookback_skill_has_the_new_session_section_in_order(self):
-        """AC1: the lookback skill has a section A new session: plan folder search, copy search, download, then
-        lookback.plan again (behaviour p190.newsession.ac1)."""
+        """AC1: the section A new session names its four steps in order (behaviour p190.newsession.ac1)."""
         text = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("lookback").text
         self.assertIn("## A new session: reading an old plan from the store", text)
         section = text[text.index("## A new session"):text.index("## trace: why this code is here")]
-        steps = ["Plan folder search.", "Copy search.", "**Download.**", "**Then lookback.plan again.**"]
-        positions = [section.index(step) for step in steps]
+        positions = [section.index(s) for s in ("Plan folder search.", "Copy search.", "**Download.**", "**Then lookback")]
         self.assertEqual(positions, sorted(positions))
         self.assertIn('run("lookback", "plan", {"plan": <n>})', section)
 
     def test_s4_skill_copy_ending_the_new_session_section_names_xz_and_the_answers_search(self):
-        """s4.skill.copy-ending (plan 191): the section newsession wrote searched for '.db.gz' copies, but copies end in
-        .db.xz since plan 134; it now names .db.xz, makes the search the answer names, newest first, and has no search
-        for .db.gz copies alone."""
+        """s4.skill.copy-ending (plan 191): the section newsession wrote named .db.gz copies; copies end in .db.xz."""
         text = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("lookback").text
         section = text[text.index("## A new session"):text.index("## trace: why this code is here")]
-        self.assertIn(".db.xz", section)
-        self.assertIn("modifiedTime desc", section)
-        self.assertIn("the search the answer names", section)
+        for part in (".db.xz", "modifiedTime desc", "the search the answer names"):
+            self.assertIn(part, section)
         self.assertNotIn("title contains '.db.gz'", section)
+
+    def test_s5_docs_branch_turn_the_skills_say_who_makes_the_branch_and_when_main_is_taken(self):
+        """s5.docs.branch-turn (plan 192): who makes the branch, when merged main is taken, other sessions' plans."""
+        lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
+        work, dev, look = (" ".join(lib.get(n).text.split()) for n in ("work", "harness-dev", "lookback"))
+        for text, part in ((work, "the harness makes its branch `plan/p<N>-<6 hex of its desk id>` at HEAD"),
+                           (dev, "At a turn's start the harness does the same by itself, at most once in 10 minutes"),
+                           (look, "Another session's plan 191 is in the store"), (look, "Until that newest-first search")):
+            self.assertIn(part, text)
 
     def test_ac2_the_skill_library_loads_every_skill_with_no_problem(self):
         """AC2: the skill library still loads every skill with no problem: Skills(...).problems() is an empty list

@@ -262,6 +262,24 @@ class HandoverReposTest(unittest.TestCase):
         self.assertIn("Plan 190 ran children in Aegis and AISDLC and a fresh session, and found four bugs; plan 191 fixed "
                       "them (row #386).", section)
 
+    def test_s5_docs_branch_turn_192(self):
+        """s5.docs.branch-turn (plan 192): the fresh session's row records its plan 191 and found 5, 6 and 7; the row of
+        plan 192 names each fix; item 12 points at them."""
+        text = read_handover()
+        fresh = text[text.index("| fresh session | Plan 191 of the fresh Haiku session"):].split("\n")[0]
+        for part in ("the first live proof that a fresh ledger's numbers carry on from the store",
+                     "the store holds two P191 folders", "refused with no next step named (found 5)",
+                     "`ledger.join` (274 rows)", "made before the close (found 7)"):
+            self.assertIn(part, fresh)
+        fixed = text[text.index("| #387 | Plan 192"):].split("\n")[0]
+        for part in ("`plan/p<N>-<6 hex of its desk id>`", "name `git switch -c` that branch", "`store.folder_searched`",
+                     "not this ledger's own (`store.folder` notes)", "`cli_live.turn_update`",
+                     "at most once in 10 minutes"):
+            self.assertIn(part, fixed)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("The fresh session's plan proved live that a fresh ledger's number carries on from the store; plan "
+                      "192 made the harness make a plan's branch", section)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -46,7 +46,9 @@ README). Ask the user what is unclear. Go on when you can name every file to cha
 
 ## 2. Plan
 1. Stand in the repository the work is in: the plan's root is the folder the call is made from, and every path of
-   the plan is relative to it (no `..`, nothing in `.git`).
+   the plan is relative to it (no `..`, nothing in `.git`). You make no branch: when the form approves a plan on a
+   protected branch (main) or a detached HEAD, the harness makes its branch `plan/p<N>-<6 hex of its desk id>` at
+   HEAD, keeping any change not committed yet; step_done commits there and `git.push` pushes it (plan 192).
 2. Pick the tier. Light, for a small change: `title`, `what`, `files`, and `tests` when there are any.
    ```json
    {"title": "Fix the date parser", "what": ["A date without a year reads as this year"],
