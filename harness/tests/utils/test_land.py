@@ -206,6 +206,28 @@ class LandTest(Scenario):
         ticket = self.port.ticket("s1")
         self.assertEqual((ticket["state"], ticket["closeReason"]), ("closed", "abandoned"))
 
+    def test_s5_lanes_close_waits_for_no_lane_copy_archives_no_lane_and_removes_its_clone(self):
+        """s5.lanes.close (plan 195): with a store, close waits for no copy of a forgotten lane (its rows are in this
+        ledger), names no archive for it (it is no cloud session), ends its open card plan abandoned and removes its
+        clone."""
+        folder = tree(self, {}) / "lanes" / f"p{self.plan}-hello"
+        folder.mkdir(parents=True)
+        git(folder, "init", "-q")
+        fresh = self.port.ticket("s1")
+        lane = {**fresh["crew"]["hello"], "sid": "s1~hello", "lane": {"folder": str(folder)}}
+        self.port.write(lambda con, rec: tickets.save(con, {**fresh, "crew": {"hello": lane}}))
+        self.port.present({"title": "the lane card", "files": ["a.py"], "root": str(folder)}, sid="s1~hello")
+        self.port.approve("s1~hello", self.port.waiting()[0])
+        self.assertIn("SendMessage", review.forget(self.port, "s1", "hello", "not needed"))  # a lane's stop
+        self.port.write(lambda con, rec: tickets.save(con, {**self.port.ticket("s1"), "phase": "deliver"}))
+        text = land.close(self.port, "s1", folder="1DrillStoreFolder0001")
+        self.assertIn("is delivered", text)
+        self.assertIn("The card plan of lane hello ends abandoned.", text)
+        self.assertIn(f"The clone of lane hello ({folder}) is removed.", text)
+        self.assertNotIn("Archive the child session", text)
+        self.assertFalse(folder.exists())
+        self.assertEqual(self.port.ticket("s1~hello")["closeReason"], "abandoned")
+
     def test_ac4_land_counts_only_change_and_tests_as_a_cards_own_files(self):
         """p141.lockshape.ac4: land counts only a card's change and tests as its own files, never acTests."""
         cards = [{"name": "hello", "change": ["app/orders.py"], "tests": ["tests/test_orders.py"],

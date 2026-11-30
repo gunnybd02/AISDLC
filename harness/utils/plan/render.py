@@ -10,6 +10,7 @@ from typing import Any
 
 from harness.utils.contracts import YES
 from harness.utils.forge.sessions import DEFAULT_TYPE
+from harness.utils.orchestra import mode
 from harness.utils.orchestra.card import with_card_files
 from harness.utils.plan.item_checks import one_line as one
 from harness.utils.shapes import Card, PlanItems
@@ -165,6 +166,7 @@ def sections(items: PlanItems) -> list[tuple[str, list[str]]]:
     out.append(("Network", line("Network", [f"{n['host']}:{n['port']} ({n['why']})" for n in items.get("network", [])])))
     out.append(("Commands", line("Commands", items.get("commands"))))
     out.append(("Children", ["Children:"] + [card_line(c) for c in items["children"]] if items.get("children") else []))
+    out.append(("Orchestra", mode.form_line(items)))  # plan 195: child sessions or subagent lanes, and lanes at once
     out.append(("Team skills", line("Team skills", items.get("teamSkills"), ", ")))
     for label, key in (("Assumptions", "assumptions"), ("Not doing", "notDoing"), ("Risks", "risks")):
         out.append((label, line(label, items.get(key))))

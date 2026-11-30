@@ -261,5 +261,13 @@ class SyncedTest(Scenario):
         self.assertIn("archive_session", cleanup.remove(self.port, "s1", FOLDER))  # the tick waited
 
 
+class LaneSyncedTest(unittest.TestCase):
+    def test_s5_lanes_close_an_ended_lane_owes_no_copy_to_the_store(self):
+        """s5.lanes.close (plan 195): a lane's rows are in the parent's ledger, so an ended lane is never missing from
+        the store; an ended child session still is (its copy is read with the port, which a lane never reaches)."""
+        ticket = {"plan": {"children": [{"name": "hello"}]}, "crew": {"hello": {"state": "accepted", "sid": "s1~hello"}}}
+        self.assertEqual(synced.missing(None, ticket), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -17,7 +17,7 @@ from harness.utils.contracts import now
 from harness.utils.git.github import GitHubError
 from harness.utils.ledger import copies, fetch, places, plannotes
 from harness.utils.ledger.db import LedgerError
-from harness.utils.orchestra import crew, orders, synced, tidy
+from harness.utils.orchestra import crew, lanelife, lanes, orders, synced, tidy
 from harness.utils.orchestra.card import unit_spec
 from harness.utils.orchestra.draft import DRAFTS, ready
 from harness.utils.orchestra.review import ReviewError, child_of, set_entry
@@ -114,8 +114,10 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
     set_entry(port, sid, name, card, {"state": crew.ACCEPTED, MERGED: {"sha": sha, "at": now()},
                                       "pr": {"number": held["number"], "url": held.get("url"), "repo": held["repo"],
                                              "base": into}}, crew.ACCEPTED)
+    lanelife.end_plan(port, str(entry.get("sid") or ""), "delivered")  # a lane's card plan ends with its merge (plan 195)
     archive = (f"Once its ledger copy is in the store (it uploads it at the stop order), archive its session: {cloud.ARCHIVE} "
-               f"{json.dumps({'session_id': entry.get('sid')})}" if entry.get("sid") else "")
+               f"{json.dumps({'session_id': entry.get('sid')})}" if entry.get("sid") and not lanes.is_lane(entry["sid"])
+               else "")
     return " ".join(x for x in (f"{name} accepted and merged: #{held['number']} into {into} at {tested[:12]} "
                                 f"({sha[:12]}).", tidy.accepted(ticket, name, github), stop, archive) if x)
 
@@ -213,9 +215,10 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "",
     if gaps:
         find = synced.find_words(port, sid, ticket, gaps)  # a child's folder no Drive answer showed yet: found first
         return "Every child is merged or forgotten. " + synced.ask_text(ticket, folder, gaps, find=find)
-    sessions = [e["sid"] for e in team.values() if e.get("sid") and e.get("state") != crew.REMOVED]
+    sessions = [e["sid"] for e in team.values() if e.get("sid") and e.get("state") != crew.REMOVED
+                and not lanes.is_lane(e["sid"])]  # a lane is no cloud session: its clone is removed (plan 195)
     lines = [f"Archive the child session {s} now, if it is not archived yet: {cloud.ARCHIVE} {json.dumps({'session_id': s})}"
-             for s in sessions]
+             for s in sessions] + lanelife.finish(port, ticket)
     nothing = not any(team.get(c["name"], {}).get(MERGED) for c in plan["children"]) and not own_step_done(ticket)
     port.close_plan(sid, port.ticket(sid), "abandoned" if nothing else "delivered", lines)
     said = (f"Plan {plan['id']} ({ticket['draft']}) is closed with nothing delivered: no child was merged and no step of "

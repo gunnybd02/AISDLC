@@ -225,6 +225,9 @@ def give(port: PlanStore, sid: str, name: str, kind: str, body: str = "", github
         The sentence that says it was posted, or the one with the send_message call; "" when the child takes no orders.
     """
     ticket = port.ticket(sid) or {}
+    if "~" in str(((ticket.get("crew") or {}).get(name) or {}).get("sid") or ""):  # a lane (plan 195): no signed order
+        from harness.utils.orchestra.lanelife import order
+        return order(port, sid, name, kind, body)
     held = target_of(ticket, name)
     if not held:
         return ""

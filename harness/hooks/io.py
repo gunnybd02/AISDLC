@@ -26,7 +26,7 @@ class HookIO:
 
         Args:
             text: the hook payload (JSON) with hook_event_name, tool_name, tool_input, session_id, cwd,
-                tool_response, permission_mode, tool_use_id and, for a subagent's call, agent_id.
+                tool_response, permission_mode, tool_use_id, transcript_path and, for a subagent's call, agent_id.
 
         Returns:
             The Event: its input is tool_input, {"prompt"} for UserPromptSubmit, {"stop_hook_active"} for Stop (with transcript_path
@@ -53,7 +53,7 @@ class HookIO:
         return Event(data["hook_event_name"], str(data.get("tool_name") or ""), tool_input,
                      str(data.get("session_id") or ""), str(data.get("cwd") or ""), data.get("tool_response"),
                      str(data.get("permission_mode") or ""), str(data.get("tool_use_id") or ""),
-                     str(data.get("agent_id") or ""))
+                     str(data.get("agent_id") or ""), str(data.get("transcript_path") or ""))
 
     @staticmethod
     def with_mcp_output(out: str, shown: object) -> str:

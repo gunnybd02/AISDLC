@@ -304,7 +304,33 @@ class HandoverReposTest(unittest.TestCase):
                      "`orchestra own`)"):
             self.assertIn(part, row194)
         section = " ".join(what_comes_next(text).split())
-        self.assertIn("Step 1, who made each call, is plan 194 (row #388). Next: step 2, a plan per agent.", section)
+        self.assertIn("Step 1, who made each call, is plan 194 (row #388);", section)  # plan 195 built the rest
+
+    def test_s8_docs_lanes_195(self):
+        """s8.docs.lanes (plan 195): the lanes skill says how mode own runs; the design says what plan 195 built and
+        what only the live run proves; the map and the handover (row #389, item 10) point at it."""
+        skill = " ".join((HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "lanes" / "SKILL.md")
+                         .read_text(encoding="utf-8").split())
+        for part in ('"orchestra": {"mode": "own", "atOnce": 2}', 'run("orchestra", "lane", {"name": "<card>"})',
+                     '{"block": "orchestra", "action": "take", "args": {"lane": "<name>"}}',
+                     'run("plan", "test_add", {"file", "behavior", "what"})', "the answer gives the `SendMessage` call",
+                     "It waits for no lane copy", "under `subagents/`"):
+            self.assertIn(part, skill)
+        design = " ".join((HANDOVER.parent / "subagent-lanes-design.md").read_text(encoding="utf-8").split())
+        for part in ("**Built in plan 195**", "key `<parent>~<name>`", "The folder fallback was not needed",
+                     "Not proven until the live run: Claude Code's auto-mode classifier"):
+            self.assertIn(part, design)
+        map_ = " ".join((HANDOVER.parent / "map.md").read_text(encoding="utf-8").split())
+        self.assertIn("built in plans 194 and 195 (skill `lanes`); the live run next", map_)
+        text = read_handover()
+        row = text[text.index("| #389 | Plan 195"):].split("\n")[0]
+        for part in ("steps 2 to 5 in one plan of 8 steps", "`lanes.routed`", "`plan.test_add`", "`lane.cli`",
+                     "`orchestra.lane`", "`lanecost.py`", "A drill runs two lanes from take to close",
+                     "Not proven until the live run"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("the rest is plan 195 (row #389), proven by unit tests and a drill of two lanes. Next: the live "
+                      "run of two lanes at once (Aegis and AISDLC), in its own plan.", section)
 
 
 if __name__ == "__main__":

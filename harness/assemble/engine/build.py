@@ -18,6 +18,7 @@ from harness.utils.contracts import Detector, Translator
 from harness.utils.forge import fill
 from harness.utils.gateway.release import anchor, home_of, work_code
 from harness.utils.ledger.fetch import caught as copy_caught
+from harness.utils.orchestra import lanes
 from harness.utils.secret.vault import DOWNLOAD, caught
 from harness.utils.shapes import ApprovedPlan
 
@@ -157,7 +158,9 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
         The JSON text for stdout, or "". The Drive download of the .env file secret.expect named is kept in the vault
         and is recorded and shown as its key names only (utils/secret/vault.caught, updatedMCPToolOutput). A call
         whose fill tag the harness may fill is judged as the kept call and answered with it as updatedInput; after
-        it ran, the tag is used (utils/forge/fill.py).
+        it ran, the tag is used (utils/forge/fill.py). A call of a subagent bound to a lane is judged and recorded as
+        the lane's session (utils/orchestra/lanes.routed, plan 195), and its call of the run tool gets its caller as
+        updatedInput (lanes.stamp); a caller the model wrote into another call is taken off.
     """
     items = items_of(claude_dir)
     hook_io = Loader.resolve(items["hook_io"])
@@ -169,7 +172,7 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
     found = filled(port, text)
     if found is not None:  # the kept call stands in for the short one: the gate judges it, the tool gets it
         text = json.dumps({**json.loads(text), "tool_input": found[1]}, ensure_ascii=False)
-    event = hook_io.read(text)
+    event = lanes.routed(port, hook_io.read(text))  # a lane's call is the lane's (plan 195)
     sent = fill.complete(port, found[1])[0] if found is not None else {}  # the folder id and the file content
     outcome = build_runner(claude_dir, items, port.approved(event.session)).run(event, waive)
     verdict = replace(outcome.verdict, reason=with_hint(outcome.verdict.reason, claude_dir))
@@ -177,8 +180,11 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
         why = fill.problem(port, event.session, event.tool, event.input)
         verdict = replace(verdict, reason=f"{verdict.reason} {why}".strip()) if why else verdict
     out = hook_io.write(event, verdict, outcome.notes)
+    stamped = lanes.stamp(event) if found is None else None  # a lane's caller rides in its run call (plan 195)
     if found is not None and event.kind == "PreToolUse":
         out = hook_io.with_input(out, verdict, sent)
+    elif stamped is not None:
+        out = hook_io.with_input(out, verdict, stamped)
     elif found is not None and event.kind == "PostToolUse":
         fill.used(port, found[0])  # it ran: the tag is not filled again
     return out if shown is None else hook_io.with_mcp_output(out, shown)

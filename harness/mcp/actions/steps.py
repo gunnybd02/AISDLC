@@ -1,15 +1,19 @@
 """plan steps: step_done commits the current step of the session's plan (the harness checks it, then commits; the last
-step delivers the plan), step_skip gives the current step up. git commit from the shell is refused."""
+step delivers the plan), step_skip gives the current step up, test_add registers a test of a behaviour (the CLI's add
+test door, for a caller that runs no CLI: a lane, plan 195). git commit from the shell is refused."""
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, session_of
 from harness.utils.orchestra import child
+from harness.utils.plan import grants
 from harness.utils.plan.closing import close_question
 from harness.utils.plan.steps import step_done, step_skip
 
-ACTIONS = [("plan.step_done", "StepDone"), ("plan.step_skip", "StepSkip"), ("plan.plan_close", "PlanClose")]
+ACTIONS = [("plan.step_done", "StepDone"), ("plan.step_skip", "StepSkip"), ("plan.plan_close", "PlanClose"),
+           ("plan.test_add", "TestAdd")]
 class StepDone(McpAction):
     """plan.step_done: the harness checks the current step and commits it."""
     block, name, effect = "plan", "step_done", WRITE
@@ -53,3 +57,30 @@ class PlanClose(McpAction):
         if refused:
             raise ActionError(refused)
         return close_question(ctx.ports["plans"], sid, args.get("summary"), args.get("exceptions"))
+
+
+class TestAdd(McpAction):
+    """plan.test_add: a test file registered for a behaviour of the caller's plan."""
+    block, name, effect = "plan", "test_add", WRITE
+    summary = ("Register a test file for a behaviour of the plan in force (the CLI's add test door, as an action): a "
+               "lane registers each AC's test this way, as it runs no CLI")
+    args_schema = {"type": "object", "properties": {
+        "file": {"type": "string", "description": "the test file, from the plan's root or absolute; #name for one test"},
+        "behavior": {"type": "string", "description": "the behaviour id, e.g. an AC's p195.thanks.ac1"},
+        "what": {"type": "string", "description": "what the test proves, starting AC<n>: for an AC"}},
+        "required": ["file", "behavior", "what"]}
+    needs = ("plans", "session")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Register the test (utils/plan/grants.add_test) for the caller's plan. ActionError for no plan in force, a
+        bad path, behaviour id or what, or a file outside a child's card."""
+        sid, port = session_of(ctx), ctx.ports["plans"]
+        plan = port.approved(sid)
+        if plan is None:
+            raise ActionError("no approved plan is in force for this caller: take your card first")
+        path = str(args["file"])
+        path = path if os.path.isabs(path.partition("#")[0]) else os.path.join(plan["root"], path)
+        try:
+            return grants.add_test(port, sid, plan, path, args["behavior"], args["what"])
+        except grants.DoorError as e:
+            raise ActionError(str(e)) from e

@@ -1,0 +1,56 @@
+"""Lane cost (plan 195): a lane's tokens are in its own transcript, beside the session's:
+<the folder of the session's transcript>/<session>/subagents/agent-<agent id>.jsonl, as Claude Code keeps it (seen on
+2026-11-30). The record port reads its new lines into the usage rows of the lane's key at each call of the bound lane
+(usage.read_new, a message counted once however often it is read), so the lane's handback carries its tokens in its
+Usage line (usage.handback_line), and look-back and the cost page count them as a child's. A lane whose transcript is
+not found keeps no usage: its cost then reads "no usage kept"."""
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+from typing import Optional
+
+from harness.utils.contracts import Event
+from harness.utils.ledger import usage
+from harness.utils.orchestra import lanes
+
+
+def transcript_of(transcript: str, parent: str, agent: str) -> Optional[Path]:
+    """The transcript of a subagent: the hook's transcript_path when it is the subagent's own, else the file beside the
+    session's transcript.
+
+    Args:
+        transcript: the transcript_path the hook was given ("" when none).
+        parent: the parent's session id.
+        agent: the subagent's agent_id.
+
+    Returns:
+        The file; None when it is not there.
+    """
+    if not transcript or not agent:
+        return None
+    path = Path(transcript)
+    own = f"agent-{agent}.jsonl"
+    found = path if path.name == own else path.parent / parent / "subagents" / own
+    return found if found.is_file() else None
+
+
+def read(con: sqlite3.Connection, event: Event) -> int:
+    """Keep the new usage of a bound lane's transcript in the lane's own rows.
+
+    Args:
+        con: the connection of the transaction.
+        event: the hook call, routed (its session the lane's key when its agent is bound).
+
+    Returns:
+        The messages newly kept; 0 for a call of no lane, or a transcript that is not found or cannot be read.
+    """
+    if not lanes.is_lane(event.session) or not event.agent:
+        return 0
+    path = transcript_of(event.transcript, lanes.parent_of(event.session), event.agent)
+    if path is None:
+        return 0
+    try:
+        return usage.read_new(con, event.session, path, main=False)
+    except OSError:
+        return 0

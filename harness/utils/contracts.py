@@ -37,7 +37,8 @@ class Event:
     """One hook call of Claude Code; response is the tool's answer, given to PostToolUse only; mode is Claude Code's
     permission mode (default, plan, acceptEdits, auto, dontAsk, bypassPermissions; "" when not sent); call is the
     tool_use_id that pairs a PreToolUse with its PostToolUse ("" when not sent); agent is the agent_id of the subagent
-    that made the call ("" for the main agent, plan 194)."""
+    that made the call ("" for the main agent, plan 194); transcript is the transcript_path Claude Code sends ("" when
+    not sent; a lane's own transcript is found beside it, plan 195)."""
     kind: str
     tool: str = ""
     input: dict = field(default_factory=dict)
@@ -47,6 +48,7 @@ class Event:
     mode: str = ""
     call: str = ""
     agent: str = ""
+    transcript: str = ""
 
 
 @dataclass(frozen=True)

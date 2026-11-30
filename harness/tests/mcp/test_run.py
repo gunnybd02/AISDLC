@@ -112,6 +112,39 @@ class SpanTest(unittest.TestCase):
         self.assertEqual(call(run_with(judge=judge), "change").text, "changed")  # a server with no session port
         self.assertEqual(seen, [("s7", "change", WRITE), ("", "change", WRITE)])
 
+    def test_s2_run_caller_a_lanes_call_runs_for_the_lanes_session(self):
+        """s2.run.caller (plan 195): a call whose caller the hook stamped runs, is judged and leaves its span for the
+        lane's session; a lane with no ticket in the calling session is refused before anything runs."""
+        from harness.assemble.engine.ports import LedgerPort
+        from harness.tests import tree
+        from harness.utils.plan import tickets
+        port = LedgerPort(tree(self, {}))
+        port.write(lambda con, rec: tickets.save(con, {**tickets.blank("s1~thanks"), "child": {"name": "thanks"}}))
+        seen = []
+
+        def judge(event):
+            seen.append(event.session)
+            return Verdict(ALLOW, "", (Finding("action.t.change"),))
+
+        class Who(McpAction):
+            block, name, summary, needs = "t", "who", "Say the session", ("session",)
+
+            def run(self, ctx, args):
+                return ctx.ports["session"]()
+        table = ActionTable()
+        for action in (Who, Change):
+            table.add(action)
+        run = Run(table, {"plans": port, "session": lambda: "s1", "judge": judge})
+        lane = {"lane": "thanks"}
+        self.assertEqual(run.call({"block": "t", "action": "who", "caller": lane}).text, "s1~thanks")
+        self.assertEqual(run.call({"block": "t", "action": "who"}).text, "s1")
+        self.assertEqual(run.call({"block": "t", "action": "change", "caller": lane}).text, "changed")
+        self.assertEqual(seen, ["s1~thanks"])
+        refused = run.call({"block": "t", "action": "who", "caller": {"lane": "nod"}})
+        self.assertEqual((refused.is_error, refused.text), (True, "no lane nod runs in this session"))
+        sids = [r["sid"] for r in port.rows("SELECT sid FROM pl_spans WHERE kind = 'tool' ORDER BY rowid")]
+        self.assertEqual(sids, ["s1~thanks", "s1", "s1~thanks"])  # the refused call left no span
+
     def test_a_span_that_cannot_be_kept_never_changes_the_answer(self):
         class Broken:
             def span(self, *args):

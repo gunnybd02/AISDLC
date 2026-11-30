@@ -56,6 +56,20 @@ class BlockTest(unittest.TestCase):
         other = {**LIGHT, "children": [{**CARD, "ac": [CARD["ac"][0], "times below one returns ''"]}]}
         self.assertNotEqual(render.sha(render.block(plan)), render.sha(render.block(other)))  # a criterion is approved
 
+    def test_s3_mode_form_the_block_shows_the_orchestra_mode_and_the_lanes_at_once(self):
+        """s3.mode.form (plan 195): the line after the children says how they run; a plan that names no orchestra
+        shows none, so the blocks of older plans are unchanged."""
+        lanes = {**LIGHT, "children": [CARD], "orchestra": {"mode": "own", "atOnce": 2}}
+        self.assertEqual(render.block(lanes).splitlines()[-1], "Orchestra: own, 2 lanes at once (subagent lanes in this "
+                                                                "session)")
+        one = {**lanes, "orchestra": {"mode": "own", "atOnce": 1}}
+        self.assertEqual(render.block(one).splitlines()[-1], "Orchestra: own, 1 lane at once (subagent lanes in this "
+                                                             "session)")
+        sessions = {**lanes, "orchestra": {"mode": "session"}}
+        self.assertEqual(render.block(sessions).splitlines()[-1], "Orchestra: session (child sessions)")
+        self.assertNotIn("Orchestra", render.block({**LIGHT, "children": [CARD]}))
+        self.assertNotEqual(render.sha(render.block(lanes)), render.sha(render.block(one)))  # the lanes are approved
+
     def test_a_childs_line_shows_its_model_type_and_a_wrong_type_is_refused(self):
         """s1.card.model: the form shows the model type each child runs on (sonnet when the card names none), so the
         user's Approve is the consent for it; a type that is not a model type is refused with the list; the grant

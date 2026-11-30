@@ -7,6 +7,31 @@ below are read from the code at main 37cb377 and from the probe of 2026-11-29.
 Paused by the user on 2026-11-29 after plan 168, taken up again on 2026-11-30 ("Split into two modes, one is child
 session, one is subagent lanes; keep this, make the new mode"). Step 1 is plan 194.
 
+**Built in plan 195** (the user's word, "Give a full plan to the end"): steps 2, 3 and the cost of step 4's risks in one
+plan; step 4, the live run, is its own plan after the merge; step 5 needed no work (plans 169 and 171 did all three).
+How it is built, in short:
+- A lane is a session of its own in the ledger, key `<parent>~<name>` (`utils/orchestra/lanes.py`). Its ticket holds a
+  child role with its folder, so the plan code (the gate, verify, step_done, push, handback, check, accept) works per
+  lane as per child. A plan per agent needed no new plan desk.
+- Who: the hook routes a call of a subagent bound to a lane to the lane's key (`lanes.routed`). The binding is made at
+  the subagent's first `orchestra.take` with `{lane}`, once the parent's Agent call of that lane was seen (note
+  `lane.launch`); a lane has one agent, an agent one lane. The folder fallback was not needed: the hook input names
+  the subagent (plan 194).
+- The MCP server is told no caller, so the hook stamps `caller {lane}` into a lane's `mcp__harness__run` call
+  (updatedInput) and the run tool runs it for the lane's session; a caller in any other call is taken off. A
+  subagent's shell call of the harness CLI is refused (`lane.cli`); `plan.test_add` registers a lane's tests.
+- `orchestra.lane` (beside `spawn`) opens the draft, makes the lane's local clone at `<work>/lanes/p<N>-<name>` (its
+  origin the unit's clone's), writes the lane's ticket and its running crew entry, and answers the Agent call kept
+  behind a fill tag (the brief of `utils/orchestra/lanebrief.py`, the card's model, in the background).
+- An order to a lane is taken in its ticket at once and sent with `SendMessage`; accept ends its card plan
+  delivered; close waits for no lane copy, archives no lane, ends a forgotten lane's plan and removes the clones
+  (`utils/orchestra/lanelife.py`).
+- A lane's tokens are read from its own transcript, `<session>/subagents/agent-<id>.jsonl` beside the session's
+  (`utils/ledger/lanecost.py`), so its handback's Usage line carries them.
+- Proven by unit tests and an end-to-end drill of two lanes (`harness/tests/e2e/test_lanes_drill.py`). Not proven
+  until the live run: Claude Code's auto-mode classifier on a lane's edits and pushes, and the subagent transcript's
+  place.
+
 ## Two modes, chosen per plan
 | Mode | Who works the cards | Today |
 |---|---|---|
