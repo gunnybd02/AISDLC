@@ -218,7 +218,8 @@ def record_call(con: sqlite3.Connection, rec: Recorder, event: Event, plan: Opti
                 findings: Iterable[Finding] | Sequence[Finding]) -> None:
     """Keep what one hook call was: for a tool or shell event before it runs, a tool-call row and a gate span; for any
     call, one rule-decision row per finding; the open turn is linked to the first plan in force in it. All in the
-    caller's transaction.
+    caller's transaction. The tool-call and rule-decision rows name the subagent that made the call (event.agent, ""
+    for the main agent; plan 194).
 
     Args:
         con: the connection of the transaction.
@@ -234,13 +235,13 @@ def record_call(con: sqlite3.Connection, rec: Recorder, event: Event, plan: Opti
     if event.kind == "PreToolUse":
         name = tool_of(event)
         if not inner(event):  # one tool-call row per call: the hook's, or the tool span when no hook runs
-            con.execute("INSERT INTO act_tool_calls (sid, agent, tool, service, at, plan_id, uid) VALUES (?, '', ?, '', "
-                        "?, ?, ?)", (sid, name, now(), plan["id"] if plan else 0, uuid.uuid4().hex))
+            con.execute("INSERT INTO act_tool_calls (sid, agent, tool, service, at, plan_id, uid) VALUES (?, ?, ?, '', "
+                        "?, ?, ?)", (sid, event.agent, name, now(), plan["id"] if plan else 0, uuid.uuid4().hex))
         span(con, sid, "gate", "denied" if word in CLAUDE_DECISION.values() else "ok", name,
              {"decision": word, "rules": sorted({f.kind for f in findings})})
     for finding in findings:
         rec.insert(con, "act_rule_decisions", {
-            "uid": uuid.uuid4().hex, "sid": sid, "agent": "", "plan_id": plan["id"] if plan else None,
+            "uid": uuid.uuid4().hex, "sid": sid, "agent": event.agent, "plan_id": plan["id"] if plan else None,
             "rule": finding.kind, "kind": "finding", "tool": event.tool, "service": "", "verdict": word,
             "detail": finding.detail, "at": now()})
 
@@ -290,8 +291,8 @@ def epoch_up(con: sqlite3.Connection, sid: str) -> None:
     con.execute("UPDATE sessions SET epoch = epoch + 1, last_at = ? WHERE sid = ?", (now(), sid))
 
 
-def skill_load(con: sqlite3.Connection, sid: str, skill: str, via: str) -> None:
-    """Keep that the session loaded a skill, with the route and its epoch then.
+def skill_load(con: sqlite3.Connection, sid: str, skill: str, via: str, agent: str = "") -> None:
+    """Keep that the session loaded a skill, with the route, its epoch then and the subagent that loaded it.
 
     Args:
         con: the connection of the transaction.
@@ -299,9 +300,11 @@ def skill_load(con: sqlite3.Connection, sid: str, skill: str, via: str) -> None:
         skill: the skill's name.
         via: the route: guide, tool (the Skill tool), read (a Read of its file) or slash (a prompt that starts with
             /<name>).
+        agent: the subagent's agent_id ("" for the main agent, and for the guide tool, whose server is not told who
+            calls; plan 194).
     """
-    con.execute("INSERT INTO act_skill_loads (sid, agent, skill, via, epoch, at, uid) VALUES (?, '', ?, ?, ?, ?, ?)",
-                (sid, skill, via, epoch_of(con, sid), now(), uuid.uuid4().hex))
+    con.execute("INSERT INTO act_skill_loads (sid, agent, skill, via, epoch, at, uid) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (sid, agent, skill, via, epoch_of(con, sid), now(), uuid.uuid4().hex))
 
 
 def loaded(con: sqlite3.Connection, sid: str) -> set[str]:

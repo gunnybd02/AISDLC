@@ -165,7 +165,7 @@ class RecordPort(LedgerCore):
             origin.from_answer(con, event)
             load = activity.skill_seen(event, self.skill_names()) if event.session else None
             if load:
-                activity.skill_load(con, event.session, *load)
+                activity.skill_load(con, event.session, *load, agent=event.agent)
             if event.kind == "Stop" and event.session and verdict.decision not in CLAUDE_DECISION:
                 activity.turn_close(con, event.session)
         self.recorded(f"{event.kind} {event.tool or ''}".strip(), change)
