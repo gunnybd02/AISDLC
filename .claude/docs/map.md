@@ -59,7 +59,7 @@ upkeep keeps totals and backups; the model reads it through one read-only query.
 |---|---|---|
 | Every call, span, turn, prompt, file write, shell line, skill load and the tokens of each turn are recorded by the harness itself; a schema version with one upgrade door; upkeep; closures; chain check (PR 44, `docs/12-ledger.md`) | One memory across machines: each cloud machine has its own ledger; `ledger.join` (PR 81) joins downloaded copies into a memory beside it, but only by hand until plan 156: now each child's copy is downloaded and joined at its plan's close by itself, the memory upgrading itself first; copies of older plans and of other sessions still join by hand | The report and look-back tools reading the memory |
 | The Drive store: a copy at checkpoints, a child's copy before it is archived (`docs/05b-orchestra-cloud.md`) | The transcript archive (raw session content) | Waits for the user's decision: it would go to Drive with every copy |
-| | Tools to look back: trace commits to plans, notes, review annotations by plan | **Look-back** (`lookback-design.md`, plan 187), a proposal: a read-only block `lookback`, five steps |
+| Look-back (plan 188): the read-only block `lookback` reads a plan's story, the trace of a commit to its plan, its notes and reviews, and its cost, from the ledger and the memory; a review is asked at every close; plan numbers carry on from the store | Nothing for the cloud host | **Look-back** (`lookback-design.md`, plan 187), a proposal agreed on 2026-11-30, built in plan 188 |
 
 ## 4. MCP server: the brain's hands
 
@@ -68,8 +68,8 @@ judged by the rules; consent comes through a form; the surface reloads when its 
 
 | Done here | Missing | Next |
 |---|---|---|
-| The three tools; 10 blocks with 55 actions (`plan`, `git`, `ledger`, `orchestra`, `maint`, `verify`, `health`, `report`, `secret`, `sessions`); the shell door when the tools do not load; the harness updates itself at session start | A trusted way to plug in other MCP servers (the gateway) | A Plug-ins plan |
-| 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) | | |
+| The three tools; 11 blocks with 61 actions (`plan`, `git`, `ledger`, `orchestra`, `maint`, `verify`, `health`, `report`, `secret`, `sessions`, `lookback`); the shell door when the tools do not load; the harness updates itself at session start | A trusted way to plug in other MCP servers (the gateway) | A Plug-ins plan |
+| 8 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`, `lookback`) | | |
 | The skills table (plan 161): `plan_present` and a child's `take` are refused until the work's skills are read in the session's current epoch, and the repository's own `CLAUDE.md` and `AGENTS.md` (plan 162) | | |
 
 ## 5. Plug-ins
@@ -101,7 +101,9 @@ A plug-in plan adds its block, its rules and its tests, and names in this map wh
    check in `system.md` (plan 162).
 3. **Look-back**: trace, notes, reviews, cost by plan. Its design, a proposal for the user to agree on, is
    `lookback-design.md` (plan 187): a read-only block `lookback` (a plan's story, the trace of a commit, notes and
-   reviews, cost by plan), five steps, each its own plan.
+   reviews, cost by plan), five steps. Agreed by the user on 2026-11-30 as recommended, and built in one plan, plan
+   188, as the user asked: the block `lookback` (plan, trace, notes, cost), a review at every close, and plan numbers
+   that carry on from the store.
 4. **Plug-ins**: the gateway for other MCP servers, then each block the user names.
 
 Each is one total plan, approved in one form, built step by step through the harness.

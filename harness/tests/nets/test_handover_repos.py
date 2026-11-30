@@ -194,6 +194,39 @@ class HandoverReposTest(unittest.TestCase):
         self.assertIn("12. **Look-back** (`map.md`'s next part): its design is `.claude/docs/lookback-design.md` "
                       "(plan 187)", section)
 
+    def test_s6_docs_lookback_188(self):
+        """s6.docs.lookback (plan 188): the skill lookback says when to use each action, the design records the six
+        choices and the build, map.md, 12-ledger.md and the handover say what Look-back does."""
+        from pathlib import Path
+        docs = Path(__file__).resolve().parents[3] / ".claude" / "docs"
+        skill = " ".join((Path(__file__).resolve().parents[2] / "mcp" / "skill_docs" / "lookback" / "SKILL.md")
+                         .read_text(encoding="utf-8").split())
+        for part in ("name: lookback", 'run("lookback", "plan", {"plan": 185})', 'run("lookback", "trace", {"sha": "f46f4c9"})',
+                     'run("lookback", "notes", {"plan": 186})', 'run("lookback", "cost", {"plan": 186})',
+                     "A plan's desk id", "the hook joins it into the memory", "Every close answer", "`Review:` line",
+                     "the cost page's numbers"):
+            self.assertIn(part, skill)
+        design = " ".join((docs / "lookback-design.md").read_text(encoding="utf-8").split())
+        for part in ("**Decided (2026-11-30, the user's answers in the form):**", "A sixth choice",
+                     "**Built (plan 188):**", "`utils/ledger/storeplans.py`", "`utils/ledger/plancost.py`"):
+            self.assertIn(part, design)
+        mapped = " ".join((docs / "map.md").read_text(encoding="utf-8").split())
+        for part in ("Look-back (plan 188): the read-only block `lookback`", "11 blocks with 61 actions",
+                     "8 skills", "built in one plan, plan 188"):
+            self.assertIn(part, mapped)
+        ledger = " ".join((docs / "12-ledger.md").read_text(encoding="utf-8").split())
+        for part in ("through the block `lookback` (plan 188)", "`store.plan_folder` and `store.copy`",
+                     "Every close answer asks for one review"):
+            self.assertIn(part, ledger)
+        text = read_handover()
+        row = text[text.index("| #382 | Plan 188"):].split("\n")[0]
+        for part in ("all five steps of plan 187's design in one plan", "`utils/ledger/storeplans.py`",
+                     "`lookback.plan`", "`lookback.trace`", "`lookback.notes`", "`lookback.cost`", "a `Review:` line",
+                     "The live checks run after the merge"):
+            self.assertIn(part, row)
+        section = " ".join(what_comes_next(text).split())
+        self.assertIn("Plan 188 built all five steps in one plan, as the user asked (skill `lookback`).", section)
+
 
 if __name__ == "__main__":
     unittest.main()
