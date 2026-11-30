@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from collections.abc import Sequence
 from typing import Optional
 
 from harness.assemble.engine.ledger_core import LedgerCore, now
@@ -57,25 +58,27 @@ class TicketPort(LedgerCore):
         self.write(change)
 
     def step_commit(self, sid: str, ticket: Ticket, plan: ApprovedPlan, repo: str, sha: Optional[str],
-                    fixing: bool) -> Ticket:
-        """The step's commit is made (sha), or the commits git.commit noted are adopted (sha None): keep it; the ticket
-        moves on (after the last step: deliver; a home plan then closes delivered with no form, a unit plan stays for
-        push and merge request). A fix keeps the ticket in deliver. One transaction; the ticket after.
+                    fixing: bool, adopted: Sequence[str] = ()) -> Ticket:
+        """The step's commit is made (sha), or commits made before are adopted (sha None): the ones given (a child's
+        question commits, plan 203), else the ones git.commit noted. Keep them; the ticket moves on (after the last
+        step: deliver; a home plan then closes delivered with no form, a unit plan stays for push and merge request). A
+        fix keeps the ticket in deliver. One transaction; the ticket after.
 
         Args:
             sid: the session whose ticket moves (it is read afresh inside the transaction).
             ticket: the ticket as the caller saw it (Ticket).
             plan: the plan in force (ApprovedPlan).
             repo: the repository of the commit.
-            sha: the step's commit, or None to adopt the noted ones.
+            sha: the step's commit, or None to adopt commits made before.
             fixing: whether this is a fix in deliver (the ticket stays in deliver).
+            adopted: the commits to adopt with sha None; () adopts the noted ones.
 
         Returns:
             The ticket after the move.
         """
         def change(con: sqlite3.Connection, rec: Recorder) -> Ticket:
             fresh = tickets.latest(con, sid)
-            shas = [sha] if sha else fresh.get("noted", [])
+            shas = [sha] if sha else (list(adopted) or fresh.get("noted", []))
             if sha:
                 rec.insert(con, "rec_commits", {"plan_id": plan["id"], "service": repo, "commit_sha": sha, "at": now(),
                                                 "uid": uuid.uuid4().hex})

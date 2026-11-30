@@ -5,7 +5,9 @@ the last step moves the ticket to deliver, where the plan stays open until its p
 - the repository moved: HEAD is not the commit of the approval or the plan's own last commit (a new repository,
   utils/git/facts.new_repo, has none: its first step makes the root commit, on main too, and git.run pushes it
   after the user's form);
-- step-nothing-to-commit: no changed file the plan allows (step_skip gives a step up);
+- step-nothing-to-commit: no changed file the plan allows (step_skip gives a step up); commits made before are
+  adopted instead, once a green verify saw their files: git.commit's (noted) and a child's question commits since the
+  step's last commit, which hold the card's changed files (plan 203);
 - step-other-files: a changed file only another step names (not when fixing);
 - step-owed: a behaviour of the step without its test, a test file that is gone, no green verify, or a file changed
   after the last verify;
@@ -28,7 +30,7 @@ from harness.utils.git.branches import current
 from harness.utils.git.commit import commit
 from harness.utils.git.facts import blob, head, new_repo, top
 from harness.utils.git.run import GitError, git
-from harness.utils.plan.files import matches
+from harness.utils.plan.files import allows, matches
 from harness.utils.plan.grants import test_missing
 from harness.utils.plan import branching, tickets
 from harness.utils.plan.tickets import EXECUTE, steps_of
@@ -162,14 +164,14 @@ def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional
     fixing = bool(ticket.get("stepCommits", {}).get(str(n)))
     changed_files = dirty(plan)
     if not changed_files and noted:  # the step's commits were made by git.commit: adopt them once proven
-        problems = owed(port, plan, n, [])
-        unproven = [f for sha in noted for f in committed_files(repo, plan, sha)
-                    if (port.green_receipt(plan) or {}).get("files", {}).get(f) != blob(plan["root"], f)]
-        if problems or unproven:
-            raise StepError("step-unproven: " + "; ".join(problems + ([f"no green verify saw {', '.join(unproven)}"]
-                                                                      if unproven else [])))
-        after = port.step_commit(sid, ticket, plan, repo, None, False)
+        after = adopt(port, sid, ticket, plan, repo, n, noted, False)
         return done_text(after, n, steps, f"Adopted {', '.join(s[:12] for s in noted)}.")
+    questions = [] if changed_files else asked_commits(repo, plan, ticket)
+    if questions:  # plan 203: a question's commit holds the step's files and nothing changed after it
+        after = adopt(port, sid, ticket, plan, repo, n, questions, fixing, questions)
+        line = (f"Adopted {', '.join(s[:12] for s in questions)} (the commit of your question, which holds the step's "
+                "files).")
+        return f"{line} The fix is done; the ticket is in Deliver." if fixing else done_text(after, n, steps, line)
     if not changed_files:
         raise StepError("step-nothing-to-commit: no changed file the plan allows (give the step up with step_skip)")
     mine = steps[n].get("files", []) + steps[n].get("tests", [])
@@ -223,6 +225,68 @@ def done_text(after: Ticket, n: int, steps: list[Step], head_line: str) -> str:
     return (f"{head_line} The last step is done; the plan stays open in Deliver until its pull request is merged: push "
             "the branch, open the pull request into the plan's base, wait for green CI, then run('plan', 'merge', "
             "{pr: <its number>}); that merge closes the plan.")
+
+
+def adopt(port: PlanStore, sid: str, ticket: Ticket, plan: ApprovedPlan, repo: str, n: int, shas: Sequence[str],
+          fixing: bool, adopted: Sequence[str] = ()) -> Ticket:
+    """Adopt commits made before the step's step_done (git.commit's noted ones, or a child's question commits) once
+    proven: the step owes nothing, and a green verify saw the current content of every file they hold.
+
+    Args:
+        port: the harness ledger (plans, tickets, audit rows).
+        sid: the Claude Code session id.
+        ticket: the session's ticket.
+        plan: the plan in force.
+        repo: the repository's root.
+        n: the step's index, from 0.
+        shas: the commits to adopt.
+        fixing: whether this is a fix in deliver.
+        adopted: the commits the port keeps; () keeps the noted ones.
+
+    Returns:
+        The ticket after the move.
+
+    Raises:
+        StepError: step-unproven, with what the step still owes.
+    """
+    problems = owed(port, plan, n, [])
+    seen = (port.green_receipt(plan) or {}).get("files", {})
+    unproven = list(dict.fromkeys(f for sha in shas for f in committed_files(repo, plan, sha)
+                                  if seen.get(f) != blob(plan["root"], f)))
+    if problems or unproven:
+        raise StepError("step-unproven: " + "; ".join(problems + ([f"no green verify saw {', '.join(unproven)}"]
+                                                                  if unproven else [])))
+    return port.step_commit(sid, ticket, plan, repo, None, fixing, adopted)
+
+
+def asked_commits(repo: str, plan: ApprovedPlan, ticket: Ticket) -> list[str]:
+    """A child's question commits since the plan's last step commit that hold files of the plan, and only those: its
+    harness committed the card's changed files with each question (wip, plan 116), so a bare step_done adopts them
+    (plan 203).
+
+    Args:
+        repo: the repository's root.
+        plan: the plan in force (its base and root).
+        ticket: the session's ticket (its commits, and its asks with their sha).
+
+    Returns:
+        The shas, oldest question first; [] for none, or when git cannot read the branch.
+    """
+    shas = [str(a["sha"]) for a in ticket.get("asks") or [] if isinstance(a, dict) and a.get("sha")]
+    if not shas:
+        return []
+    made = ticket.get("commits", []) + ticket.get("noted", [])
+    since = made[-1] if made else plan.get("base")
+    try:
+        between = set(git(repo, "rev-list", f"{since}..HEAD" if since else "HEAD").split())
+    except GitError:
+        return []
+    out = []
+    for sha in shas:
+        files = committed_files(repo, plan, sha) if sha in between else []
+        if files and all(allows(plan, f) for f in files):  # only the plan's own files, as wip commits them
+            out.append(sha)
+    return out
 
 
 def committed_files(repo: str, plan: ApprovedPlan, sha: str) -> list[str]:
