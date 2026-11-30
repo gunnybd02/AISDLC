@@ -5,7 +5,8 @@ hook joins that download into the memory.
 
 - plan {plan | id}: one plan's story (utils/ledger/story.py).
 - trace {sha | path, line, repo?}: a commit, or the commit of a file's line, led to its plan (utils/ledger/trace.py).
-- notes {plan | id}: a plan's notes by kind and its reviews (utils/ledger/plannotes.py)."""
+- notes {plan | id}: a plan's notes by kind and its reviews (utils/ledger/plannotes.py).
+- cost {plan | id}: a plan's cost at list prices, parent and children (utils/ledger/plancost.py)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,10 +14,11 @@ from typing import Any
 
 from harness.utils.contracts import READ, ActionContext, ActionError, McpAction
 from harness.utils.git.github import repo_of
-from harness.utils.ledger import plannotes, story, trace
+from harness.utils.ledger import plancost, plannotes, story, trace
 from harness.utils.plan import home
 
-ACTIONS = [("lookback.plan", "Plan"), ("lookback.trace", "Trace"), ("lookback.notes", "Notes")]
+ACTIONS = [("lookback.plan", "Plan"), ("lookback.trace", "Trace"), ("lookback.notes", "Notes"),
+           ("lookback.cost", "Cost")]
 PLAN = {"type": "integer", "description": "a plan number (as its store folder P<n>- and branches name it)"}
 DESK = {"type": "string", "description": "a desk id, pd-<time>-<6 hex>: one plan of any session"}
 
@@ -64,6 +66,24 @@ class Notes(McpAction):
         found = story.find(port.path, plan=number or None, desk=desk)
         if found:
             return plannotes.notes(port.path, found)
+        return story.missing(port, number) if number else f"Plan {desk} is in neither this ledger nor the memory."
+
+
+class Cost(McpAction):
+    """lookback.cost: a plan's cost at list prices."""
+    block, name, effect = "lookback", "cost", READ
+    summary = ("What a plan cost at list prices: its own session's tokens by type and USD, each child's USD (the "
+               "platform's record first), and the sum, with the cost page's numbers")
+    args_schema = {"type": "object", "properties": {"plan": PLAN, "id": DESK}, "required": []}
+    needs = ("ledger",)
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """The cost of the plan named, or how to find its copy."""
+        number, desk = which(args)
+        port = ctx.ports["ledger"]
+        found = story.find(port.path, plan=number or None, desk=desk)
+        if found:
+            return plancost.cost(found[0])
         return story.missing(port, number) if number else f"Plan {desk} is in neither this ledger nor the memory."
 
 
