@@ -3,15 +3,19 @@ form, no gate; each answer is short text and names where its facts came from (th
 the clone, GitHub). The one thing written is the expectation of a copy an answer names, as the close writes it, so the
 hook joins that download into the memory.
 
-- plan {plan | id}: one plan's story (utils/ledger/story.py)."""
+- plan {plan | id}: one plan's story (utils/ledger/story.py).
+- trace {sha | path, line, repo?}: a commit, or the commit of a file's line, led to its plan (utils/ledger/trace.py)."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from harness.utils.contracts import READ, ActionContext, ActionError, McpAction
-from harness.utils.ledger import story
+from harness.utils.git.github import repo_of
+from harness.utils.ledger import story, trace
+from harness.utils.plan import home
 
-ACTIONS = [("lookback.plan", "Plan")]
+ACTIONS = [("lookback.plan", "Plan"), ("lookback.trace", "Trace")]
 PLAN = {"type": "integer", "description": "a plan number (as its store folder P<n>- and branches name it)"}
 DESK = {"type": "string", "description": "a desk id, pd-<time>-<6 hex>: one plan of any session"}
 
@@ -42,3 +46,39 @@ class Plan(McpAction):
         if desk:
             return f"Plan {desk} is in neither this ledger nor the memory: ask by its number to have its copy named."
         return story.missing(port, number)
+
+
+def clone_for(ledger: str | Path, repo: str) -> str:
+    """The clone a trace reads: a folder named as it is, a repository URL's clone (found by URL), else the harness
+    home's own clone (the folder that holds the ledger's .claude). ActionError when a URL has no clone here."""
+    if repo and Path(repo).is_dir():
+        return repo
+    if repo:
+        found = home.clone_of(repo)
+        if not found:
+            raise ActionError(f"no clone of {repo} is here: attach it (add_repo) and clone it, then trace again")
+        return found
+    return str(Path(ledger).resolve().parents[2])
+
+
+class Trace(McpAction):
+    """lookback.trace: a commit, or the commit of a file's line, led to its plan."""
+    block, name, effect = "lookback", "trace", READ
+    summary = ("Why a piece of code is here: a commit (sha) or a file's line (path, line) led to its plan, through the "
+               "ledger, the memory, the merge that brought it into main and the child's issue; repo: a URL or folder")
+    args_schema = {"type": "object", "properties": {
+        "sha": {"type": "string"}, "path": {"type": "string"}, "line": {"type": "integer"},
+        "repo": {"type": "string", "description": "the repository's URL or its clone's folder; the harness by default"}},
+        "required": []}
+    needs = ("ledger", "github")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """The plan of the commit named, and the link that found it."""
+        sha, path, line = str(args.get("sha") or "").strip(), str(args.get("path") or "").strip(), args.get("line")
+        if not sha and not (path and isinstance(line, int) and line > 0):
+            raise ActionError("name the commit: {sha} or {path, line}")
+        ledger = ctx.ports["ledger"].path
+        clone = clone_for(ledger, str(args.get("repo") or "").strip())
+        origin = home.origin_of(clone)
+        return trace.trace(ledger, clone, sha=sha, path=path, line=line if path else 0, github=ctx.ports["github"],
+                           slug=repo_of(origin) if origin else "")
