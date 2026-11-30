@@ -1,12 +1,21 @@
 # Subagent lanes: a design (plan 168)
 
-**Status: a proposal for the user to agree on. Plan 168 writes no code.** Each step of the order below is its own
-plan, approved in its own form. The specs and `system.md` stay the source of truth; this file says how the harness
-gets there. The facts below are read from the code at main 37cb377 and from the probe of 2026-11-29.
+**Status: agreed by the user on 2026-11-30, in building.** Each step of the order below is its own plan, approved in
+its own form. The specs and `system.md` stay the source of truth; this file says how the harness gets there. The facts
+below are read from the code at main 37cb377 and from the probe of 2026-11-29.
 
-**Paused by the user (2026-11-29, after plan 168):** the focus now is the sessions the user guides (plan 169:
-they attach another repository only with the user's Allow); orchestra children stay as they are, for AISDLC cards.
-The four choices below wait until the user takes this up again.
+Paused by the user on 2026-11-29 after plan 168, taken up again on 2026-11-30 ("Split into two modes, one is child
+session, one is subagent lanes; keep this, make the new mode"). Step 1 is plan 194.
+
+## Two modes, chosen per plan
+| Mode | Who works the cards | Today |
+|---|---|---|
+| `orchestra session` | child sessions, one cloud session per card (`create_session`), as every orchestra plan so far | kept as it is |
+| `orchestra own` | subagent lanes inside this session (the `Agent` tool), one lane per card | new, built by the steps below |
+
+The plan says which mode it runs in, and form 1 shows it. In `orchestra own`, the plan also says how many lanes run at
+once and each lane's model: the user sets both per plan, by the speed and the workload the task needs. Sonnet is the
+default model; a lane on another model (Haiku, Opus) needs the user's form, as a child's does.
 
 ## Why
 With AISDLC private, a child session cannot work in another repository: a new session holds a login for its one
@@ -35,8 +44,8 @@ One orchestrator session, started on AISDLC, holding every repository its plan n
 | Piece | Today | Where |
 |---|---|---|
 | The orchestra | cards, ACs, tickets, the check (proof by each AC's tests, the card is the limit), accept, close, for child sessions | `utils/orchestra/`, `mcp/actions/orchestra.py`, `orchestra_parent.py` |
-| Who made a call | the hook keeps kind, tool, input, session, cwd, response, mode and call; no agent | `utils/contracts.py` (`Event`), `hooks/io.py` (`read`) |
-| The ledger's agent | the `agent` column of `act_tool_calls` and `act_skill_loads` is always written empty | `utils/ledger/activity.py` |
+| Who made a call | since plan 194, `Event.agent`: the hook input's `agent_id`, empty for the main agent | `utils/contracts.py` (`Event`), `hooks/io.py` (`read`) |
+| The ledger's agent | since plan 194, the `agent` column of `act_tool_calls`, `act_rule_decisions` and `act_skill_loads` names the subagent; a skill loaded with the guide tool keeps it empty (the server is not told who calls) | `utils/ledger/activity.py` |
 | Plans | one plan in force per session: the ticket of the session | `port.ticket(sid)`, `utils/plan/` |
 | A lane per plan | **missing** | `map.md` section 2: "A lane per plan: a worktree on the computer, a branch in the cloud" |
 | Subagents | used for reading only; the Agent tool is not judged by any rule of its own | `gear/rules/` |
@@ -56,23 +65,24 @@ the hooks fire on a subagent's calls and its gates apply, but the harness cannot
   which lane called.
 
 ## The design
-1. **Who.** The hook reads the subagent's id from Claude Code's hook input (when Claude Code sends one) into a new
-   `Event.agent`; every row the ledger writes for the call keeps it in its `agent` column. If Claude Code sends none,
-   the fallback is the lane's folder: a call whose folder or whose paths are inside `/home/user/lanes/p<N>-<name>` is
-   that lane's, any other call is the parent's.
+1. **Who.** Claude Code's hooks documentation says the input of a hook fired inside a subagent carries `agent_id` and
+   `agent_type`; the main agent's carries neither. The hook reads `agent_id` into `Event.agent`; every row the ledger
+   writes for the call keeps it in its `agent` column (plan 194). If Claude Code sends none, the fallback is the lane's
+   folder (the user's choice): a call whose folder or whose paths are inside `/home/user/lanes/p<N>-<name>` is that
+   lane's, any other call is the parent's.
 2. **A plan per agent.** The plan desk keeps the plan in force by session and agent: the parent's orchestra plan is
    the agent "", each lane's card plan is its agent's. The file gate, `verify` and `step_done` use the caller's plan. A
    subagent with no lane plan may read and never write.
-3. **The card's worker.** A card names `worker`: `lane` or `child`. While AISDLC is private, a card of another
-   repository must be a lane; form 1 shows it on each card's line.
+3. **The plan's mode.** The plan names its mode, `orchestra session` or `orchestra own` (the user's choice: per plan,
+   not per card); form 1 shows it, with each lane's model and the lanes at once.
 4. **`orchestra.lane {name}`**, beside `spawn`: it cuts the branch, makes the folder, opens the draft pull request and
    answers the `Agent` call to make (the brief as its prompt, the card's model, in the background). The hook records
    the lane from that call, as `crew.autostart` records a child from `create_session`.
 5. **The lane's work and handback.** The subagent works in its folder: its own tests, `cli verify` there, `step_done`,
    a push of its branch; its last report is its handback (changed, checked, not checked). The parent's check and
    accept are the ones children have.
-6. **At once.** At most three lanes run together, the orchestra's limit; the parent stops one with `TaskStop` when the
-   user says so.
+6. **At once.** The plan says how many lanes run together (the user's choice, per plan, by the task's speed and
+   workload); the parent stops one with `TaskStop` when the user says so.
 
 ## Unknowns, proven first
 - Does Claude Code's hook input name the subagent? Step 1 reads it, if any, and a probe shows it in the ledger.
@@ -80,11 +90,11 @@ the hooks fire on a subagent's calls and its gates apply, but the harness cannot
 - Does a background subagent's report reach the parent while the parent waits, as the `Agent` tool says?
 
 ## The order of work
-1. **Who**: `Event.agent` read from the hook input and kept in the ledger; one read-only probe subagent shows the id,
-   or the fallback is taken.
+1. **Who** (plan 194): `Event.agent` read from the hook input and kept in the ledger; one read-only probe subagent
+   shows the id, or the fallback is taken.
 2. **A plan per agent**: the plan desk, the file gate, `verify` and `step_done` by session and agent.
-3. **Lanes in the orchestra**: the card's `worker`, `orchestra.lane`, the folder, the handback by report, check and
-   accept as today.
+3. **Lanes in the orchestra**: the plan's mode (`orchestra own`), its lanes at once and each lane's model,
+   `orchestra.lane`, the folder, the handback by report, check and accept as today.
 4. **Live**: aegis `thanks` as a lane, beside one AISDLC lane, at the same time.
 5. **Small fixes**: the allow rule of plan 166 out; the store folder's case; close's word.
 
@@ -95,9 +105,8 @@ the hooks fire on a subagent's calls and its gates apply, but the harness cannot
 - If Claude Code names no subagent, the folder fallback is weaker: a call outside every lane folder counts as the
   parent's.
 
-## For the user to decide
-1. This order of work (recommended), or another.
-2. A card of another repository: always a lane (recommended), or the user picks per card.
-3. Lanes at once: three, the orchestra's limit (recommended), or another number.
-4. If Claude Code names no subagent: the folder fallback (recommended), or stop here and keep E (other repositories
-   worked by the parent itself).
+## The user's choices (2026-11-30)
+1. Order: the order of work above, one plan per step.
+2. Mode: per plan, `orchestra session` (child sessions, kept) or `orchestra own` (subagent lanes, new).
+3. Lanes at once: set per plan by the user, by the task's speed and workload, with each lane's model.
+4. If Claude Code names no subagent: the folder fallback.
