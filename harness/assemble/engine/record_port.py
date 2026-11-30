@@ -12,7 +12,7 @@ from harness.assemble.engine.ledger_core import LedgerCore
 from harness.utils.gateway.release import current
 from harness.utils.git.run import GitError, git
 from harness.utils.contracts import CLAUDE_DECISION, Event, Verdict
-from harness.utils.ledger import activity, origin, upkeep, usage, writes
+from harness.utils.ledger import activity, lanecost, origin, upkeep, usage, writes
 from harness.utils.ledger.recorder import chain_report
 from harness.utils.shapes import Change, Facts
 
@@ -166,6 +166,7 @@ class RecordPort(LedgerCore):
             load = activity.skill_seen(event, self.skill_names()) if event.session else None
             if load:
                 activity.skill_load(con, event.session, *load, agent=event.agent)
+            lanecost.read(con, event)  # plan 195: a bound lane's tokens, from its own transcript
             if event.kind == "Stop" and event.session and verdict.decision not in CLAUDE_DECISION:
                 activity.turn_close(con, event.session)
         self.recorded(f"{event.kind} {event.tool or ''}".strip(), change)
