@@ -87,3 +87,15 @@ by plan, 5 docs and the skill. Each step is one plan, green on its own.
 4. A plan in neither the ledger nor the memory: the answer names the copy and its download call (recommended), or
    the harness downloads and joins it by itself, or it only says so.
 5. The answers: text in the chat (recommended), or also a page, as the cost page is.
+
+**Decided (2026-11-30, the user's answers in the form):** the order of work as written; a new block `lookback`; a
+review at every close; a plan in neither the ledger nor the memory names its copy and its download call; text in the
+chat. A sixth choice came from the user's question how plans of many sessions are told apart: each ledger numbers its
+plans from 1, so a plan's desk id is the key that never clashes, and a plan the form approves takes the next number after
+the highest plan folder the store shows. The user then asked for one plan of all five steps with real checks, not one
+plan per step.
+
+**Built (plan 188):** the five steps in one plan, each step green on its own: plan numbers carry on from the store
+(`utils/ledger/storeplans.py`, the hook keeping the plan folders and copies a store search shows); `lookback.plan`
+(`utils/ledger/story.py`); `lookback.trace` (`utils/ledger/trace.py`); `lookback.notes` and the review at every close
+(`utils/ledger/plannotes.py`); `lookback.cost` (`utils/ledger/plancost.py`); the skill `lookback`.

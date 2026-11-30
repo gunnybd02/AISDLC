@@ -9,6 +9,7 @@ from typing import Any
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, session_of
 from harness.utils.forge import ready
 from harness.utils.forge.protection import forge_off
+from harness.utils.ledger import storeplans
 from harness.utils.orchestra import child, crew
 from harness.utils.plan import desk, home, skills, tickets
 from harness.utils.plan import render, testlayout
@@ -190,6 +191,9 @@ class PlanPresent(McpAction):
         layout_check(items)
         plan_id, rev, _ = ctx.ports["plans"].present(items, sid=sid)
         lines = ready.report(items.get("repos"), None if forge_off() else ctx.ports["github"], home.clone_of)
+        if storeplans.fresh(ctx.ports["plans"]):  # plan 188: its number carries on from the store's plan folders
+            lines.append("This ledger has approved no plan yet: before the form, so this plan's number carries on from "
+                         f"the store, make this one Drive search (the harness reads its answer): {storeplans.search_call()}")
         return answer("\n".join([render.head(items, plan_id, rev)] + lines), items, plan_id, rev)
 
 

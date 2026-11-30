@@ -1,0 +1,132 @@
+"""s2.lookback.story (plan 188): lookback.plan tells one plan's story from the ledger and the memory, by number or by
+desk id (utils/ledger/story.py). A later revision's id names its plan; a child's own record is read from the memory
+(a real child ledger, exported and joined); a child's copy not in the memory, and a plan in neither, name their copy
+and its download, expected so the hook joins it."""
+import json
+import os
+import unittest
+from unittest import mock
+
+from harness.assemble.engine.ports import LedgerPort
+from harness.utils.contracts import YES
+from harness.utils.ledger import fetch, store, story
+from harness.utils.ledger.export import snapshot
+from harness.utils.ledger.join import join
+from harness.utils.ledger.store import note
+from harness.utils.plan import opening, tickets
+from harness.utils.plan.approval import approvals
+from harness.tests import tree
+from harness.tests.e2e import copy_tree
+
+ROOT = "1zYO2PjIXKTvO06DYcK-y_izEMnEVMh0G"
+
+
+class StoryBase(unittest.TestCase):
+    """A parent ledger: plan 1 (two revisions: ids 1 and 2) with a commit, two verifies, a refusal, a merged pull
+    request and its delivery; plan 3 with two children: kid, whose own ledger is joined into the memory, and old, whose
+    copy is known only by its Drive id. The child's own plan is plan 1 of its ledger."""
+
+    def setUp(self):
+        self.port = LedgerPort(copy_tree(self))
+        self.port.touch_session("s1")
+        self.root = tree(self, {"a.py": "X = 1\n"})
+        self.desk = self.approve(self.port, "s1", "Add the export door")
+        items = dict(self.port.revision(self.desk)["items"], what=["the export door, revised"])
+        _, _, q = self.port.present(items, self.desk, sid="s1")
+        approvals(self.port, "s1", {q: YES})  # revision 2: plan id 2
+        self.port.write(self.rows_of_plan_1)
+        self.parent = self.approve(self.port, "s1", "Greet people with children")  # plan 3
+        self.port.write(self.children_of_plan_3)
+        self.child_desk = self.join_child()
+
+    def approve(self, port, sid, title):
+        """Present and approve a plan by the form; its desk id."""
+        desk, _, q = port.present({"title": title, "files": ["a.py"], "root": str(self.root)}, sid=sid)
+        approvals(port, sid, {q: YES})
+        return desk
+
+    def rows_of_plan_1(self, con, rec):
+        rec.insert(con, "rec_commits", {"plan_id": 2, "service": "", "commit_sha": "abc123def4567890", "at": 1000,
+                                        "uid": "c1"})
+        for ok in (0, 1):
+            rec.insert(con, "pl_verify", {"uid": f"v{ok}", "sid": "s1", "plan_id": 2, "repo": "", "files": "[]",
+                                          "tests": "[]", "commands": "[]", "code": 1 - ok, "ok": ok, "why": "",
+                                          "ms": 5, "at": 2000 + ok})
+        con.execute("INSERT INTO act_rule_decisions (uid, sid, agent, plan_id, rule, kind, tool, service, verdict, "
+                    "detail, at) VALUES ('d1', 's1', '', 1, 'plan.outside', '', 'Edit', '', 'deny', '', 3000)")
+        note(con, "mr.merged", "o/r", 7, json.dumps({"number": 7, "title": "Add the export door", "plan": 1,
+                                                       "desk": self.desk, "child": "", "repo": "o/r"}), "s1", 4000)
+        opening.event(con, rec, self.desk, "delivered", 2, 2, "s1")
+
+    def children_of_plan_3(self, con, rec):
+        for name, state in (("kid", "accepted"), ("old", "accepted")):
+            con.execute("INSERT INTO pl_children (uid, plan_id, name, unit, state, round, sid, model, goal, ac, at) "
+                        "VALUES (?, 3, ?, 'u', ?, 0, ?, 'claude-haiku-5-5', 'g', '[]', 5000)",
+                        (f"k-{name}", name, state, f"session_{name}"))
+        fresh = tickets.latest(con, "s1")
+        tickets.save(con, {**fresh, "crew": {"old": {"state": "accepted", "stored": {
+            "fileId": "F-old-copy-1234", "title": "child-stop-2026-11-28-1642-3.db.xz"}}}})
+
+    def join_child(self):
+        """kid's own ledger: its card plan (plan 1 there) and its role, exported as the store holds it and joined into
+        the parent's memory. Its desk id."""
+        kid = LedgerPort(copy_tree(self))
+        kid.touch_session("c1")
+        desk = self.approve(kid, "c1", "Card plan of kid")
+        kid.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, "c1"), "child": {
+            "name": "kid", "plan": 3, "parent": "s1"}}))
+        out = tree(self, {})
+        path = snapshot(kid.path, out / "kid", {"title": "kid__x-001__t__stop__c__c1.db", "session": "c1"})["path"]
+        join(self.port.path, [str(path)])
+        return desk
+
+
+class StoryTest(StoryBase):
+    def test_a_plan_by_number_tells_its_story_from_the_ledger(self):
+        found = story.find(self.port.path, plan=1)
+        self.assertEqual([(f.where, f.number, f.ids, f.desk) for f in found if f.where == "ledger"],
+                         [("ledger", 1, [1, 2], self.desk)])
+        text = story.tell(self.port.path, found)
+        for part in (f'Plan 1 "Add the export door" ({self.desk}), read from the ledger',
+                     "2 revisions: rev 1 approved", "rev 2 approved", "Now: delivered",
+                     "Commits (1): abc123def456", "Verify: 2 runs, 1 green, 1 red", "Merged: #7 Add the export door (o/r)",
+                     "Refused 1 time: plan.outside (1)",
+                     "Also 1 more plan numbered 1 in the memory (another session's own numbering): "
+                     f"{self.child_desk}"):
+            self.assertIn(part, text)
+
+    def test_a_later_revisions_id_names_its_plan(self):
+        text = story.tell(self.port.path, story.find(self.port.path, plan=2))
+        self.assertIn("id 2 is revision 2 of plan 1", text)
+        self.assertIn('Plan 1 "Add the export door"', text)
+
+    def test_a_childs_own_record_is_read_from_the_memory_and_a_missing_copy_is_named(self):
+        text = story.tell(self.port.path, story.find(self.port.path, plan=3))
+        self.assertIn("Children (2):", text)
+        self.assertIn("- kid: accepted, round 0, claude-haiku-5-5; its own record is in the memory "
+                      f"(its plan {self.child_desk})", text)
+        self.assertIn("- old: accepted, round 0, claude-haiku-5-5; its own record is not in the memory: download "
+                      'its copy child-stop-2026-11-28-1642-3.db.xz with download_file_content {"fileId": '
+                      '"F-old-copy-1234"}; the hook joins it', text)
+        self.assertIn("F-old-copy-1234", fetch.read(self.port.path.parent))  # expected: the hook joins it
+        child = story.tell(self.port.path, story.find(self.port.path, desk=self.child_desk))
+        self.assertIn(f'Plan 1 "Card plan of kid" ({self.child_desk}), read from the memory', child)
+
+    def test_a_plan_in_neither_names_its_copy_or_the_store_search(self):
+        with mock.patch.dict(os.environ, {store.ENV: ROOT}):
+            self.assertEqual(story.find(self.port.path, plan=9), [])
+            text = story.missing(self.port, 9)
+            self.assertIn("Plan 9 is in neither this ledger nor the memory.", text)
+            self.assertIn("search_files", text)
+            self.assertIn(ROOT, text)
+            self.port.write(lambda con, rec: (note(con, "store.plan_folder", "P9-an-old-plan", "F9", ROOT, "s1", 1),
+                                              note(con, "store.copy", "plan-close-2026-11-01-1000-3.db.xz", "C9",
+                                                   "F9", "s1", 2)))
+            text = story.missing(self.port, 9)
+            self.assertIn('its copy plan-close-2026-11-01-1000-3.db.xz: download_file_content {"fileId": "C9"}', text)
+            self.assertIn("C9", fetch.read(self.port.path.parent))
+        self.assertIn("no store folder is set", story.missing(LedgerPort(copy_tree(self)), 9))
+
+
+if __name__ == "__main__":
+    unittest.main()

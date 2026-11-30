@@ -48,8 +48,11 @@ tool server, a CLI door or the upkeep, never by a step the model has to remember
 - **A guards-off grant lifts the checks, never the recording.** While it lasts the hook runs the harness as usual and
   only the verdict becomes allow (`contracts.waived`): prompts, calls, findings and the user's answers to forms are
   kept. A broken harness under a grant passes the call and says on stderr that it did not record.
-- The model reads only through `run("ledger", "db_query", {sql})`: one SELECT, read only, at most 200 rows.
-- The model writes only fixed shapes: a plan revision, a note, a judgment marked as its own (`ledger.annotate`).
+- The model reads only through `run("ledger", "db_query", {sql})`: one SELECT, read only, at most 200 rows; and
+  through the block `lookback` (plan 188), whose actions read the ledger and the memory read only and answer in
+  text: a plan's story, the trace of a commit, its notes and reviews, its cost (skill `lookback`).
+- The model writes only fixed shapes: a plan revision, a note, a judgment marked as its own (`ledger.annotate`). Every
+  close answer asks for one review of the plan that way (unit plan, ref its desk id, name review).
   No gate takes authority from a row the model could have written.
 
 ### 1.3 What is never stored in clear
@@ -185,6 +188,12 @@ harness: `act_doc_reads` and `rec_plan_services` (no unit documents, no scope re
 
 ## 4. How to look
 
+- A plan, with no SQL: `run("lookback", "plan", {"plan": N})` (or `{"id": "pd-..."}`), `trace` (`{sha}` or
+  `{path, line}`), `notes`, `cost`. A plan's number is its ledger's own (each ledger numbers from 1); its desk id is
+  shared by no two sessions. A plan the form approves takes the next number after the highest plan folder the store
+  showed: the hook keeps each plan folder and ledger copy a Drive search under the store shows, as pl_notes rows of kind
+  `store.plan_folder` and `store.copy` (target its title, key its Drive id, text its parent's id;
+  `utils/ledger/storeplans.py`).
 - What a session did: `SELECT tool, at FROM act_tool_calls WHERE sid = '...' ORDER BY at`.
 - What was refused and why: `SELECT rule, tool, detail FROM act_rule_decisions WHERE verdict = 'deny' ORDER BY at DESC`.
 - Shell lines that never reported: a `start` row of `pl_maint_runs` with no later row of the same command.

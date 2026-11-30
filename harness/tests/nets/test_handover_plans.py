@@ -316,7 +316,8 @@ class HandoverPlansTest(unittest.TestCase):
         self.assertIn("Done in plan 150: an export after a cd into `harness/` stays in the session's outer", section)
         self.assertNotIn("should go to the working folder", section)
         map_ = " ".join((HANDOVER.parent / "map.md").read_text(encoding="utf-8").split())
-        self.assertIn("| 7 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`) |", map_)
+        self.assertIn("| 8 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`, `lookback`) |",
+                      map_)  # plan 188 added lookback
         self.assertNotIn("7 blocks with 41 actions", map_)
 
     def test_s1_docs_sessions_plan_151_the_design_names_today_its_parts_order_and_choices(self):

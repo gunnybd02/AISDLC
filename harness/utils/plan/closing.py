@@ -12,7 +12,8 @@ from typing import Optional, TypeVar
 from harness.utils.git.facts import committed, head, parent, top
 from harness.utils.git.run import GitError, git
 from harness.utils.plan.files import allows, is_pattern
-from harness.utils.plan.tickets import approved_plan
+from harness.utils.ledger import plannotes
+from harness.utils.plan.tickets import approved_plan, number
 from harness.utils.shapes import ApprovedPlan, GitCommit, PlanStore, Ticket
 
 V = TypeVar("V")
@@ -225,4 +226,5 @@ def close_answers(port: PlanStore, sid: str, answers: dict[str, str]) -> list[st
             continue
         port.close_plan(sid, ticket, reason, str(q).split("\n")[1:])
         notes.append(CLOSED.format(draft=m["draft"], reason=reason))
+        notes.append(plannotes.review_call(m["draft"], number(ticket)))  # a review at every close (plan 188)
     return notes

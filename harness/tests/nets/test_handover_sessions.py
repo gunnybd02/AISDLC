@@ -24,7 +24,7 @@ class HandoverSessionsTest(unittest.TestCase):
         self.assertIn("**orchestra uses the sessions block**", flat("05b-orchestra-cloud.md"))
         map_ = flat("map.md")
         self.assertIn("The sessions block (plan 154): `utils/sessions/cloud.py` owns the platform's session calls", map_)
-        self.assertIn("10 blocks with 55 actions", map_)  # main after plan 154 (sesscalls added four)
+        self.assertIn("11 blocks with 61 actions", map_)  # 55 after plan 154; plan 188 counts rejoin, tidy, lookback
         text = read_handover()
         row = text[text.index("| #339-#341 | Plan 154"):].split("\n")[0]
         for part in ("`sesscalls` (Sonnet, #340, $1.60, sent back once)", "an import circle once orchestra used `cloud.py`",
@@ -52,7 +52,7 @@ class HandoverSessionsTest(unittest.TestCase):
         self.assertNotIn("No gate reads the mark yet", ledger)
         map_ = flat("map.md")
         self.assertIn("the rule `request.from_peer` refuses a request action in a turn another session", map_)
-        self.assertIn("10 blocks with 55 actions", map_)  # plan 155 adds no action
+        self.assertIn("11 blocks with 61 actions", map_)  # plan 155 adds no action (the count as plan 188 left it)
         text = read_handover()
         row = text[text.index("| #342-#346 | Plan 155"):].split("\n")[0]
         for part in ("`turnorigin` (Sonnet, #345, $1.76, sent back once)", "`reqrule` (Sonnet, #346, $1.30, not sent back)",
@@ -80,7 +80,7 @@ class HandoverSessionsTest(unittest.TestCase):
         self.assertIn("**the close joins the children's copies**", flat("05b-orchestra-cloud.md"))
         map_ = flat("map.md")
         self.assertIn("now each child's copy is downloaded and joined at its plan's close by itself", map_)
-        self.assertIn("10 blocks with 55 actions", map_)  # plan 156 adds no action
+        self.assertIn("11 blocks with 61 actions", map_)  # plan 156 adds no action (the count as plan 188 left it)
         text = read_handover()
         row = text[text.index("| #347-#349 | Plan 156"):].split("\n")[0]
         for part in ("`memflow` (Sonnet, #349, $1.26, not sent back)", "`no such table: main.pl_sessions`",
@@ -105,7 +105,7 @@ class HandoverSessionsTest(unittest.TestCase):
         map_ = flat("map.md")
         self.assertIn("may change `.claude/docs/` files on a gate card (plan 157)", map_)
         self.assertNotIn("today a child is refused any change of `.claude/`", map_)
-        self.assertIn("10 blocks with 55 actions", map_)  # plan 157 adds no action
+        self.assertIn("11 blocks with 61 actions", map_)  # plan 157 adds no action (the count as plan 188 left it)
         text = read_handover()
         row = text[text.index("| #350-#352 | Plan 157"):].split("\n")[0]
         for part in ("`harnesskids` (Sonnet, #352, $1.26, not sent back; it asked once)", "`card.agent_path_faults`",
