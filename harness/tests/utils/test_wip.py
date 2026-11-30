@@ -139,6 +139,18 @@ class QuestionKeepsTheCardTest(unittest.TestCase):
         self.assertNotIn("test_orders_extra.py", github.posts[0]["body"].split("Not committed")[1])
         self.assertIn("?? notes.txt", git(self.repo, "status", "--porcelain"))
 
+    def test_s2_wip_bytecode_out_a_question_leaves_bytecode_under_tests_out_and_names_it(self):
+        """s2.wip.bytecode-out (plan 199): a question commits the card file and the unit's new test, but not the .pyc
+        that running the test left under tests: its comment names it, and it stays in the work tree."""
+        self.write("app/orders.py")
+        self.write("tests/test_orders.py", "def test_orders():\n    assert True\n")
+        self.write("tests/__pycache__/test_orders.cpython-313.pyc", "bytes\n")
+        github = Talk()
+        work.ask(self.port, "c1", "Which status code?", recorder([]), lambda *a: ALLOW, github)
+        self.assertEqual(self.files_of(self.origin, self.tip()), ["app/orders.py", "tests/test_orders.py"])
+        self.assertIn("Not committed, outside your card: tests/__pycache__/test_orders.cpython-313.pyc.",
+                      github.posts[0]["body"])
+
     def test_ac4_a_new_session_takes_the_branch_with_those_files_and_its_first_step_done_commits_on_top(self):
         """AC4: a new session of that child takes its branch with those files, and its first step_done commits on top."""
         self.write("app/orders.py", "def orders(): return ['a']\n")
