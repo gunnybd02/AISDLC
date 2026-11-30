@@ -19,7 +19,7 @@ from harness.utils.contracts import now
 from harness.utils.git.facts import top
 from harness.utils.git.github import GitHubError
 from harness.utils.git.run import git, run_git
-from harness.utils.orchestra import crew, proof, talk
+from harness.utils.orchestra import crew, orders, proof, talk
 from harness.utils.orchestra.brief import branch
 from harness.utils.orchestra.card import card_of, unit_spec
 from harness.utils.orchestra.doorbell import NONE, WAITING, ci_state
@@ -343,17 +343,21 @@ def answer(port: PlanStore, sid: str, name: str, text: str, github: Callable[...
     return f"Answer {k} to {name}. " + say_back(port, sid, name, card, "answer", k, reply, reply, {}, "answered", github)
 
 
-def forget(port: PlanStore, sid: str, name: str, why: str) -> str:
-    """Drop a child that will not come back; its name may be spawned again.
+def forget(port: PlanStore, sid: str, name: str, why: str, github: Optional[Callable[..., Any]] = None) -> str:
+    """Drop a child that will not come back; its name may be spawned again. It is told to stop, as at accept
+    (orders.give; plan 183: a forgotten child got no stop order and idled until it was archived): it uploads its stop
+    copy and ends, and the close waits for that copy.
 
     Args:
         port: the ledger port.
         sid: the parent's session.
         name: the child's name.
         why: the reason.
+        github: call(method, path, fields); the stop order is posted on its draft. None, or a refused post: the
+            answer gives the send_message call.
 
     Returns:
-        What was done, and that its session stays until the user agrees to archive it.
+        What was done, the stop order, and that its session stays until the user agrees to archive it.
 
     Raises:
         ReviewError: no such child, or ended.
@@ -361,8 +365,9 @@ def forget(port: PlanStore, sid: str, name: str, why: str) -> str:
     _, card, entry = child_of(port, sid, name)
     set_entry(port, sid, name, card, {"state": crew.FORGOTTEN, "forgotWhy": " ".join(str(why).split())[:300]},
               crew.FORGOTTEN)
-    return (f"{name} forgotten; spawn it again to give its card to a new child. Its session {entry['sid']} stays "
-            "until the user agrees to archive it.")
+    stop = orders.give(port, sid, name, "stop", github=github)
+    return " ".join(x for x in (f"{name} forgotten; spawn it again to give its card to a new child.", stop,
+                                f"Its session {entry['sid']} stays until the user agrees to archive it.") if x)
 
 
 def read(port: PlanStore, sid: str, name: str, github: Callable[..., Any]) -> str:
