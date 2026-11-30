@@ -130,6 +130,22 @@ class FetchTest(unittest.TestCase):
         fetch.expect(self.state, [{"fileId": "F1", "child": "kid", "title": "t.db.xz"}])
         self.assertIn("joined already", fetch.caught(self.state, self.ledger, self.download("F1", again)))
 
+    def test_a_download_whose_join_raised_stays_expected_and_the_next_download_joins(self):
+        """s2.fetch.retry (plan 191): nod's join raised (database is locked) and its expectation was already dropped,
+        so the download made again was not joined. A join that raises keeps the copy expected: the next download of it
+        joins; a joined copy is caught once."""
+        from unittest import mock
+        from harness.utils.ledger.db import LedgerError
+        fetch.expect(self.state, [{"fileId": "F1", "child": "nod", "title": "child-stop-2026-11-30-0456-2.db.xz"}])
+        with mock.patch.object(fetch, "join", side_effect=LedgerError("x.bin could not be joined: database is locked")):
+            shown = fetch.caught(self.state, self.ledger, self.download("F1", self.copy_file()))
+        self.assertIn("not joined (LedgerError: x.bin could not be joined: database is locked)", shown)
+        self.assertIn("F1", fetch.read(self.state))  # still expected
+        again = fetch.caught(self.state, self.ledger, self.download("F1", self.copy_file("kid2", blob=2)))
+        self.assertIn("rows taken", again)
+        self.assertEqual(self.logs(), ["a", "b"])
+        self.assertNotIn("F1", fetch.read(self.state))  # caught once it joined
+
     def test_rejoin_keeps_the_old_memory_aside_and_joins_each_named_copy_into_a_fresh_one(self):
         """s2.rejoin.fresh (plan 179): the copies joined before the plan-id fix lost their plans; rejoin keeps the old
         memory aside (memory-<ms>.db, beside it), starts a fresh one, and expects each copy it is given, so each

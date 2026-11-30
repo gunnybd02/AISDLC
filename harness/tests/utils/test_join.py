@@ -19,6 +19,16 @@ class Port:
         self.path = path
 
 
+# One process of the at-once test: wait until the start time all share, join one copy, print its line or why it raised.
+AT_ONCE = ("import sys, time\n"
+           "from harness.utils.ledger.join import join\n"
+           "time.sleep(max(0.0, float(sys.argv[3]) - time.time()))\n"
+           "try:\n"
+           "    print(join(sys.argv[1], [sys.argv[2]])[0])\n"
+           "except Exception as e:\n"
+           "    print(f'raised {type(e).__name__}: {e}')\n")
+
+
 class JoinTest(unittest.TestCase):
     def setUp(self):
         self.root = tree(self, {})
@@ -154,6 +164,31 @@ class JoinTest(unittest.TestCase):
         con.commit()
         con.close()
         self.assertIn("refused", Join().run(self.ctx, {"files": [str(drifted)]}))
+
+    def test_copies_joined_by_processes_at_once_all_join(self):
+        """s2.join.at-once (plan 191): at plan 190's close three downloads were joined by three hook processes at once,
+        and nod's failed with database is locked: each join read the memory, then wrote, so two of them could hold a
+        read lock while each waited to write. Six copies joined by six processes that start their joins together all
+        join. Plain processes, as the hooks are: the parallel runner's workers may start no multiprocessing children."""
+        import os
+        import subprocess
+        import sys
+        import time
+        from pathlib import Path
+        Join().run(self.ctx, {"files": [self.copy_of("first", [("f", "x")])]})  # the memory is there, as at a close
+        copies = [self.copy_of(f"kid{n}", [(f"u{n}-{i}", "x" * 200) for i in range(400)]) for n in range(6)]
+        top, start = Path(__file__).resolve().parents[3], str(time.time() + 3)
+        env = {**os.environ, "PYTHONPATH": str(top)}
+        runs = [subprocess.Popen([sys.executable, "-c", AT_ONCE, str(self.ledger), str(c), start], cwd=top, env=env,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for c in copies]
+        lines = [run.communicate(timeout=120)[0].strip() for run in runs]
+        self.assertEqual([line for line in lines if "rows taken" not in line], [])
+        memory = sqlite3.connect(memory_of(self.ledger))
+        try:
+            self.assertEqual(memory.execute("SELECT count(*) FROM pl_logs").fetchone()[0], 6 * 400 + 1)
+            self.assertEqual(memory.execute(f"SELECT count(*) FROM {COPIES}").fetchone()[0], 7)
+        finally:
+            memory.close()
 
     def test_copies_merge_into_one_memory_each_row_once(self):
         """s7.join.copies"""
