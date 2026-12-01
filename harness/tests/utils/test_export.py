@@ -99,6 +99,19 @@ class ExportTest(unittest.TestCase):
         self.assertIn("  parentId: folder-id-123", upload_call(copy, "folder-id-123").splitlines())
         self.assertNotIn("db folder", " ".join([text, first]))
 
+    def test_s1_the_words_with_a_tag_name_the_real_name_and_what_the_hook_does(self):
+        """s1.export.tag-words (plan 218): a Haiku session read 'title: harness-fill:...' as an empty file named by the
+        tag; the words with a tag say the tag is not the name, the hook puts the whole kept call in its place, and name
+        the copy's real name."""
+        copy = snapshot(self.db, self.out, self.record("s1__x-001__a.db"))
+        text = " ".join(upload_call(copy, "folder-id-123", ("", "plan-folder-456"), "harness-fill:0123456789ab").split())
+        self.assertIn("title: harness-fill:0123456789ab", text)
+        self.assertIn("The tag is not the file's name, and the call is complete: before it runs, the harness's hook puts "
+                      f"in its place the whole call it kept: the name {copy['title']}, its folder and the ledger file "
+                      "itself.", text)
+        self.assertIn("It is the user's own backup in the user's own Drive store.", text)
+        self.assertNotIn("base64Content", text)  # the model sends the tag alone
+
 
 class CopyCallTest(unittest.TestCase):
     """The answer of a copy: a short create_file call whose only value is a fill tag, and the whole call kept."""

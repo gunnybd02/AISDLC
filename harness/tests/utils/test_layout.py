@@ -229,3 +229,23 @@ class FolderCaseTest(unittest.TestCase):
         self.assertEqual(len(notes), 1)
         self.assertTrue(notes[0].startswith("The store's sessions folder is Drive folder 1OldSessions0001."))
         self.assertEqual(layout.folder_id(self.port, "sessions", self.root), "1OldSessions0001")
+
+    def test_s2_the_words_say_choose_none_and_the_note_names_the_count(self):
+        """s2.layout.choose-none (plan 218): a Haiku session asked which of two sessions folders to use; the folder
+        words say each tag is a complete call and to choose none, and the kept note says how many Drive showed."""
+        words = " ".join(layout.path_words(self.port, "s1", ["sessions", "session_x"])[0].split())
+        self.assertIn("Each tag is a complete call: the harness's hook puts the whole call it kept in its place.", words)
+        self.assertIn("When Drive shows several folders of this name, choose none and make none: the harness keeps the "
+                      "oldest and says the next call", words)
+        folder = {"mimeType": self.kind, "parentId": self.root}
+        two = [{**folder, "id": "1NewSessions0001", "title": "sessions", "createdTime": "2026-12-01T05:29:59Z"},
+               {**folder, "id": "1OldSessions0001", "title": "sessions", "createdTime": "2026-11-25T11:16:39Z"}]
+        note = layout.placed(self.port, Event("PostToolUse", "mcp__Google_Drive__search_files", {}, "s1", "",
+                                              {"files": two}))[0]
+        self.assertIn("The store's sessions folder is Drive folder 1OldSessions0001. Drive showed 2 folders named "
+                      "sessions: the harness kept the oldest, this one; choose none, make none.", note)
+        self.assertIn("search_files with query: harness-fill:", note)  # the next level's calls follow
+        layout.path_words(self.port, "s1", ["aegis"])
+        one = layout.placed(self.port, Event("PostToolUse", "mcp__Google_Drive__search_files", {}, "s1", "", {
+            "files": [{**folder, "id": "1AegisFolder0001", "title": "aegis"}]}))[0]
+        self.assertNotIn("Drive showed", one)  # one folder: no count
