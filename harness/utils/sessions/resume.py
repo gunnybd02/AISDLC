@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Optional
 
-from harness.utils.ledger import export, fetch, replies, store, storeplans
+from harness.utils.ledger import activity, export, fetch, replies, store, storeplans
 from harness.utils.plan import tickets
 from harness.utils.sessions import rules
 from harness.utils.shapes import PlanStore
@@ -106,12 +106,14 @@ def turns_of(cons: Sequence[sqlite3.Connection], sid: str) -> dict[int, dict[str
         sid: the session id.
 
     Returns:
-        Each turn once, with the newest reply any of them holds (None when none).
+        Each turn once, with the newest reply any of them holds (None when none). A row stored as the user's before
+        plan 213 that holds a subagent's report or a restart notice is skipped (activity.from_others).
     """
     out: dict[int, dict[str, Any]] = {}
     for con in cons:
         for n, text, at in con.execute("SELECT n, text, at FROM pl_prompts WHERE sid = ? AND from_peer = 0", (sid,)):
-            out.setdefault(int(n), {"text": text, "at": at, "reply": None})
+            if not activity.from_others(text):
+                out.setdefault(int(n), {"text": text, "at": at, "reply": None})
     kept = [con for con in cons if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'pl_replies'").fetchone()]
     for n, turn in out.items():  # a memory made before plan 212 has no replies table until a join raises it
         found = [r for r in (replies.newest(con, sid, n) for con in kept) if r]

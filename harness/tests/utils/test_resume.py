@@ -117,6 +117,18 @@ class ResumeTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 resume.resume(self.port, **kwargs)
 
+    def test_s1_the_brief_skips_an_old_row_that_holds_a_helpers_report(self):
+        """s1.resume.skips-reports (plan 213): the brief skips an old row that holds a helper report, as a turn and as
+        the last request."""
+        old_session(self.port)
+        self.port.write(lambda con, rec: con.execute(  # stored as the user's before plan 213
+            "INSERT INTO pl_prompts VALUES ('s1', 14, ?, 40, 0, 0, 'live', '', 14000)",
+            ('<agent-message from="a1">\n[Subagent hand-back] the helper report',)))
+        text = resume.resume(self.port, "s1", 20)
+        self.assertIn("12 turns typed by the user are held", text)
+        self.assertNotIn("the helper report", text)
+        self.assertIn("The user's last request (turn 13)", text)
+
 
 if __name__ == "__main__":
     unittest.main()

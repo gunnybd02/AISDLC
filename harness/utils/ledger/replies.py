@@ -164,8 +164,10 @@ def read(con: sqlite3.Connection, sid: str, path: str | Path) -> int:
 
 
 def read_session(con: sqlite3.Connection, sid: str, config_dir: Optional[str | Path] = None) -> int:
-    """Keep the reply of the session's newest turn, its transcript found by its id (as usage.read_session finds it): the
-    turn-end copy reads it before it is made, so the copy holds it. A transcript that cannot be read is skipped.
+    """Keep the reply of the session's newest turn, its transcript found by its id: the turn-end copy reads it before
+    it is made, so the copy holds it. A session id may have an older transcript in another project folder (a session
+    that once worked from another folder): only the newest-modified one is read (plan 213). One that cannot be read
+    keeps nothing.
 
     Args:
         con: the connection of the transaction.
@@ -175,13 +177,12 @@ def read_session(con: sqlite3.Connection, sid: str, config_dir: Optional[str | P
     Returns:
         The rows added.
     """
-    count = 0
-    for path in sorted(usage.projects_root(config_dir).glob(f"*/{sid}.jsonl")) if sid else []:
-        try:
-            count += read(con, sid, path)
-        except OSError:
-            continue
-    return count
+    found = list(usage.projects_root(config_dir).glob(f"*/{sid}.jsonl")) if sid else []
+    try:
+        newest = max(found, key=lambda p: (p.stat().st_mtime, str(p))) if found else None
+        return read(con, sid, newest) if newest else 0
+    except OSError:
+        return 0
 
 
 def newest(con: sqlite3.Connection, sid: str, n: int) -> Optional[dict[str, Any]]:
