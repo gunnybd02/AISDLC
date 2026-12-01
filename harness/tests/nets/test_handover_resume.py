@@ -106,7 +106,19 @@ class HandoverResumeTest(unittest.TestCase):
             with self.subTest(part=part):
                 self.assertIn(part, row)
         self.assertIn("plan 217 sorts that folder search oldest first, so every session takes the old folder (row "
-                      "#400). Next: takeover.", " ".join(what_comes_next(text).split()))
+                      "#400);", " ".join(what_comes_next(text).split()))
+
+    def test_s3_docs_upload_words(self):
+        """s3.docs.upload-words (plan 218): the handover has this plan's row with the Haiku test and the new words."""
+        text = read_handover()
+        row = text[text.index("| #401 | Plan 218"):].split("\n")[0]
+        for part in ("it read `title: harness-fill:...` as an empty file named by the tag",
+                     "the upload words say the tag is not the name and the call is complete",
+                     "to choose none among same-name folders"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 218 made the upload and folder words plain enough for Haiku (row #401). Next: takeover.",
+                      " ".join(what_comes_next(text).split()))
 
 
 if __name__ == "__main__":
