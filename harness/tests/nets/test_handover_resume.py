@@ -1,4 +1,4 @@
-"""The handover tests of plans 212 to 223: the resume mode in the skills, the map and the handover."""
+"""The handover tests of plans 212 to 225: the resume mode in the skills, the map and the handover."""
 import unittest
 
 from harness.tests.nets.test_handover import HANDOVER, read_handover, what_comes_next
@@ -232,7 +232,25 @@ class HandoverResumeTest(unittest.TestCase):
             with self.subTest(part=part):
                 self.assertIn(part, row)
         self.assertIn("plan 223 moves it to `harness/ggdrive`, loads it only from the owner's merges, and keeps one "
-                      "`sessions.csv` (row #406). Next: takeover.", " ".join(what_comes_next(text).split()))
+                      "`sessions.csv` (row #406);", " ".join(what_comes_next(text).split()))
+
+    def test_s2_docs_two_ways(self):
+        """s2.docs.two-ways (plan 225): the store skill gives both ways to set up the script and says to tick Select
+        all; the handover has this plan's row."""
+        store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
+        for part in ("Two ways (plan 225)", "| `upload.gs` itself | not needed | full Drive | pasted again, a new version |",
+                     "| `loader.gs` | read from main, the owner's merges only | full Drive and the external service | "
+                     "arrives by itself |", "tick Select all", "read-only Drive fails every upload"):
+            with self.subTest(part=part):
+                self.assertIn(part, store)
+        text = read_handover()
+        row = text[text.index("| #407 | Plan 225"):].split("\n")[0]
+        for part in ("You do not have permission to call UrlFetchApp.fetch", "`loader.gs` named only `getFolderById`",
+                     "`permissions_` names each Drive method `upload.gs` calls", "two ways to set up"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 225 makes the loader ask full Drive access and gives two ways to set up (row #407). Next: "
+                      "takeover.", " ".join(what_comes_next(text).split()))
 
 
 if __name__ == "__main__":

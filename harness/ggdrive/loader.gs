@@ -98,8 +98,15 @@ function get_(url) {
   return answer.getContentText();
 }
 
-/** Never run: it names what upload.gs uses, so Google asks those permissions when the loader is allowed. */
+/**
+ * Never run: it names what upload.gs uses, so Google asks those permissions when the loader is allowed. Google reads the
+ * names to choose: a Drive write (createFolder, createFile, setContent) asks full Drive access; reads alone ask only
+ * read-only Drive, and every upload would then fail (plan 225). test_auto keeps this list matched to upload.gs.
+ */
 function permissions_() {
-  DriveApp.getFolderById('');
+  var folder = DriveApp.getFolderById('');
+  folder.getFoldersByName('');
+  folder.getFilesByName('').next().setContent('');
+  folder.createFolder('').createFile('', '');
   LockService.getScriptLock();
 }

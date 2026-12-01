@@ -9,6 +9,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -313,6 +314,20 @@ class LoaderTest(ScriptTest):
         self.state["github"] = {"api": {API: {"code": code, "text": json.dumps(head)}},
                                 "raw": {RAW: str(SCRIPT)} if raw else {}}
         (self.dir / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
+
+    def test_s1_the_loader_names_every_drive_method_upload_gs_calls(self):
+        """s1.gg.loader-full-drive (plan 225): Google asks only the permissions it sees named in the pasted code, so the
+        loader's permissions_ names each Drive method upload.gs calls, its writes above all, and the loader names the
+        web fetch."""
+        upload, loader = SCRIPT.read_text(encoding="utf-8"), LOADER.read_text(encoding="utf-8")
+        not_drive = {"createTextOutput", "setMimeType"}  # ContentService's, which asks no permission
+        pattern = r"\.(getFolderById|get(?:Folders|Files)ByName|create\w+|set\w+|add\w+|move\w+|remove\w+|trash\w*)\("
+        called = set(re.findall(pattern, upload)) - not_drive
+        self.assertLessEqual({"getFolderById", "getFoldersByName", "getFilesByName", "createFolder", "createFile",
+                              "setContent"}, called)
+        named = loader[loader.index("function permissions_"):]
+        self.assertEqual(sorted(m for m in called if f".{m}(" not in named), [])
+        self.assertIn("UrlFetchApp.fetch(", loader)
 
     def test_s1_the_loader_runs_upload_gs_from_the_owners_merge_at_that_commit(self):
         """s1.gg.loader-owner-only: a verified merge by the owner is loaded, upload.gs read at its commit (never at
