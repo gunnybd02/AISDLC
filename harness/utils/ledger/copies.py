@@ -23,12 +23,12 @@ def where(folder: str | Path) -> dict[str, str]:
         folder: the folder the copy is asked from.
 
     Returns:
-        {"repo": the repository's folder name, "branch": its current branch or ""}; {} outside a repository or when
-        git cannot tell.
+        {"repo": the repository's name (places.repo_name: its origin's, plan 214), "branch": its current branch or ""};
+        {} outside a repository or when git cannot tell.
     """
     try:
         repo = top(folder)
-        return {"repo": Path(repo).name, "branch": current(repo) or ""} if repo else {}
+        return {"repo": places.repo_name(repo), "branch": current(repo) or ""} if repo else {}
     except Exception:
         return {}
 

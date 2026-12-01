@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from harness.utils.git.facts import top
+from harness.utils.git.run import git
 from harness.utils.ledger.db import LedgerError
 from harness.utils.shapes import PlanStore
 
@@ -27,18 +28,37 @@ WORKING = "store.working"  # key = a session, text = its working folder (store i
 LAST = "project"  # the old name of a project nothing named (layout.project_of with no repository)
 
 
+def repo_name(root: str | Path) -> str:
+    """A repository's name: the last part of its origin's URL without .git, so a clone in a folder named otherwise (the
+    cloud's home ~/.harness is AISDLC) keeps its repository's name (plan 214); the folder's name with no origin.
+
+    Args:
+        root: the repository's top folder.
+
+    Returns:
+        The name.
+    """
+    try:
+        url = str(git(str(root), "remote", "get-url", "origin")).strip()
+    except Exception:
+        url = ""
+    name = url.rstrip("/").replace(":", "/").split("/")[-1] if url else ""
+    name = name[:-4] if name.endswith(".git") else name
+    return name or Path(root).name
+
+
 def harness_project() -> str:
     """The harness project's name: the name of the repository this code lives in.
 
     Returns:
-        The repository's folder name, e.g. AISDLC; the folder holding harness/ when git cannot tell.
+        The repository's name (repo_name), e.g. AISDLC; the folder holding harness/ when git cannot tell.
     """
     here = Path(__file__).resolve().parents[3]
     try:
         root = top(here)
     except Exception:
         root = ""
-    return Path(root or here).name or "AISDLC"
+    return (repo_name(root) if root else Path(here).name) or "AISDLC"
 
 
 def project(repo: str = "") -> str:
