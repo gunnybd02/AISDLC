@@ -46,7 +46,7 @@ class RepoNameTest(unittest.TestCase):
         from harness.tests.e2e import git_repo
         from harness.utils.ledger import copies
         made = git_repo(self, {"a.txt": "x\n"})
-        home = made.parent / ".harness"
+        home = tree(self, {}) / ".harness"  # inside a temp folder of this test, removed with it
         shutil.move(str(made), str(home))
         self.assertEqual(places.repo_name(home), ".harness")  # no origin yet: its folder's name
         for url, name in (("https://github.com/gunnybd02/AISDLC.git", "AISDLC"),
