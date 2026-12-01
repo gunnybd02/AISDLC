@@ -91,7 +91,7 @@ def made(port: PlanStore, sid: str, reason: str, into: str | Path, folder: str =
     if not sid:  # no session to keep the call for: the whole call is said
         return upload_call(named, folder, place=place), ""
     tag = fill.keep(port, sid, "create_file", kept_call(named, parent))  # the harness keeps the whole call
-    return upload_call(named, folder, place=place, tag=tag), tag
+    return upload_call(named, folder, place=place, tag=tag, dest="/".join(path) if place else ""), tag
 
 
 def turn_end(port: PlanStore, sid: str, into: str) -> str:

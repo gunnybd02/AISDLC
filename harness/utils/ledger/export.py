@@ -137,7 +137,8 @@ def kept_call(copy: ExportCopy, parent: str | dict[str, list[str]]) -> dict[str,
             "base64Content": f"sha256:{copy['sha256']}:{copy['path']}"}
 
 
-def upload_call(copy: ExportCopy, folder: str, place: tuple[str, str] | None = None, tag: str = "") -> str:
+def upload_call(copy: ExportCopy, folder: str, place: tuple[str, str] | None = None, tag: str = "",
+                dest: str = "") -> str:
     """The words of the one Drive call that uploads a copy into its folder of the project tree (a file reference: the
     app reads the file); when that folder is not known yet, first the calls that find or make it.
 
@@ -147,6 +148,7 @@ def upload_call(copy: ExportCopy, folder: str, place: tuple[str, str] | None = N
         place: (the words that find or make its folder, "" when known; the folder's id or the placeholder for it)
             (layout.path_words); None to upload into folder itself (a folder given by hand).
         tag: the fill tag of the call the harness kept for this copy (kept_call); "" for the whole call said here.
+        dest: the store folder the copy goes to, as a path of names, for the words with a tag; "" when not known.
 
     Returns:
         The text for the model: the create_file arguments to send, and what to do when it cannot.
@@ -156,12 +158,13 @@ def upload_call(copy: ExportCopy, folder: str, place: tuple[str, str] | None = N
     tail = ("The store only grows: never change, move or trash a file in it. With no Google Drive tool in this "
             "session, tell the user the copy was not uploaded. If Drive answers that the file cannot be sent by "
             "reference, export again with {into: '<a folder inside this session's working folder>'}.")
-    if tag:  # the harness keeps the whole call: the model sends only the tag as its one value
-        return (head + "Upload it now, once, with the Google Drive tool create_file, exactly this call (its only value "
-                f"is the fill tag; the harness puts the whole call in its place):\n  title: {tag}\n"
-                "The tag is not the file's name, and the call is complete: before it runs, the harness's hook puts in "
-                f"its place the whole call it kept: the name {copy['title']}, its folder and the ledger file itself. "
-                "Drive's answer shows that name. It is the user's own backup in the user's own Drive store.\n" + tail)
+    if tag:  # the harness keeps the whole call: the model sends only the tag, and reads here what it sends (plan 219)
+        where = f", folder {dest}" if dest else ""
+        return (head + "Upload it now, once, with the Google Drive tool create_file, exactly this call (one value, the "
+                f"fill tag):\n  title: {tag}\n"
+                f"What it sends: the file {copy['path']} (this session's own record: you can read it first), as "
+                f"{copy['title']}, into the user's own Drive store{where}. The harness's hook puts that whole call in "
+                "the tag's place.\n" + tail)
     return (head + "Upload it now, once, with the Google Drive tool create_file, exactly:\n"
             f"  title: {copy['title']}\n  parentId: {parent}\n"
             f"  contentMimeType: {MIME}\n"
