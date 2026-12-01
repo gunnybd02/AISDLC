@@ -205,11 +205,21 @@ def held(port: PlanStore, sid: str) -> str:
 
 
 def written(port: PlanStore, event: Any) -> None:
-    """After the create call of a sessions.csv: keep its rows as read, under the new file's id."""
+    """After the create call of a sessions.csv: keep its rows as read, under the new file's id, and the new file as the
+    newest index shown (storeplans.NEWEST, target index), so read_move takes it at once and no older search that showed
+    none hides it (plan 215)."""
     given = event.input if isinstance(event.input, dict) else {}
     found = store.FILE_ID.search(json.dumps(event.response) if not isinstance(event.response, str) else event.response)
-    if given.get("title") == NAME and found:
-        note(port, READ, found.group(1), json.dumps(parse(given.get("textContent"))), event.session or "")
+    if given.get("title") != NAME or not found:
+        return
+    fid, sid, now = found.group(1), event.session or "", int(time.time() * 1000)
+    shown = json.dumps([{"id": fid, "title": NAME, "parent": str(given.get("parentId") or "")}])
+
+    def change(con: Any, rec: Any) -> None:
+        """Both notes in one write."""
+        store.note(con, READ, "index", fid, json.dumps(parse(given.get("textContent"))), sid, now)
+        store.note(con, storeplans.NEWEST, "index", f"written:{fid}", shown, sid, now)
+    port.write(change)
 
 
 def seen(port: PlanStore, event: Any) -> list[str]:

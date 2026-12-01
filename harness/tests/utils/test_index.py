@@ -121,6 +121,22 @@ class FlowTest(unittest.TestCase):
         key, kind, rows = index.move(self.port, "s1")
         self.assertEqual((kind, rows[0]), ("write", ("AHN", self.own_folder)))
 
+    def test_s1_an_index_this_session_writes_is_the_newest_at_once(self):
+        """s1.index.written-newest (plan 215): after the create call of sessions.csv, read_move answers ready with the
+        new file; the older search that showed none no longer hides it, and resume by name goes on to the folder."""
+        from harness.utils.sessions import resume
+        self.port.write(lambda con, rec: store.note(con, names.TITLE, "session", names.own_id("s1"), "AHN", "s1", 2))
+        storeplans.seen(self.port, self.answer("search_files", {"query": f"title = 'sessions.csv' and '{ROOT}' in "
+                                                                          "ancestors", "orderBy": "modifiedTime desc"},
+                                               {"files": []}))
+        self.assertEqual(index.read_move(self.port), ("ready", ""))  # the store holds none yet
+        call = {"title": "sessions.csv", "parentId": ROOT, "textContent": index.render(index.move(self.port, "s1")[2])}
+        index.seen(self.port, self.answer("create_file", call, {"id": "idx0000000002", "title": "sessions.csv"}, "c9"))
+        self.assertEqual(index.read_move(self.port), ("ready", "idx0000000002"))
+        self.assertEqual(index.move(self.port, "s1"), ("", "", None))
+        said = resume.resume(self.port, name="AHN")
+        self.assertIn(f"AHN is the folder https://drive.google.com/drive/folders/{self.own_folder}", said)
+
     def test_s4_a_child_session_a_lane_or_a_store_less_session_writes_no_row(self):
         """s4.index.write-flow: a child's row is its parent's to write; a lane has none; no store, no index."""
         self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank("kid"), "child": {"name": "api"}}))
