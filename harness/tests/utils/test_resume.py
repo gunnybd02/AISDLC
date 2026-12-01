@@ -100,6 +100,8 @@ class ResumeTest(unittest.TestCase):
         storeplans.seen(self.port, shown(OWN, "child-stop-2026-12-01-0250-2.db.xz", OTHER))
         second = resume.resume(self.port)
         self.assertIn(f"The newest other session's copy is {OTHER}: download_file_content", second)
+        self.assertTrue(second.endswith("Only when it names none, run sessions.resume {} again."))  # plan 220
+        self.assertEqual(resume.flow(self.port), (resume.MOVE, second))
         self.assertIn(json.dumps({"fileId": "file-id-2"}), second)
         self.assertIn("file-id-2", fetch.read(Path(self.port.path).parent))  # expected: the hook joins it
         self.joined()
@@ -161,7 +163,8 @@ class ResumeTest(unittest.TestCase):
         download, expected, then the brief; no store-wide search is asked."""
         said = [resume.resume(self.port, name="AHN")]
         self.assertIn("title = 'sessions.csv'", said[0])
-        self.assertIn('then run sessions.resume {"name": "AHN"} again', said[0].replace("Then", "then"))
+        self.assertTrue(said[0].endswith('Only when it names none, run sessions.resume {"name": "AHN"} again.'))
+        self.assertEqual(resume.flow(self.port, "AHN")[0], resume.MOVE)  # plan 220: every answer has its kind
         storeplans.seen(self.port, drive("search_files", {"query": f"title = 'sessions.csv' and '{ROOT}' in ancestors",
                                                           "orderBy": "modifiedTime desc"},
                                          [{"id": INDEX, "title": "sessions.csv", "parentId": ROOT}], "toolu_i"))
@@ -187,6 +190,8 @@ class ResumeTest(unittest.TestCase):
                                            f"from its copy {OTHER}"))
         self.assertIn("- [r1234abcd] Sonnet is the default model", said[4])
         self.assertFalse([s for s in said if resume.search_call() in s])  # never the store-wide search
+        self.assertEqual(resume.flow(self.port, "AHN"), (resume.BRIEF, said[4]))
+        self.assertEqual(resume.answer(self.port, "s1")[0], resume.BRIEF)  # a session held here is a brief at once
 
     def test_s5_an_unknown_name_lists_the_names_and_no_index_says_so(self):
         """s5.resume.by-name: an unknown name answers the names the index holds; a store with no index says so; name
@@ -194,6 +199,7 @@ class ResumeTest(unittest.TestCase):
         index_read(self.port, AHN_INDEX)
         text = resume.resume(self.port, name="BOB")
         self.assertIn("No session is named BOB in the sessions index. It names: OLD, AHN.", text)
+        self.assertEqual(resume.flow(self.port, "BOB"), (resume.END, text))  # plan 220: nothing can be loaded, and why
         with self.assertRaises(ValueError):
             resume.resume(self.port, "s1", name="AHN")
         self.assertIn(resume.search_call(), resume.resume(self.port))  # no name: the newest other session, as before

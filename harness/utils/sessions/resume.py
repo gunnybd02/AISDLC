@@ -11,7 +11,11 @@ when the ledger or the memory holds it; with turn, that turn's words and reply w
 
 With name (plan 214), no store-wide search: the newest sessions index (sessions.csv: its search and download, read by
 the hook) names the session's folder; one newest-first search of that folder; the download of its newest copy; the
-brief. Four Drive calls at most; an unknown name answers the names the index holds."""
+brief. Four Drive calls at most; an unknown name answers the names the index holds.
+
+Every answer has a kind (answer, flow; plan 220): MOVE (one Drive call to make), BRIEF, or END (nothing can be loaded,
+and why). After a MOVE the hook names the next step itself with each Drive answer (follow.py), so one sessions.resume
+call and the Drive calls are a whole load; a move's words still say to call again when no next step is named."""
 from __future__ import annotations
 
 import json
@@ -29,6 +33,8 @@ from harness.utils.shapes import PlanStore
 FRESH_MS = 10 * 60 * 1000  # a search read longer ago is searched again: the store may hold a newer copy
 SHOWN = 10  # copies the search asks for, newest first
 TURNS, CUT = 10, 2000  # turns the brief gives by default (at most export.WINDOW), and the characters of each text
+MOVE, BRIEF, END = "move", "brief", "end"  # the kinds of an answer (plan 220)
+CHILD = "resume"  # the name an expected copy of a load is kept under (fetch.expect): follow.asked reads it
 
 
 def search_call() -> str:
@@ -188,8 +194,55 @@ def whole_turn(cons: Sequence[sqlite3.Connection], sid: str, n: int) -> str:
     return f"Turn {n} ({when(turn['at'])}) the user:\n{turn['text']}\n\nMy final reply:\n{reply}"
 
 
+def again(name: str = "") -> str:
+    """The closing words of every move (plan 220): the harness names the next call itself (follow.py), and the model
+    calls sessions.resume again only when it names none.
+
+    Args:
+        name: the session's name the load asked for; "" for the newest other session.
+
+    Returns:
+        The words, starting with a space.
+    """
+    args = json.dumps({"name": name}) if name else "{}"
+    return (" Make that call: the harness names the next one in its answer or in a note beside it. Only when it names "
+            f"none, run sessions.resume {args} again.")
+
+
+def answer(port: PlanStore, sid: str = "", count: int = TURNS, turn: int = 0, name: str = "") -> tuple[str, str]:
+    """The next move of sessions.resume (the module's flow), or the brief, with its kind.
+
+    Args:
+        port: the ledger port.
+        sid: a session to brief, held in the ledger or the memory; "" for the newest other session in the store.
+        count: how many of its last turns to give (1 to export.WINDOW).
+        turn: one turn to give whole, with sid.
+        name: a session's name in the sessions index (its app title, or <title>_child<k>), instead of sid.
+
+    Returns:
+        (MOVE, BRIEF or END; the words for the model).
+
+    Raises:
+        ValueError: a bad argument, or a session or turn that is not held.
+    """
+    if not 1 <= int(count) <= export.WINDOW:
+        raise ValueError(f"turns is 1 to {export.WINDOW}")
+    if turn and not sid:
+        raise ValueError("turn needs sid: the session whose turn it is")
+    if name and sid:
+        raise ValueError("give name or sid, not both: name is read in the sessions index, sid in the ledger")
+    if not sid:
+        return flow(port, str(name), int(count))
+    mem = rules.memory(port)
+    try:
+        return BRIEF, _held(port, mem, sid, int(count), int(turn))
+    finally:
+        if mem:
+            mem.close()
+
+
 def resume(port: PlanStore, sid: str = "", count: int = TURNS, turn: int = 0, name: str = "") -> str:
-    """The next move of sessions.resume (the module's flow), or the brief.
+    """The words of answer: the next move of sessions.resume, or the brief.
 
     Args:
         port: the ledger port.
@@ -204,17 +257,23 @@ def resume(port: PlanStore, sid: str = "", count: int = TURNS, turn: int = 0, na
     Raises:
         ValueError: a bad argument, or a session or turn that is not held.
     """
-    if not 1 <= int(count) <= export.WINDOW:
-        raise ValueError(f"turns is 1 to {export.WINDOW}")
-    if turn and not sid:
-        raise ValueError("turn needs sid: the session whose turn it is")
-    if name and sid:
-        raise ValueError("give name or sid, not both: name is read in the sessions index, sid in the ledger")
+    return answer(port, sid, count, turn, name)[1]
+
+
+def flow(port: PlanStore, name: str = "", count: int = TURNS) -> tuple[str, str]:
+    """Where a load from the store stands now: by name (the sessions index), or the newest other session.
+
+    Args:
+        port: the ledger port.
+        name: a session's name in the sessions index; "" for the newest other session in the store.
+        count: how many of its last turns the brief gives.
+
+    Returns:
+        (MOVE, the one Drive call to make), (BRIEF, the brief) or (END, why nothing can be loaded).
+    """
     mem = rules.memory(port)
     try:
-        if name:
-            return _named(port, mem, str(name).strip(), int(count))
-        return (_held(port, mem, sid, int(count), int(turn)) if sid else _newest(port, mem, int(count)))
+        return _named(port, mem, name.strip(), int(count)) if name.strip() else _newest(port, mem, int(count))
     finally:
         if mem:
             mem.close()
@@ -236,28 +295,28 @@ def _held(port: PlanStore, mem: Optional[sqlite3.Connection], sid: str, count: i
     return port.read(look) or ""
 
 
-def _newest(port: PlanStore, mem: Optional[sqlite3.Connection], count: int) -> str:
+def _newest(port: PlanStore, mem: Optional[sqlite3.Connection], count: int) -> tuple[str, str]:
     """The flow with no sid: search, download, or the brief of the newest other session."""
     if not store.folder():
-        return "No store folder is set (HARNESS_DRIVE_FOLDER), so no other session's copy can be found."
+        return END, "No store folder is set (HARNESS_DRIVE_FOLDER), so no other session's copy can be found."
     shown = storeplans.newest_copies(port, int(time.time() * 1000) - FRESH_MS)
     if shown is None:
-        return (f"Search the store's newest ledger copies: {search_call()}. The harness keeps what it shows, in order; "
-                "then run sessions.resume again.")
+        return MOVE, (f"Search the store's newest ledger copies: {search_call()}. The harness keeps what it shows, in "
+                      f"order.{again()}")
     copy = pick(port, shown)
     if not copy:
-        return "The store's newest copies are all this session's or a child's: no other session to resume."
+        return END, "The store's newest copies are all this session's or a child's: no other session to resume."
     sid = session_of_copy(mem, copy["title"]) if mem else ""
     if not sid:
-        fetch.expect(Path(port.path).parent, [{"fileId": copy["id"], "child": "resume", "title": copy["title"]}])
-        return (f"The newest other session's copy is {copy['title']}: download_file_content "
-                f"{json.dumps({'fileId': copy['id']})}; the hook joins it into the memory; then run sessions.resume "
-                "again.")
+        fetch.expect(Path(port.path).parent, [{"fileId": copy["id"], "child": CHILD, "title": copy["title"]}])
+        return MOVE, (f"The newest other session's copy is {copy['title']}: download_file_content "
+                      f"{json.dumps({'fileId': copy['id']})}; the hook joins it into the memory and adds the brief to "
+                      f"that answer.{again()}")
 
     def look(con: sqlite3.Connection) -> str:
         """The brief, read on the ledger's connection and the memory."""
         return brief([con, mem], sid, count, f", read from the store's copy {copy['title']}")
-    return port.read(look) or ""
+    return BRIEF, port.read(look) or ""
 
 
 def folder_call(folder: str) -> str:
@@ -273,36 +332,37 @@ def row_of(rows: list[tuple[str, str]], name: str) -> Optional[tuple[str, str]]:
                                                                  None)
 
 
-def _named(port: PlanStore, mem: Optional[sqlite3.Connection], name: str, count: int) -> str:
+def _named(port: PlanStore, mem: Optional[sqlite3.Connection], name: str, count: int) -> tuple[str, str]:
     """The flow with name: the index, the row's folder, its newest copy, the brief (no store-wide search)."""
     if not store.folder():
-        return "No store folder is set (HARNESS_DRIVE_FOLDER), so no sessions index can be read."
+        return END, "No store folder is set (HARNESS_DRIVE_FOLDER), so no sessions index can be read."
     step, newest = index.read_move(port)
     if step != "ready":
-        return f"{index.words(port, '', step, newest)} Then run sessions.resume {{\"name\": \"{name}\"}} again."
+        return MOVE, index.words(port, "", step, newest) + again(name)
     rows = (index.rows_of(port, newest) or []) if newest else []
     if not newest or not rows:
-        return ("The store holds no sessions index yet (sessions.csv), so no session can be found by name: run "
-                "sessions.resume with no name for the newest other session.")
+        return END, ("The store holds no sessions index yet (sessions.csv), so no session can be found by name: run "
+                     "sessions.resume with no name for the newest other session.")
     row = row_of(rows, name)
     if not row:
-        return (f"No session is named {name} in the sessions index. It names: {', '.join(n for n, _ in rows)}. Ask the "
-                "user which one; never guess.")
+        return END, (f"No session is named {name} in the sessions index. It names: {', '.join(n for n, _ in rows)}. "
+                     "Ask the user which one; never guess.")
     shown = storeplans.newest_copies(port, int(time.time() * 1000) - FRESH_MS, row[1])
     if not shown:
-        return (f"{row[0]} is the folder {index.LINK.format(row[1])}. List its copies, newest first: "
-                f"{folder_call(row[1])}; the harness keeps what it shows; then run sessions.resume again (a folder "
-                "that shows no copy holds none yet).")
+        return MOVE, (f"{row[0]} is the folder {index.LINK.format(row[1])}. List its copies, newest first: "
+                      f"{folder_call(row[1])}; the harness keeps what it shows (a folder that shows no copy holds none "
+                      f"yet: then nothing can be loaded; tell the user).{again(row[0])}")
     copy = shown[0]
     sid = (port.read(lambda con: session_of_copy(con, copy["title"])) or "") or \
         (session_of_copy(mem, copy["title"]) if mem else "")  # the ledger holds the records of its own copies
     if not sid:
-        fetch.expect(Path(port.path).parent, [{"fileId": copy["id"], "child": "resume", "title": copy["title"]}])
-        return (f"{row[0]}'s newest copy is {copy['title']}: download_file_content {json.dumps({'fileId': copy['id']})}; "
-                f"the hook joins it into the memory; then run sessions.resume {{\"name\": \"{row[0]}\"}} again.")
+        fetch.expect(Path(port.path).parent, [{"fileId": copy["id"], "child": CHILD, "title": copy["title"]}])
+        return MOVE, (f"{row[0]}'s newest copy is {copy['title']}: download_file_content "
+                      f"{json.dumps({'fileId': copy['id']})}; the hook joins it into the memory and adds the brief to "
+                      f"that answer.{again(row[0])}")
 
     def look(con: sqlite3.Connection) -> str:
         """The brief, read on the ledger's connection and the memory."""
         return brief([con] + ([mem] if mem else []), sid, count, f", named {row[0]} in the sessions index, read from "
                      f"its copy {copy['title']}")
-    return port.read(look) or ""
+    return BRIEF, port.read(look) or ""
