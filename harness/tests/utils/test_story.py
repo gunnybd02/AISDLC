@@ -18,7 +18,7 @@ from harness.utils.plan.approval import approvals
 from harness.tests import tree
 from harness.tests.e2e import copy_tree
 
-ROOT = "1zYO2PjIXKTvO06DYcK-y_izEMnEVMh0G"
+ROOT = "fakestoreroot000000001"
 
 
 class StoryBase(unittest.TestCase):
