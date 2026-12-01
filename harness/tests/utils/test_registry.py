@@ -37,7 +37,7 @@ class RegistryTest(unittest.TestCase):
     def test_p152_ac1_schema_version_3_adds_the_table_of_sessions(self):
         """p152.registry.ac1: AC1: schema version 3 adds one table of sessions: id, host, role, parent, plan, model, state,
         first and last seen, cost."""
-        self.assertEqual(db.latest(), 3)
+        self.assertGreaterEqual(db.latest(), 3)  # plan 212 added version 4
         added = [s for s in db.blocks()[3] if s.startswith("CREATE TABLE")]
         self.assertEqual(len(added), 1)
         con = sqlite3.connect(":memory:")
@@ -116,8 +116,8 @@ class RegistryTest(unittest.TestCase):
             con.execute(sql)
         con.execute("INSERT INTO pl_logs (uid, body, at) VALUES ('a', 'x', 1)")
         con.execute("INSERT INTO sessions (sid, started_at, last_at) VALUES ('s1', 1, 2)")
-        self.assertEqual(upgrade(con), (2, 3))
-        self.assertEqual(db.version_of(con), 3)
+        self.assertEqual(upgrade(con), (2, db.latest()))  # to version 3, and on to the latest (plan 212: 4)
+        self.assertEqual(db.version_of(con), db.latest())
         self.assertEqual(con.execute("SELECT count(*) FROM pl_logs WHERE uid = 'a'").fetchone()[0], 1)
         self.assertEqual(con.execute("SELECT sid FROM sessions").fetchall(), [("s1",)])
         self.assertEqual(con.execute("SELECT count(*) FROM pl_sessions").fetchone()[0], 0)
@@ -126,6 +126,26 @@ class RegistryTest(unittest.TestCase):
         for rel in ("harness/utils/ledger/schema.sql", "harness/utils/sessions/registry.py", "harness/mcp/actions/sessions.py",
                     "harness/assemble/engine/runner.py", "harness/utils/ledger/join.py", "harness/nets/layout.json"):
             self.assertLessEqual(len((CODE_DIR / rel).read_text(encoding="utf-8").splitlines()), 400, rel)
+
+    def test_p212_schema_version_4_adds_the_replies_and_an_older_ledger_keeps_every_row(self):
+        """s1.registry.schema-four: the latest schema version is 4, which adds pl_replies, and a version 3 ledger
+        upgrades to it with every row kept."""
+        self.assertEqual(db.latest(), 4)
+        self.assertEqual([s.split(" (")[0] for s in db.blocks()[4]],
+                         ["CREATE TABLE pl_replies", "CREATE INDEX pl_replies_turn ON pl_replies"])
+        con = sqlite3.connect(tree(self, {}) / "v3.db", isolation_level=None)
+        self.addCleanup(con.close)
+        for sql in db.statements(3):
+            con.execute(sql)
+        con.execute("INSERT INTO pl_sessions (sid, first_at, last_at) VALUES ('s1', 1, 2)")
+        con.execute("INSERT INTO pl_prompts (sid, n, text, chars, cut, from_peer, source, uuid, at) VALUES "
+                    "('s1', 1, 'hi', 2, 0, 0, 'live', '', 3)")
+        self.assertEqual(upgrade(con), (3, 4))
+        self.assertEqual(con.execute("SELECT sid FROM pl_sessions").fetchall(), [("s1",)])
+        self.assertEqual(con.execute("SELECT text FROM pl_prompts").fetchall(), [("hi",)])
+        self.assertEqual([r[1] for r in con.execute("PRAGMA table_info(pl_replies)")],
+                         ["uid", "sid", "n", "text", "chars", "cut", "at"])
+        self.assertNotEqual(db.pinned(3), db.pinned(4))
 
 
 class PlatformWordsTest(unittest.TestCase):
