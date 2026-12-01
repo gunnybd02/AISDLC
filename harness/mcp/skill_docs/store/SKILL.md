@@ -32,6 +32,9 @@ only when that is not set up or fails.
 
 - A session's first copy is asked at once, so the session is in the store and the sessions index from its first
   reply. A plan's close copy, a copy after a push and a save the user asks for are at once too.
+- The pace counts from the newest copy in the session's own folder (plan 221): a plan's close copy goes to the plan's
+  folder and does not restart it. After a plan's close copy the next turn's end asks one session copy at once, even
+  with no new work, so a session loaded by name is current: one more upload per finished plan.
 - With a pace above 1, the replies since the last backup are in no copy until the next one. When the user asks to
   save, or says they leave: `run("ledger", "export", {"reason": "manual"})`, and upload it as answered.
 - `run("ledger", "store_status", {})` shows the pace and whether the harness's own upload is set up.
@@ -193,7 +196,8 @@ Drive gives no lock through the connector and the store only grows, so two sessi
 
 Never tidy one of these by hand with a change, a move or a trash. The limits that stay: a session that ends before its
 look at the index can stay out of it until it runs again (its copies stay in its folder); a load by name reads the
-newest copy in the session's own folder, so turns typed since its last backup are not in the store yet.
+newest copy in the session's own folder, so turns typed since its last backup are not in the store yet (at most the
+pace's turns: a plan's close is followed by a session copy, plan 221).
 
 ## Copies of an orchestra run
 A child's copies are `child-...` files in its own folder; the folder tells whose they are. A Drive search, name
