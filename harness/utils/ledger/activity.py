@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 PROMPT_MOST = 65536
 PEER = "<cross-session-message"  # how the host wraps a message another session sent
 NOTICE = "<task-notification>"  # how the host wraps a system notification: never the user's own words
+AGENT, RESTART = "<agent-message ", "This session's worker process was restarted"  # a subagent's report; the host's
 PEER_MESSAGE = re.compile(r'<cross-session-message from-session="([^"]*)">(.*?)</cross-session-message>', re.S)
 NOTIFICATIONS = "ReadNotifications"  # the tool whose answer holds the messages of other sessions
 HARNESS = "mcp__harness__"  # the prefix Claude Code gives the harness's own tools
@@ -105,15 +106,16 @@ def prompt(con: sqlite3.Connection, sid: str, n: int, text: str) -> None:
 
 
 def from_others(text: str) -> bool:
-    """Whether a prompt is not the user's own words: a system notification, or a message another session sent.
+    """Whether a prompt is not the user's own words: a system notification, a message another session sent, a
+    subagent's report or the host's worker-restart notice (plan 213).
 
     Args:
         text: the prompt as the hook got it.
 
     Returns:
-        True when it starts with the host's notification wrapper or holds the wrapper of a peer's message.
+        True when it starts with the notification or report wrapper or the restart notice, or holds a peer's wrapper.
     """
-    return str(text).lstrip().startswith(NOTICE) or PEER in str(text)
+    return str(text).lstrip().startswith((NOTICE, AGENT, RESTART)) or PEER in str(text)
 
 
 def peers(con: sqlite3.Connection, event: Event) -> int:

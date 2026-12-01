@@ -85,6 +85,17 @@ class ActivityTest(unittest.TestCase):
         self.assertEqual(self.rows("SELECT n, from_peer FROM pl_prompts ORDER BY n"), [(1, 0), (2, 1), (3, 1)])
         self.assertFalse(activity.from_others("a sentence that names <task-notification> later"))
 
+    def test_s1_a_helpers_report_or_the_restart_notice_is_not_the_users_words(self):
+        """s1.activity.helper-reports (plan 213): a helper's report and the worker-restart notice are stored with
+        from_peer 1; the user's attached quote stays theirs."""
+        report = '<agent-message from="ad6e7c5ec99268278">\n[Subagent hand-back] The text below is the final report'
+        restart = "This session's worker process was restarted. If your previous turn was already complete, wait."
+        quote = "<!-- attach -->\n> 3. The child's own plan\n\nwhat it actually?"
+        for text in (report, restart, quote, "  " + report):
+            self.run_event("UserPromptSubmit", tool_input={"prompt": text})
+        self.assertEqual(self.rows("SELECT n, from_peer FROM pl_prompts ORDER BY n"), [(1, 1), (2, 1), (3, 0), (4, 1)])
+        self.assertFalse(activity.from_others("my words name <agent-message later"))
+
     def test_a_peers_message_is_recorded_where_it_arrives_with_sender_and_size(self):
         answer = ('--- Notification 1 of 2 ---\n<cross-session-message from-session="session_a">\n  the report\n'
                   '</cross-session-message>\n--- Notification 2 of 2 ---\n<cross-session-message from-session="session_b">'
