@@ -13,7 +13,7 @@ PINNED = {
     "ledger.usage_backfill": WRITE, "ledger.annotate": WRITE, "ledger.chain_check": READ, "ledger.join": WRITE,
     "ledger.rejoin": WRITE,
     "sessions.list": READ, "sessions.start": WRITE, "sessions.message": WRITE, "sessions.handover": WRITE,
-    "sessions.close": WRITE,
+    "sessions.close": WRITE, "sessions.rule": WRITE,  # plan 212
     "report.mr_cost": WRITE,
     "report.children": WRITE,
     "maint.grant": READ, "maint.status": READ,
