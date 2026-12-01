@@ -33,6 +33,17 @@ class HandoverResumeTest(unittest.TestCase):
                 self.assertIn(part, row)
         self.assertIn("the resume mode (plan 212, row #395)", " ".join(what_comes_next(text).split()))
 
+    def test_s3_docs_resume_fixes(self):
+        """s3.docs.resume-fixes (plan 213): the handover has this plan's row with both fixes."""
+        text = read_handover()
+        row = text[text.index("| #396 | Plan 213"):].split("\n")[0]
+        for part in ("`activity.from_others` now marks both", "the brief skips the old rows by their text",
+                     "`replies.read_session` reads only the newest-modified transcript"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 213 fixed the two faults its live checks found (row #396). Next: takeover.",
+                      " ".join(what_comes_next(text).split()))
+
 
 if __name__ == "__main__":
     unittest.main()
