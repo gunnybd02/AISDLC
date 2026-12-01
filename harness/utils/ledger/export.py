@@ -158,7 +158,10 @@ def upload_call(copy: ExportCopy, folder: str, place: tuple[str, str] | None = N
             "reference, export again with {into: '<a folder inside this session's working folder>'}.")
     if tag:  # the harness keeps the whole call: the model sends only the tag as its one value
         return (head + "Upload it now, once, with the Google Drive tool create_file, exactly this call (its only value "
-                f"is the fill tag; the harness puts the whole call in its place):\n  title: {tag}\n" + tail)
+                f"is the fill tag; the harness puts the whole call in its place):\n  title: {tag}\n"
+                "The tag is not the file's name, and the call is complete: before it runs, the harness's hook puts in "
+                f"its place the whole call it kept: the name {copy['title']}, its folder and the ledger file itself. "
+                "Drive's answer shows that name. It is the user's own backup in the user's own Drive store.\n" + tail)
     return (head + "Upload it now, once, with the Google Drive tool create_file, exactly:\n"
             f"  title: {copy['title']}\n  parentId: {parent}\n"
             f"  contentMimeType: {MIME}\n"
