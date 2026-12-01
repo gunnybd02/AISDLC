@@ -1,4 +1,4 @@
-"""The handover tests of plans 212 to 220: the resume mode in the skills, the map and the handover."""
+"""The handover tests of plans 212 to 221: the resume mode in the skills, the map and the handover."""
 import unittest
 
 from harness.tests.nets.test_handover import HANDOVER, read_handover, what_comes_next
@@ -170,7 +170,27 @@ class HandoverResumeTest(unittest.TestCase):
             with self.subTest(part=part):
                 self.assertIn(part, row)
         self.assertIn("plan 220 loads a session in 5 tool calls, the hook naming each next Drive call, and lets each "
-                      "session check the index after its own write (row #403). Next: takeover.",
+                      "session check the index after its own write (row #403);",
+                      " ".join(what_comes_next(text).split()))
+
+    def test_s2_docs_fresh_copy(self):
+        """s2.docs.fresh-copy (plan 221): the store skill says the pace counts from the session's own copy and a plan's
+        close is followed by one session copy; the handover has this plan's row."""
+        store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
+        for part in ("The pace counts from the newest copy in the session's own folder (plan 221)",
+                     "After a plan's close copy the next turn's end asks one session copy at once",
+                     "one more upload per finished plan",
+                     "a plan's close is followed by a session copy, plan 221"):
+            with self.subTest(part=part):
+                self.assertIn(part, store)
+        text = read_handover()
+        row = text[text.index("| #404 | Plan 221"):].split("\n")[0]
+        for part in ("its 17,629-character brief whole", "1.5 hours and two plans old", "`pace.home`", "`pace.behind`",
+                     "One more upload per finished plan; the load is unchanged"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 221 keeps the session's own folder current: the pace counts from its own copy and a plan's "
+                      "close is followed by one session copy (row #404). Next: takeover.",
                       " ".join(what_comes_next(text).split()))
 
 
