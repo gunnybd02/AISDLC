@@ -78,7 +78,21 @@ class HandoverResumeTest(unittest.TestCase):
             with self.subTest(part=part):
                 self.assertIn(part, row)
         self.assertIn("plan 215 lets a session find the index it just wrote and took the real Drive ids out of the "
-                      "tests (row #398). Next: takeover.", " ".join(what_comes_next(text).split()))
+                      "tests (row #398);", " ".join(what_comes_next(text).split()))
+
+    def test_s3_docs_folder_fix(self):
+        """s3.docs.folder-fix (plan 216): the handover has this plan's row; the store skill says the oldest same-name
+        folder counts."""
+        store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
+        self.assertIn("of two with one name, the oldest counts (plan 216)", store)
+        text = read_handover()
+        row = text[text.index("| #399 | Plan 216"):].split("\n")[0]
+        for part in ("Drive's `title =` matches words", "keeps, of same-name folders, the oldest (createdTime)",
+                     "`text/csv` files only, up to 10", "The second folder stays"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 216 made the store's folder and index searches exact, after a second sessions folder was "
+                      "made (row #399). Next: takeover.", " ".join(what_comes_next(text).split()))
 
 
 if __name__ == "__main__":
