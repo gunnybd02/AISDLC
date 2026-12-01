@@ -13,11 +13,13 @@ A commit does not upload. A copy is due at a checkpoint:
 |---|---|---|
 | after a push or a merge request | the answer ends with a line that starts with `Store:` | `push` |
 | a plan is closed | you closed it (`plan_close`, or the last `step_done` of a plan) | `plan-close` |
-| the end of a turn is held | the turn does not end: `store.unsaved` (commits, plan events or pushes are in no copy) | `turn-end` |
+| the end of a turn is held | the turn does not end: `store.unsaved` (commits, plan events, pushes or turns the user typed are in no copy) | `turn-end` |
 | the user asks to save or back up | their words | `manual` |
 | a child of an orchestra run hands back | its handback answer says so | `handback` |
 
-One upload covers everything before it: at most one per checkpoint, never one per commit.
+One upload covers everything before it: at most one per checkpoint, never one per commit. Since plan 212 a turn the
+user typed counts too, so each such turn ends with one copy, which holds that turn's final reply (`pl_replies`):
+`sessions.resume` in a later session loads it.
 
 ## Steps
 1. `run("ledger", "export", {"reason": "<reason>"})`. The harness keeps the copy's record in the ledger, copies the
@@ -83,7 +85,9 @@ A copy holds only part of the ledger, so it stays small however long a session r
 A copy the store holds that this ledger did not make (a child's, seen by the parent) never counts. So each row is in
 one copy, except that a plan's later copies repeat its earlier ones (its newest copy is its whole content).
 The store's own rows (the ledger's id, the copies' records) are in every copy, and its record says `since` (the time
-the slice starts). Tables with no time column stay whole. To read a whole session, join its copies:
+the slice starts). Every copy also keeps the resume set however old (plan 212): the last 20 turns the user typed of
+each session with the final replies, the user's standing rules, each session's newest ticket and its model; so the
+newest copy alone is enough for `sessions.resume`. Tables with no time column stay whole. To read a whole session, join its copies:
 `run("ledger", "join", {"files": [...]})` takes each row once. Every ledger numbers its plans from 1: the join gives
 each copy's plan a memory id of its own and its rows follow it (plan 179). To start the memory again (copies joined
 before plan 179 lost their plans): search the store (`title contains 'child-' and '<store folder>' in ancestors`),
