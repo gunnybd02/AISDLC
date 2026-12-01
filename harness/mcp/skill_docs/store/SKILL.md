@@ -47,14 +47,21 @@ only when that is not set up or fails.
 ## Set up the harness's own upload (plans 222, 223)
 All the Google-script code is in `harness/ggdrive/`: `loader.gs` (the one part pasted into Google), `upload.gs` (the
 logic, which the loader reads from GitHub) and `stub.js` (the stand-in of Google the tests run in node). The user does
-this once, in the Google account that owns the store (about 5 minutes); no Google Cloud console.
-1. At script.google.com: New project. Replace its code with `harness/ggdrive/loader.gs` (in the AISDLC repository,
-   or `~/.harness/harness/ggdrive/loader.gs`), and save.
+this once, in the Google account that owns the store (about 5 minutes); no Google Cloud console. Two ways (plan 225):
+
+| Paste | GitHub | Permissions | A later change of upload.gs |
+|---|---|---|---|
+| `upload.gs` itself | not needed | full Drive | pasted again, a new version |
+| `loader.gs` | read from main, the owner's merges only | full Drive and the external service | arrives by itself |
+
+1. At script.google.com: New project. Replace its code with `harness/ggdrive/upload.gs` or `harness/ggdrive/loader.gs`
+   (in the AISDLC repository, or under `~/.harness/harness/ggdrive/`), and save.
 2. Project Settings, Script Properties: `STORE_FOLDER` = the store folder's id (the environment's
    `HARNESS_DRIVE_FOLDER`), and `KEY` = a long word of the user's own.
 3. Deploy, New deployment, type Web app: Execute as Me, Who has access Anyone. Allow it: Google says the app is not
-   verified (Advanced, then go on: it is the user's own script). Copy the Web app URL (it ends `/exec`); opened in a
-   browser it answers `AISDLC store upload: ready`.
+   verified (Advanced, then go on: it is the user's own script). Its permission screen has boxes: tick Select all; it
+   must show Drive see, edit, create and delete (read-only Drive fails every upload). Copy the Web app URL (it ends
+   `/exec`); opened in a browser it answers `AISDLC store upload: ready`.
 4. In the environment's settings, never in the chat: `HARNESS_STORE_UPLOAD_URL` = that URL and
    `HARNESS_STORE_UPLOAD_KEY` = the same word. They reach sessions started after.
 5. A limited network must allow `script.google.com` and `script.googleusercontent.com`: the session proposes them
