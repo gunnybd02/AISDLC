@@ -99,7 +99,8 @@ def scope_path(ticket: Optional[Ticket], reason: str, repo: str = "", sid: str =
         return "child", ([str(n) for n in path] if isinstance(path, list) and path else [project])
     if plan and reason == "plan-close" and run_path(plan):
         return ("parent" if plan.get("children") else "plan"), run_path(plan)
-    return "session", [project, "sessions", names.folder(sid)]
+    return "session", [project_of(repo), "sessions", names.folder(sid)]  # the working folder's project, not a plan's:
+    # one session has one folder, whatever repository its plans work in
 
 
 def newest_copy(port: PlanStore, before: Optional[int] = None) -> int:

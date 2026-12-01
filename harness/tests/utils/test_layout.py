@@ -54,9 +54,9 @@ class CopiesTest(unittest.TestCase):
         parent = {**open_, "plan": {**plan, "children": [{"name": "api"}]}}
         with mock.patch.dict("os.environ", {"CLAUDE_CODE_REMOTE_SESSION_ID": ""}):
             for reason in ("turn-end", "push", "manual"):
-                with self.subTest(reason=reason):
-                    self.assertEqual(layout.scope_path(open_, reason, "", "s1"), ("session", ["harness", "sessions", "s1"]))
-                    self.assertEqual(layout.scope_path(parent, reason, "", "s1")[1], ["harness", "sessions", "s1"])
+                with self.subTest(reason=reason):  # the working folder's project (AISDLC here), not the plan's
+                    self.assertEqual(layout.scope_path(open_, reason, REPO, "s1"), ("session", ["AISDLC", "sessions", "s1"]))
+                    self.assertEqual(layout.scope_path(parent, reason, REPO, "s1")[1], ["AISDLC", "sessions", "s1"])
             self.assertEqual(layout.scope_path(open_, "plan-close", "", "s1"), ("plan", ["harness", "P85-t"]))
             self.assertEqual(layout.scope_path({**parent, "state": "closed"}, "plan-close", "", "s1"),
                              ("parent", ["harness", "P85-t"]))
