@@ -174,7 +174,26 @@ before it writes, so the rows of other sessions stay. While this session's row (
 newest index, the hook names the next move once after each Drive or `get_session` answer, and a turn's end is held
 once for it: `get_session` once, the index search, its download (the hook reads the rows; the model sees one line),
 then `create_file` with one fill tag (the hook fills the merged index). A child session writes no row: its parent
-does. `run("sessions", "resume", {"name"})` reads it (`guide("work", "skills")`).
+does. `run("sessions", "resume", {"name"})` reads it (`guide("work", "skills")`). From 2 minutes after its own write a
+session looks once at the newest index (plan 220): the hook names that one search with the next Drive answer, and a
+turn's end is held for it only when none came for 30 minutes. Make it; the hook names more only when another session
+wrote meanwhile.
+
+## When two sessions upload at once (plan 220)
+Drive gives no lock through the connector and the store only grows, so two sessions can cross. What each race leaves:
+
+| Race | What it leaves | What the harness does |
+|---|---|---|
+| Two sessions add a `sessions.csv` from the same older one | the newest lacks the other's rows | each session looks once at the newest index 2 minutes after its own write and adds its rows again |
+| Two sessions of one app title | one row name | the newest write keeps the name; the other never writes it again, so they do not write in turns |
+| Two sessions make a folder of one name | two folders | every later find takes the oldest (plans 216, 217); the other stays |
+| A copy is sent twice (a call repeated; the harness's own upload answered late) | two files of one name | nothing: the join takes a copy once, by its hash |
+| A session is loaded while it uploads | the load reads the copy before | load it again for the newer one |
+| Two sessions plan at once | one plan number twice | the desk id never clashes |
+
+Never tidy one of these by hand with a change, a move or a trash. The limits that stay: a session that ends before its
+look at the index can stay out of it until it runs again (its copies stay in its folder); a load by name reads the
+newest copy in the session's own folder, so turns typed since its last backup are not in the store yet.
 
 ## Copies of an orchestra run
 A child's copies are `child-...` files in its own folder; the folder tells whose they are. A Drive search, name
