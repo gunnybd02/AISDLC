@@ -132,6 +132,30 @@ def send(body: dict[str, Any]) -> dict[str, Any]:
     return answer
 
 
+def index_call(rows: list[tuple[str, str]]) -> tuple[str, list[tuple[str, str]]]:
+    """Send this session's rows of the session list to the script, or read the list with no rows (plan 223): the script
+    merges them into the one sessions.csv at the store's top, in place, under its lock.
+
+    Args:
+        rows: (name, folder id) of the rows to keep; [] to read only.
+
+    Returns:
+        (the sessions.csv file's Drive id, "" when the store holds none; the rows it holds now, in order).
+
+    Raises:
+        AutoError: the address failed (send), or its answer holds no session list (a script older than plan 223
+            answers that the body is no ledger copy).
+    """
+    answer = send({"action": "index", "rows": [[str(n), str(f)] for n, f in rows]})
+    held, file = answer.get("rows"), answer.get("file") if isinstance(answer.get("file"), dict) else {}
+    if not isinstance(held, list) or not all(isinstance(r, list) and len(r) == 2 for r in held):
+        raise AutoError("the upload address's answer holds no session list")
+    fid = str(file.get("id") or "")
+    if rows and not fid:
+        raise AutoError("the upload address kept no session list")
+    return fid, [(str(n), str(f)) for n, f in held]
+
+
 def upload(port: PlanStore, sid: str, tag: str, cwd: str) -> None:
     """Send the copy behind a kept upload call (utils/forge/fill.py) by the harness itself, and keep the answer as the
     hook keeps a model's upload: the store holds the copy, and each folder of its path is known.

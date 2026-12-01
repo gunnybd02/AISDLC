@@ -20,6 +20,7 @@ from harness.assemble.engine.ports import LedgerPort, PlanState
 from harness.tests import tree
 from harness.utils.contracts import Event
 from harness.utils.ledger import auto, copies, layout, pace, store
+from harness.utils.sessions import index
 
 ROOT = "fakestoreroot000000001"  # a made-up store id: no real Drive id in the repository
 
@@ -242,6 +243,53 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual((answer["ok"], answer["file"]["title"], answer["file"]["fileSize"]),
                          (True, good["name"], str(len(data))))
         self.assertEqual([f["name"] for f in self.drive()["files"].values()], [good["name"]])
+
+    def csv(self, fid, rows, updated, name="sessions.csv"):
+        """A sessions.csv at the store's top, as the model's create call left it."""
+        text = index.render(rows)
+        self.state["files"][fid] = {"name": name, "parent": ROOT, "size": len(text), "mime": "text/csv",
+                                    "content": text, "updated": updated}
+        (self.dir / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
+
+    def test_s2_the_script_keeps_one_sessions_csv_in_place(self):
+        """s2.upload.index-in-place: a read gives the newest sessions.csv's rows; rows sent are merged into that same
+        file in place (a name's newest address wins, the others stay, the older file untouched); the same rows again
+        change nothing; no new file is made."""
+        self.csv("idxold0000001", [("OLD", "old00000001")], "2026-12-01T05:25:00Z")
+        newest = [("OLD", "old00000001"), ("AHN", "ahn00000001")]
+        self.csv("idxnew0000002", newest, "2026-12-01T15:06:00Z")
+        self.assertEqual(auto.index_call([]), ("idxnew0000002", newest))
+        self.assertEqual(self.drive()["files"]["idxnew0000002"]["updated"], "2026-12-01T15:06:00Z")  # a read changes nothing
+        self.assertEqual(auto.index_call([("Hello", "hel00000001")]), ("idxnew0000002", newest + [("Hello", "hel00000001")]))
+        moved = auto.index_call([("AHN", "ahn00000002")])[1]
+        self.assertEqual(moved, [("OLD", "old00000001"), ("AHN", "ahn00000002"), ("Hello", "hel00000001")])
+        drive = self.drive()
+        self.assertEqual(sorted(drive["files"]), ["idxnew0000002", "idxold0000001"])  # one file changed, none added
+        self.assertEqual(drive["files"]["idxnew0000002"]["content"], index.render(moved))
+        self.assertEqual(drive["files"]["idxold0000001"]["content"], index.render([("OLD", "old00000001")]))
+        stamp = drive["files"]["idxnew0000002"]["updated"]
+        self.assertEqual(auto.index_call([("AHN", "ahn00000002")])[1], moved)
+        self.assertEqual((self.drive()["files"]["idxnew0000002"]["updated"], self.drive()["locks"]), (stamp, 0))
+
+    def test_s2_the_script_makes_the_list_when_none_and_refuses_bad_rows(self):
+        """s2.upload.index-in-place: with no sessions.csv a read gives none and a write makes one at the store's top;
+        rows that are not [a plain name, a folder id], or too many, are refused and nothing is written."""
+        self.assertEqual(auto.index_call([]), ("", []))
+        for rows, why in (([("a,b", "ahn00000001")], "a row is not [a plain name, a folder id]"),
+                          ([("AHN", "not an id")], "a row is not [a plain name, a folder id]"),
+                          ([("session", "ahn00000001")], "a row is not [a plain name, a folder id]"),
+                          ([(" AHN", "ahn00000001")], "a row is not [a plain name, a folder id]"),
+                          ([(f"S{n}", "ahn00000001") for n in range(201)], "rows is a list of at most 200")):
+            with self.subTest(why=why):
+                with self.assertRaises(auto.AutoError) as said:
+                    auto.index_call(rows)
+                self.assertEqual(str(said.exception), f"the upload address refused: {why}")
+        self.assertEqual(self.drive()["files"], {})
+        fid, rows = auto.index_call([("AHN", "ahn00000001")])
+        ((made, file),) = self.drive()["files"].items()
+        self.assertEqual((fid, rows), (made, [("AHN", "ahn00000001")]))
+        self.assertEqual((file["name"], file["parent"], file["mime"]), ("sessions.csv", ROOT, "text/csv"))
+        self.assertEqual(file["content"], index.render(rows))
 
 
 class LoaderTest(ScriptTest):
