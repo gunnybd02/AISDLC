@@ -1,4 +1,4 @@
-"""The handover tests of plans 212 to 221: the resume mode in the skills, the map and the handover."""
+"""The handover tests of plans 212 to 222: the resume mode in the skills, the map and the handover."""
 import unittest
 
 from harness.tests.nets.test_handover import HANDOVER, read_handover, what_comes_next
@@ -190,8 +190,27 @@ class HandoverResumeTest(unittest.TestCase):
             with self.subTest(part=part):
                 self.assertIn(part, row)
         self.assertIn("plan 221 keeps the session's own folder current: the pace counts from its own copy and a plan's "
-                      "close is followed by one session copy (row #404). Next: takeover.",
-                      " ".join(what_comes_next(text).split()))
+                      "close is followed by one session copy (row #404);", " ".join(what_comes_next(text).split()))
+
+    def test_s2_docs_upload_script(self):
+        """s2.docs.upload-script (plan 222): the store skill gives the script's setup steps and where its URL and word
+        go; the handover has this plan's row."""
+        store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
+        for part in ("## Set up the harness's own upload (plan 222)", "`harness/utils/ledger/upload.gs`",
+                     "`STORE_FOLDER` = the store folder's id", "Execute as Me, Who has access Anyone",
+                     "In the environment's settings, never in the chat: `HARNESS_STORE_UPLOAD_URL`",
+                     "`script.google.com` and `script.googleusercontent.com`",
+                     "it never reads, changes or deletes a file"):
+            with self.subTest(part=part):
+                self.assertIn(part, store)
+        text = read_handover()
+        row = text[text.index("| #405 | Plan 222"):].split("\n")[0]
+        for part in ("`harness/utils/ledger/upload.gs`", "under one lock", "It only adds files",
+                     "JavaScript because Apps Script runs nothing else", "runs the real script in node"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 222 adds the upload script the harness's own upload sends to, `upload.gs` (row #405). Next: "
+                      "takeover.", " ".join(what_comes_next(text).split()))
 
 
 if __name__ == "__main__":

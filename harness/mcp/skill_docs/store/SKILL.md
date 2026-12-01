@@ -42,7 +42,29 @@ only when that is not set up or fails.
   Its words say what the call sends: the copy's file (you may read it first), its name, and its store folder.
 - The address takes one JSON post `{key, name, path, mime, sha256, content}` (content: the file, base64) and answers
   in Drive's shape `{ok, file: {id, title, fileSize, parentId}, folders: [{id, title, mimeType, parentId}]}`, the top
-  folder first (`utils/ledger/auto.py`). Making one needs the user's Google account; none exists yet.
+  folder first (`utils/ledger/auto.py`). The script that answers it is `harness/utils/ledger/upload.gs` (plan 222).
+
+## Set up the harness's own upload (plan 222)
+The user does this once, in the Google account that owns the store (about 5 minutes); no Google Cloud console.
+1. At script.google.com: New project. Replace its code with `harness/utils/ledger/upload.gs` (in the AISDLC
+   repository, or `~/.harness/harness/utils/ledger/upload.gs`), and save.
+2. Project Settings, Script Properties: `STORE_FOLDER` = the store folder's id (the environment's
+   `HARNESS_DRIVE_FOLDER`), and `KEY` = a long word of the user's own.
+3. Deploy, New deployment, type Web app: Execute as Me, Who has access Anyone. Allow it: Google says the app is not
+   verified (Advanced, then go on: it is the user's own script). Copy the Web app URL (it ends `/exec`); opened in a
+   browser it answers `AISDLC store upload: ready`.
+4. In the environment's settings, never in the chat: `HARNESS_STORE_UPLOAD_URL` = that URL and
+   `HARNESS_STORE_UPLOAD_KEY` = the same word. They reach sessions started after.
+5. A limited network must allow `script.google.com` and `script.googleusercontent.com`: the session proposes them
+   (`update_environment`) and the user approves.
+6. Check: `run("ledger", "store_status", {})` says set up; at the next due backup the turn is not held, and the copy is
+   in the session's folder. A failure says why, and the model uploads as before.
+
+The script only adds ledger copies under the store folder (the oldest folder of a name, one lock per upload, so two
+sessions at once never make two folders of one name); it never reads, changes or deletes a file. Anyone who has both
+the URL and the word can add such files: keep them in the settings only. It sends the turn-end backups; plan-close
+copies, the sessions index and loads still use the model's Drive calls. A changed script: Deploy, Manage deployments,
+edit, New version (the URL stays).
 
 ## Steps
 1. `run("ledger", "export", {"reason": "<reason>"})`. The harness keeps the copy's record in the ledger, copies the
