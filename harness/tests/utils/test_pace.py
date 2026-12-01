@@ -1,14 +1,18 @@
 """Pace (plan 219, utils/ledger/pace.py): how often a turn's end asks for the ledger's backup. The pace is a number of
 typed turns: this machine's setting, else the environment's HARNESS_STORE_EVERY, else 1 (every turn, as before); a
-session's first copy is asked at once, then only each N typed turns; the turn-end hold of the port asks it."""
+session's first copy is asked at once, then only each N typed turns; the turn-end hold of the port asks it. The count
+starts at the newest copy in the session's own folder, and a plan's close copy is followed by one session copy (plan
+221), so a session loaded by name is current."""
+import json
 import os
+import re
 import unittest
 from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort, PlanState
 from harness.tests import tree
 from harness.utils.contracts import Event
-from harness.utils.ledger import pace, store
+from harness.utils.ledger import copies, layout, pace, store
 
 DRIVE = "mcp__Google_Drive__create_file"
 
@@ -33,6 +37,18 @@ class PaceTest(unittest.TestCase):
     def stored(self):
         """A copy of the ledger as it is now, made and held by the store."""
         record = store.begin(self.port, "s1", "turn-end")
+        store.uploaded(self.port, Event("PostToolUse", DRIVE, {"title": record["title"]}, "s1", "",
+                                         {"id": "1AbCdEfGhIjKlMnOp", "title": record["title"]}))
+
+    def named(self, scope, reason, upload=True):
+        """A copy with its Drive name (session-turn-..., plan-close-..., child-stop-...), held by the store or only
+        made."""
+        record = store.begin(self.port, "s1", reason, name=lambda seq, ms: layout.short_name(scope, reason, ms, seq))
+        if upload:
+            self.upload(record)
+        return record
+
+    def upload(self, record):
         store.uploaded(self.port, Event("PostToolUse", DRIVE, {"title": record["title"]}, "s1", "",
                                          {"id": "1AbCdEfGhIjKlMnOp", "title": record["title"]}))
 
@@ -91,6 +107,73 @@ class PaceTest(unittest.TestCase):
         self.typed()
         self.assertEqual(pace.due(self.port), store.owed(self.port))
         self.assertEqual(self.held(), ["1 commit(s)", "1 user turn(s)"])
+
+    def test_s1_a_plans_close_copy_does_not_restart_the_count(self):
+        """s1.pace.from-own-copy: the typed turns are counted from the newest stored copy in the session's own folder;
+        a plan's close copy between does not restart the count."""
+        pace.keep(self.port, "s1", 3)
+        self.typed()
+        self.named("session", "turn-end")
+        self.typed()
+        self.typed()
+        self.named("plan", "plan-close")  # the plan's folder holds it: the session's own folder is two turns behind
+        self.assertEqual((pace.home(self.port)["seq"], store.saved(self.port)["seq"]), (1, 2))
+        self.named("session", "turn-end", upload=False)  # the one copy asked after the close, never uploaded
+        self.assertEqual((pace.typed_since(self.port), pace.due(self.port)), (2, []))
+        self.typed()
+        self.assertEqual(pace.typed_since(self.port), 3)  # from the session's own copy, not from the close copy
+        self.assertEqual(pace.due(self.port), ["1 user turn(s)"])
+        self.assertIn("counted from the newest copy in the session's own folder", pace.status(self.port))
+
+    def test_s1_after_a_plans_close_the_sessions_own_folder_gets_one_copy_at_once(self):
+        """s1.pace.after-close: after a stored close copy the turn's end is held once for a session copy, even with
+        no new work; it is the usual turn-end copy, into the session's own folder; after its upload nothing more."""
+        work = tree(self, {})
+        with mock.patch.dict(os.environ, {store.ENV: "folder-id-123", pace.ENV: "5"}):
+            self.typed()
+            self.named("session", "turn-end")
+            self.typed()
+            self.named("plan", "plan-close")
+            self.assertEqual((store.unsaved(self.port), pace.behind(self.port)), ([], 2))  # nothing new, yet behind
+            owed, words = copies.due(self.port, "s1", str(work))
+            self.assertEqual(owed, [pace.CLOSED])
+            name = re.search(r"Exported the ledger: (session-turn-[0-9-]+-3\.db\.xz)", words)
+            self.assertTrue(name, words[:200])
+            self.assertIn("/sessions/", words)  # into the session's own folder, where a load by name reads
+            self.assertEqual((pace.behind(self.port), pace.due(self.port)), (0, []))  # once for this close copy
+            self.assertEqual(copies.due(self.port, "s1", str(work)), ([], ""))
+            made = self.port.rows("SELECT text FROM pl_notes WHERE kind = ? AND key = '3'", (store.EXPORT,))
+            self.upload(json.loads(made[0]["text"]))
+            self.assertEqual((pace.home(self.port)["seq"], pace.behind(self.port), pace.due(self.port)), (3, 0, []))
+            for _ in range(4):
+                self.typed()
+            self.assertEqual(pace.due(self.port), [])  # the pace again: four typed turns since its own copy
+            self.typed()
+            self.assertEqual(pace.due(self.port), ["5 user turn(s)"])
+
+    def test_s1_no_hold_repeats_for_the_same_state(self):
+        """s1.pace.no-loop: with no working folder the hold comes once (store.asked); a child's own copies never ask
+        the extra copy; a store whose first copy is a close copy asks it once."""
+        with mock.patch.dict(os.environ, {store.ENV: "folder-id-123", pace.ENV: "5"}):
+            self.typed()
+            self.named("plan", "plan-close")  # the store's first copy is a close copy: no copy of the session's own
+            self.assertEqual((pace.home(self.port), pace.behind(self.port)), (None, 1))
+            self.assertEqual(self.held(), [pace.CLOSED])  # no working folder: no copy can be made
+            self.assertEqual(copies.due(self.port, "s1", ""), ([pace.CLOSED], ""))
+            store.asked(self.port, "s1")  # the runner keeps that the turn was held for this state
+            self.assertEqual((pace.due(self.port), self.held()), ([], []))
+            self.typed()  # new work: asked again, once
+            self.assertEqual(pace.due(self.port), ["1 user turn(s)"])
+            store.asked(self.port, "s1")
+            self.assertEqual(pace.due(self.port), [])
+        kid = LedgerPort(tree(self, {}))
+        kid.touch_session("s1")
+        self.port = kid
+        pace.keep(kid, "s1", 5)
+        self.typed()
+        self.named("child", "stop")
+        self.named("child", "handback")
+        self.assertEqual((pace.home(kid)["seq"], pace.behind(kid), pace.due(kid)), (2, 0, []))
 
 
 if __name__ == "__main__":

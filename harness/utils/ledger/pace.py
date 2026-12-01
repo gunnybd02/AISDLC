@@ -8,11 +8,19 @@ with no change of code:
 The default is 1: every typed turn ends with a backup, as since plan 212. A session's first copy is always asked at
 once, so the session is in the store (and in the sessions index) from its first reply. Only the turn-end hold is paced
 (due): a plan's close copy, a copy after a push and a save the user asks for are made as before. The work the store
-does not hold is still counted by store.owed; due only says whether this turn's end asks for it."""
+does not hold is still counted by store.owed; due only says whether this turn's end asks for it.
+
+The count starts at the newest copy in the session's own folder (home, plan 221), not at a plan's close copy: that
+one goes to the plan's folder (layout.scope_path), while a session loaded by name is read from its own folder
+(utils/sessions/resume.py). A close copy used to restart the count, so that folder got no copy for hours and a load
+was that old. And once the store holds a close copy newer than the session's own newest (behind), the next turn's end
+asks one session copy at once, even with no new work: the newest state is then where a load reads it."""
 from __future__ import annotations
 
+import json
 import os
 import time
+from typing import Any, Optional
 
 from harness.utils.ledger import store
 from harness.utils.shapes import PlanStore
@@ -21,6 +29,8 @@ ENV = "HARNESS_STORE_EVERY"  # typed turns between two turn-end backups, for eve
 SET = "store.every"  # pl_notes kind of this machine's own setting: key = the number; the newest row counts
 LEAST, MOST = 1, 100
 TYPED = [name for name, _ in store.COUNTED].index("user turn")  # the place of the typed turns in the store's mark
+CLOSE_NAMES = ("plan-", "parent-")  # the Drive names of the copies that go to a plan's folder (layout.short_name)
+CLOSED = "a plan's close copy is in the plan's folder: one more copy keeps this session's own folder current"
 
 
 def valid(value: object) -> int:
@@ -85,16 +95,65 @@ def keep(port: PlanStore, sid: str, turns: object) -> int:
     return number
 
 
-def typed_since(port: PlanStore) -> int:
-    """The typed turns since the newest copy the store holds.
+def closes(record: dict[str, Any]) -> bool:
+    """Whether a copy's record is of a plan's or an orchestra parent's close copy: one kept in the plan's folder."""
+    return str(record.get("name") or "").startswith(CLOSE_NAMES)
+
+
+def home(port: PlanStore) -> Optional[dict[str, Any]]:
+    """The newest copy the store holds in the session's own folder: any stored copy but a plan's close copy (a
+    child's copies are all in its own folder).
 
     Args:
         port: the harness ledger.
 
     Returns:
-        The count; every typed turn when the store holds no copy yet.
+        {seq, mark} of that copy; None when the store holds none.
     """
-    held = list((store.saved(port) or {}).get("mark") or []) + [0] * len(store.COUNTED)  # an older mark is shorter
+    rows = port.rows("SELECT u.key AS seq, (SELECT e.text FROM pl_notes e WHERE e.kind = ? AND e.key = u.key ORDER BY "
+                     "e.at DESC, e.rowid DESC LIMIT 1) AS record FROM pl_notes u WHERE u.kind = ? ORDER BY u.at DESC, "
+                     "u.rowid DESC", (store.EXPORT, store.UPLOADED))
+    for row in rows:
+        record = json.loads(row["record"]) if row["record"] else {}
+        if not closes(record):
+            return {"seq": int(row["seq"]), "mark": record.get("mark") or [0] * len(store.COUNTED)}
+    return None
+
+
+def behind(port: PlanStore) -> int:
+    """The close copy the session's own folder is behind: the newest stored copy, when it is a plan's close copy and no
+    session copy was made after it yet (one made and not uploaded counts: the turn was held for it once).
+
+    Args:
+        port: the harness ledger.
+
+    Returns:
+        That close copy's number; 0 when the session's own folder holds the newest copy, or the store holds none.
+    """
+    newest, own = store.saved(port), home(port)
+    if newest is None or (own and own["seq"] >= newest["seq"]):
+        return 0
+    later = port.rows("SELECT text FROM pl_notes WHERE kind = ? AND CAST(key AS INTEGER) > ?",
+                      (store.EXPORT, newest["seq"]))
+    return 0 if any(not closes(json.loads(r["text"])) for r in later) else int(newest["seq"])
+
+
+def asked_now(port: PlanStore) -> bool:
+    """Whether a turn was already held for the work the ledger holds now (store.asked: the mark of now)."""
+    rows = port.rows(store.NEWEST, (store.ASKED,))
+    return bool(rows) and rows[0]["key"] == json.dumps(store.mark(port))
+
+
+def typed_since(port: PlanStore) -> int:
+    """The typed turns since the newest copy the store holds in the session's own folder (home).
+
+    Args:
+        port: the harness ledger.
+
+    Returns:
+        The count; every typed turn when the store holds no such copy yet.
+    """
+    held = list((home(port) or {}).get("mark") or []) + [0] * len(store.COUNTED)  # an older mark is shorter
     return store.mark(port)[TYPED] - held[TYPED]
 
 
@@ -106,10 +165,15 @@ def due(port: PlanStore) -> list[str]:
 
     Returns:
         The words of store.owed with a pace of 1, or while the store holds no copy of this ledger yet, or once the
-        typed turns since the newest stored copy reach the pace; [] otherwise.
+        typed turns since the newest copy in the session's own folder reach the pace; the unsaved work, or CLOSED
+        when there is none, once after a plan's close copy (behind); [] otherwise.
     """
     words, turns = store.owed(port), every(port)
-    if not words or turns <= 1 or store.saved(port) is None:
+    if store.saved(port) is None:
+        return words
+    if behind(port) and not asked_now(port):  # the newest state is only in a plan's folder: one session copy, at once
+        return store.unsaved(port) or [CLOSED]
+    if not words or turns <= 1:
         return words
     return words if typed_since(port) >= turns else []
 
@@ -127,6 +191,7 @@ def status(port: PlanStore) -> str:
     source = ("this machine's setting" if kept(port) else f"the environment's {ENV}"
               if valid(os.environ.get(ENV, "")) else "the default")
     often = "every typed turn" if turns == 1 else f"every {turns} typed turns"
-    return (f"Backup at a turn's end: {often} ({source}); a session's first copy, a plan's close and a save the user "
-            f"asks for are at once. Change it: run('ledger', 'store_every', {{turns}}), or {ENV} in the environment "
-            "for new sessions.")
+    return (f"Backup at a turn's end: {often} ({source}), counted from the newest copy in the session's own folder; a "
+            "session's first copy, a plan's close and a save the user asks for are at once, and a plan's close is "
+            f"followed by one session copy. Change it: run('ledger', 'store_every', {{turns}}), or {ENV} in the "
+            "environment for new sessions.")
