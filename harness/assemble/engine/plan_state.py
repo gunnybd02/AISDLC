@@ -12,7 +12,7 @@ from harness.assemble.engine.git_view import GitView
 from harness.utils.contracts import Event, Port
 from harness.utils.git.branches import DEFAULT_PROTECTED
 from harness.utils.forge import fill, merges
-from harness.utils.ledger import copies, origin, pace, store, writes
+from harness.utils.ledger import copies, origin, store, writes
 from harness.utils.orchestra import child, orders
 from harness.utils.plan import stop
 from harness.utils.sessions import index
@@ -77,16 +77,22 @@ class PlanState(Port):
         after it ran (auto mode), after_writes (the files it changed) and after_unseen (repositories it could not
         read again)."""
         plan = self.port.approved(event.session)
+        looked: list[tuple[list[str], str]] = []  # the backup of this turn's end, looked at once (plan 219)
+
+        def backup() -> tuple[list[str], str]:
+            """The turn-end backup (copies.due: it may make the copy and send it), looked at once per event."""
+            if not looked:
+                looked.append(copies.due(self.port, event.session, event.cwd))
+            return looked[0]
         facts = {"plan": plan, "state_dir": str(self.port.path.parent).replace("\\", "/"),
                  "git_view": self.git.plus(bases(plan)), "banned": self.banned,
                  "stop_owed": lambda plan: stop.owed(self.port, plan, self.port.written(event.session)),
                  "stop_foreign": lambda plan: stop.foreign(self.port, plan, self.port.written(event.session)),
                  "stop_outside": lambda plan: stop.outside(plan, self.port.written(event.session)),
-                 "store_owed": lambda: (pace.due(self.port) + index.owed(self.port, event.session))
+                 "store_owed": lambda: (backup()[0] + index.owed(self.port, event.session))
                  if store.folder() else [],  # plan 214: the sessions index's next move holds a turn's end once
-                 "store_copy": lambda: "\n".join(w for w in (  # plan 219: the backup is asked at the user's pace
-                     copies.turn_end(self.port, event.session, event.cwd) if pace.due(self.port) else "",
-                     index.held(self.port, event.session)) if w),
+                 "store_copy": lambda: "\n".join(w for w in (  # plan 219: at the user's pace, the harness's own
+                     backup()[1], index.held(self.port, event.session)) if w),  # upload first, the model's call else
                  "child_role": lambda: child.role_of(self.port.ticket(event.session)) if event.session else None,
                  "merge_pass": lambda code: merges.held(self.port, code),
                  "session_pass": lambda code: merges.held(self.port, code),  # the one reader of a one-use pass

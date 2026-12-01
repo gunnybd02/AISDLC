@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.utils.contracts import READ, WRITE, ActionContext, ActionError, McpAction
-from harness.utils.ledger import copies, fetch, pace, store
+from harness.utils.ledger import auto, copies, fetch, pace, store
 from harness.utils.ledger.export import FOLDER_ID
 from harness.utils.plan.life import settle
 from harness.utils.ledger.db import LedgerError, query
@@ -212,8 +212,9 @@ class StoreStatus(McpAction):
     needs = ("ledger",)
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Answer the store as this ledger knows it (utils/ledger/store.status) and the backup's pace (pace.status)."""
-        return store.status(ctx.ports["ledger"]) + "\n" + pace.status(ctx.ports["ledger"])
+        """Answer the store as this ledger knows it (utils/ledger/store.status), the backup's pace (pace.status) and
+        whether the harness's own upload is set up (auto.status)."""
+        return "\n".join([store.status(ctx.ports["ledger"]), pace.status(ctx.ports["ledger"]), auto.status()])
 
 
 class StoreEvery(McpAction):
