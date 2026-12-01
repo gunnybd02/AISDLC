@@ -1,8 +1,8 @@
 """Auto (plan 219): the harness's own upload of a ledger copy, tried before the model is asked. The harness holds no
 login to Google Drive; it can only post the copy to an address the user set up over their own store (a small endpoint
-of theirs that adds files under the store folder: the Google Apps Script upload.gs beside this file, plan 222, which
-the user deploys in their own Google account as the store skill says), named in the environment by the user, never in
-the tree:
+of theirs that adds files under the store folder: the Google Apps Script of harness/ggdrive, plans 222 and 223, whose
+loader.gs the user deploys once in their own Google account as the store skill says; it runs upload.gs from the
+owner's merges), named in the environment by the user, never in the tree:
 
   HARNESS_STORE_UPLOAD_URL   the address (https)
   HARNESS_STORE_UPLOAD_KEY   the word that address asks for
@@ -75,7 +75,7 @@ def status() -> str:
         return (f"The harness's own upload: set up (host {host_of(url)}); a due backup is sent by the harness, and by "
                 "the model only when that fails.")
     return (f"The harness's own upload: not set up ({URL_ENV} and {KEY_ENV} in the environment set it, for the script "
-            "harness/utils/ledger/upload.gs: guide('store', 'skills')), so the model uploads each due backup with one call.")
+            "harness/ggdrive/loader.gs: guide('store', 'skills')), so the model uploads each due backup with one call.")
 
 
 def post(url: str, body: dict[str, Any]) -> bytes:

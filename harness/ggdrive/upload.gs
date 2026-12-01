@@ -1,5 +1,8 @@
 /**
- * AISDLC harness: the store's own upload (plan 222), a Google Apps Script of the user's own Google account.
+ * AISDLC harness: the store's own upload (plans 222 and 223), run in the user's own Google account.
+ *
+ * Not pasted into Google: the loader (loader.gs beside this file) reads this file from the repository's main, at a
+ * merge the owner made, and runs it. A change merged into main reaches the user's script by itself.
  *
  * The harness (harness/utils/ledger/auto.py, plan 219) posts one ledger copy as JSON:
  *   {key, name, path, mime, sha256, content}
@@ -11,13 +14,9 @@
  * or {ok: false, error}. It only adds ledger copies: it never reads, changes, moves or deletes a file (the store only
  * grows). One lock is held per upload, so two sessions uploading at once never make two folders of one name.
  *
- * Set up (the store skill gives each step):
- *   Project Settings > Script Properties:
- *     STORE_FOLDER  the store folder's Drive id (the environment's HARNESS_DRIVE_FOLDER)
- *     KEY           a long word of your own, also put in the environment's HARNESS_STORE_UPLOAD_KEY
- *   Deploy > New deployment > Web app: Execute as Me, Who has access Anyone.
- *   Its address (ending /exec) goes in the environment's HARNESS_STORE_UPLOAD_URL.
- * Opening the address in a browser answers "AISDLC store upload: ready".
+ * Script Properties (Project Settings), read here:
+ *   STORE_FOLDER  the store folder's Drive id (the environment's HARNESS_DRIVE_FOLDER)
+ *   KEY           a long word of the user's own, also the environment's HARNESS_STORE_UPLOAD_KEY
  */
 
 var COPY_NAME = /^(plan|parent|child|session)-[a-z-]+-\d{4}-\d{2}-\d{2}-\d{4}-\d+\.db\.(xz|gz)$/;

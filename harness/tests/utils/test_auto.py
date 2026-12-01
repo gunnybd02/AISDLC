@@ -2,7 +2,8 @@
 user set up, and the turn is not held; its answer is kept as a model's upload is (the copy, each folder of its path).
 When no address is set, or it fails, the turn is held for the model's one call, with the reason (copies.due). The
 address's own side is the Google Apps Script upload.gs (plan 222): run here in node on a stand-in of Google's services,
-it saves what the harness sends and refuses anything that is no ledger copy under the store."""
+it saves what the harness sends and refuses anything that is no ledger copy under the store. The loader (plan 223),
+pasted once, runs upload.gs only from a verified merge by the owner, read at that commit."""
 import base64
 import hashlib
 import http.server
@@ -142,65 +143,23 @@ class AutoTest(unittest.TestCase):
         self.assertEqual(self.endpoint.got, [])
 
 
-SCRIPT = Path(auto.__file__).with_name("upload.gs")
-RUNNER = r"""// The real upload.gs on a stand-in of Google's services: node runner.js <script> <state.json> <get|post>, body on stdin.
-const fs = require('fs'), crypto = require('crypto'), vm = require('vm');
-const [script, statePath, mode] = process.argv.slice(2);
-const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-const signed = (buf) => Array.from(buf, (b) => (b > 127 ? b - 256 : b));
-let made = Object.keys(state.folders).length + Object.keys(state.files).length;
-const newId = (head) => head + String(++made).padStart(10, '0');
-function folderOf(id) {
-  const f = state.folders[id];
-  if (!f) throw new Error('no folder ' + id);
-  return {
-    getId: () => id, getName: () => f.name, getDateCreated: () => new Date(f.created),
-    getFoldersByName: (name) => {
-      const ids = Object.keys(state.folders).filter((k) => state.folders[k].parent === id && state.folders[k].name === name);
-      let i = 0;
-      return {hasNext: () => i < ids.length, next: () => folderOf(ids[i++])};
-    },
-    createFolder: (name) => {
-      const k = newId('fold');
-      state.folders[k] = {name: name, parent: id, created: new Date().toISOString()};
-      return folderOf(k);
-    },
-    createFile: (blob) => {
-      const k = newId('file');
-      state.files[k] = {name: blob.name, parent: id, size: blob.bytes.length, mime: blob.mime};
-      return {getId: () => k, getName: () => blob.name, getSize: () => blob.bytes.length};
-    },
-  };
-}
-const sandbox = {
-  ContentService: {MimeType: {JSON: 'json'}, createTextOutput: (text) => ({text: text, setMimeType() { return this; }})},
-  PropertiesService: {getScriptProperties: () => ({getProperty: (k) => (state.props || {})[k] || null})},
-  LockService: {getScriptLock: () => ({waitLock() { state.locks = (state.locks || 0) + 1; }, releaseLock() { state.locks -= 1; }})},
-  Utilities: {
-    DigestAlgorithm: {SHA_256: 'sha256'},
-    base64Decode: (s) => signed(Buffer.from(s, 'base64')),
-    computeDigest: (alg, bytes) => signed(crypto.createHash(alg).update(Buffer.from(bytes.map((b) => (b + 256) % 256))).digest()),
-    newBlob: (bytes, mime, name) => ({bytes: bytes, mime: mime, name: name}),
-  },
-  DriveApp: {getFolderById: folderOf},
-};
-vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(script, 'utf8'), sandbox);
-const out = mode === 'get' ? sandbox.doGet({}) : sandbox.doPost({postData: {contents: fs.readFileSync(0, 'utf8')}});
-fs.writeFileSync(statePath, JSON.stringify(state));
-process.stdout.write(out.text);
-"""
+GG = Path(auto.__file__).resolve().parents[2] / "ggdrive"  # harness/ggdrive: the Google scripts and their stand-in
+SCRIPT, LOADER, STUB = GG / "upload.gs", GG / "loader.gs", GG / "stub.js"
+OWNER, SHA = "gunnybd02", "a1b2c3d4e5" * 4  # a made-up commit of main
+API = f"https://api.github.com/repos/{OWNER}/AISDLC/commits/main"
+RAW = f"https://raw.githubusercontent.com/{OWNER}/AISDLC/{SHA}/harness/ggdrive/upload.gs"
 
 
 @unittest.skipUnless(shutil.which("node"), "no node on this machine: the upload script is not run")
 class ScriptTest(unittest.TestCase):
-    """The real upload.gs behind a local address, the store's Drive a stand-in: two folders named as the project, the
-    older the one the harness's finds take."""
+    """The real upload.gs behind a local address, run in node on ggdrive/stub.js, the store's Drive a stand-in: two
+    folders named as the project, the older the one the harness's finds take."""
+    code = SCRIPT  # the script the address runs
 
     def setUp(self):
         self.port = LedgerPort(tree(self, {}))
         self.port.touch_session("s1")
-        self.work, self.dir = tree(self, {}), tree(self, {"runner.js": RUNNER})
+        self.work, self.dir = tree(self, {}), tree(self, {})
         self.path = layout.scope_path(None, "turn-end", "", "s1")[1]  # <project>/sessions/<the session's folder>
         self.state = {"props": {"KEY": "the-word", "STORE_FOLDER": ROOT}, "files": {}, "folders": {
             ROOT: {"name": "AI-WORKER", "parent": "", "created": "2026-11-01T00:00:00Z"},
@@ -215,7 +174,7 @@ class ScriptTest(unittest.TestCase):
 
     def script(self, mode, body=""):
         """One run of the script: its answer's bytes."""
-        done = subprocess.run(["node", str(self.dir / "runner.js"), str(SCRIPT), str(self.dir / "state.json"), mode],
+        done = subprocess.run(["node", str(STUB), str(self.code), str(self.dir / "state.json"), mode],
                               input=body, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout.encode("utf-8")
@@ -231,7 +190,7 @@ class ScriptTest(unittest.TestCase):
         """s1.upload.script-saves: the turn-end backup goes through the real script, the turn is not held; the copy is
         under its store path in the older of two same-name folders; the store holds it and knows each folder; a second
         backup reuses the folders."""
-        self.assertEqual(self.script("get"), b"AISDLC store upload: ready")
+        self.assertTrue(self.script("get").startswith(b"AISDLC store upload: ready"))
         self.typed(1)
         self.assertEqual(copies.due(self.port, "s1", str(self.work)), ([], ""))  # sent by the harness itself
         drive = self.drive()
@@ -283,6 +242,64 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual((answer["ok"], answer["file"]["title"], answer["file"]["fileSize"]),
                          (True, good["name"], str(len(data))))
         self.assertEqual([f["name"] for f in self.drive()["files"].values()], [good["name"]])
+
+
+class LoaderTest(ScriptTest):
+    """The same through the loader (plan 223): main's newest commit a verified merge by the owner, GitHub stood in; the
+    tests above run again through it."""
+    code = LOADER
+
+    def setUp(self):
+        super().setUp()
+        self.github(self.head())
+
+    @staticmethod
+    def head(**change):
+        """main's newest commit as GitHub's API shows a merge the harness made, with changes."""
+        commit = {"sha": SHA, "author": {"login": OWNER}, "committer": {"login": "web-flow"},
+                  "commit": {"verification": {"verified": True}}, "parents": [{"sha": "1" * 40}, {"sha": "2" * 40}]}
+        return {**commit, **change}
+
+    def github(self, head, code=200, raw=True):
+        """What GitHub answers from now; the script cache emptied."""
+        self.state["github"] = {"api": {API: {"code": code, "text": json.dumps(head)}},
+                                "raw": {RAW: str(SCRIPT)} if raw else {}}
+        (self.dir / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
+
+    def test_s1_the_loader_runs_upload_gs_from_the_owners_merge_at_that_commit(self):
+        """s1.gg.loader-owner-only: a verified merge by the owner is loaded, upload.gs read at its commit (never at
+        main), and kept: a second call fetches nothing."""
+        self.assertEqual(self.script("get"), f"AISDLC store upload: ready (main {SHA[:12]})".encode())
+        self.assertEqual(self.drive()["fetches"], [API, RAW])
+        self.assertEqual(self.script("get")[:26], b"AISDLC store upload: ready")
+        self.assertEqual(len(self.drive()["fetches"]), 2)  # from the cache
+
+    def test_s1_the_loader_refuses_any_other_commit(self):
+        """s1.gg.loader-owner-only: another author, a direct commit, an unsigned one, one that is no merge, GitHub's
+        refusal and a missing file are not loaded; the answer says why, nothing is saved, and the harness's turn is held
+        for the model's upload with that reason."""
+        data = b"a ledger copy"
+        good = {"name": "session-turn-2026-12-01-1200-7.db.xz", "path": list(self.path), "mime": "application/x-xz",
+                "sha256": hashlib.sha256(data).hexdigest(), "content": base64.b64encode(data).decode("ascii")}
+        cases = [(self.head(author={"login": "mallory"}), 200, True, f"main's newest commit is not by {OWNER}"),
+                 (self.head(committer={"login": "mallory"}), 200, True, "was not made by GitHub as a merge"),
+                 (self.head(commit={"verification": {"verified": False}}), 200, True, "is not verified by GitHub"),
+                 (self.head(parents=[{"sha": "1" * 40}]), 200, True, "is not a merge"),
+                 (self.head(), 403, True, "GitHub answered 403 for /repos/gunnybd02/AISDLC/commits/main"),
+                 (self.head(), 200, False, "GitHub answered 404 for /gunnybd02/AISDLC/")]
+        for head, code, raw, why in cases:
+            with self.subTest(why=why):
+                self.github(head, code, raw)
+                with self.assertRaises(auto.AutoError) as said:
+                    auto.send(good)
+                self.assertTrue(str(said.exception).startswith("the upload address refused: the loader: "), said.exception)
+                self.assertIn(why, str(said.exception))
+        self.github(self.head(author={"login": "mallory"}))
+        self.typed(1)
+        owed, words = copies.due(self.port, "s1", str(self.work))
+        self.assertEqual(owed, ["1 user turn(s)"])  # the model uploads it
+        self.assertIn(f"(the upload address refused: the loader: main's newest commit is not by {OWNER}", words)
+        self.assertEqual(self.drive()["files"], {})
 
 
 if __name__ == "__main__":
