@@ -127,6 +127,19 @@ class KeptTest(unittest.TestCase):
         self.assertIsNone(self.port.read(lambda con: replies.newest(con, "s1", 2)))
         self.assertEqual(self.port.write(lambda con, rec: replies.keep(con, "s1", 1, "  ")), 0)  # no text, no row
 
+    def test_s2_with_two_transcripts_of_one_id_only_the_newest_gives_the_reply(self):
+        """s2.replies.newest-transcript (plan 213): with two transcripts of one session id, only the newest gives the
+        turn's reply."""
+        old = self.config / "projects" / "-home-user-AISDLC" / "s1.jsonl"  # sorts after "p", as in the live case
+        write(old, [prompt("old ask", "p0"), said("m9", "text", "Aegis is empty.")])
+        os.utime(old, (1, 1))  # written long ago
+        self.port.write(lambda con, rec: replies.read_session(con, "s1"))
+        self.assertEqual(self.rows(), [(1, "The answer: 42.\n\nUploaded.")])
+        os.utime(old, None)  # now the newest: it alone is read
+        self.port.write(lambda con, rec: replies.read_session(con, "s1"))
+        self.assertEqual(self.rows()[-1], (1, "Aegis is empty."))
+        self.assertEqual(self.port.write(lambda con, rec: replies.read_session(con, "s404")), 0)  # none: nothing
+
 
 class StopTest(unittest.TestCase):
     def test_s1_the_end_of_a_turn_keeps_its_reply(self):
