@@ -84,7 +84,7 @@ class HandoverResumeTest(unittest.TestCase):
         """s3.docs.folder-fix (plan 216): the handover has this plan's row; the store skill says the oldest same-name
         folder counts."""
         store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
-        self.assertIn("of two with one name, the oldest counts (plan 216)", store)
+        self.assertIn("the oldest counts (plan 216)", store)
         text = read_handover()
         row = text[text.index("| #399 | Plan 216"):].split("\n")[0]
         for part in ("Drive's `title =` matches words", "keeps, of same-name folders, the oldest (createdTime)",
@@ -92,7 +92,21 @@ class HandoverResumeTest(unittest.TestCase):
             with self.subTest(part=part):
                 self.assertIn(part, row)
         self.assertIn("plan 216 made the store's folder and index searches exact, after a second sessions folder was "
-                      "made (row #399). Next: takeover.", " ".join(what_comes_next(text).split()))
+                      "made (row #399);", " ".join(what_comes_next(text).split()))
+
+    def test_s2_docs_sorted_find(self):
+        """s2.docs.sorted-find (plan 217): the handover has this plan's row; the store skill says the folder search is
+        sorted oldest first."""
+        store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
+        self.assertIn("the folder search is sorted oldest first (`modifiedTime asc`, plan 217)", store)
+        text = read_handover()
+        row = text[text.index("| #400 | Plan 217"):].split("\n")[0]
+        for part in ("at most 5 results a page", "sorted `modifiedTime asc` shows only folders of exactly that name",
+                     "No paging was needed"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 217 sorts that folder search oldest first, so every session takes the old folder (row "
+                      "#400). Next: takeover.", " ".join(what_comes_next(text).split()))
 
 
 if __name__ == "__main__":
