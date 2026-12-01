@@ -201,6 +201,16 @@ class FolderCaseTest(unittest.TestCase):
         self.assertEqual(layout.held_path(self.port, ["aegis", "P1-x"]), ("1OldAegisFolder01", 1))
         self.assertEqual(self.shown(("1NewAegisFolder02", "aegis")), [])  # the first one kept still counts
 
+    def test_s1_the_find_call_asks_for_the_oldest_first(self):
+        """s1.layout.sorted-find (plan 217): unsorted, the Drive tool's title = matches words and gives 5 a page, so the
+        old sessions folder was on a later page; sorted by modifiedTime asc it shows only the exact name, oldest first."""
+        from harness.utils.forge import fill
+        words = layout.path_words(self.port, "s1", ["sessions", "session_x"])[0]
+        tag = words.split("search_files with query: ")[1].split("\n")[0]
+        call = fill.kept(self.port, tag[len("harness-fill:"):])["call"]
+        self.assertEqual(call["orderBy"], "modifiedTime asc")
+        self.assertIn(f"title = 'sessions' and mimeType = '{self.kind}' and parentId = '{self.root}'", call["query"])
+
     def test_s1_the_find_asks_for_many_and_the_oldest_same_name_folder_is_kept(self):
         """s1.layout.oldest-exact (plan 216): Drive's title = matches words, so the find call asks for 100 results; of
         the folders an answer shows, word matches are not taken, and of two named sessions the oldest is kept."""

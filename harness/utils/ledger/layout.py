@@ -265,9 +265,9 @@ def level_words(port: PlanStore, sid: str, names: list[str], level: int, parent:
     """
     from harness.utils.forge import fill  # fill reads this module's held_path: imported here, not above
     name, joined = names[level], "/".join(names)
-    find = fill.keep(port, sid, "search_files", {  # Drive's title = matches words: ask for many (plan 216)
+    find = fill.keep(port, sid, "search_files", {  # unsorted, Drive's title = matches words, 5 a page (plan 216);
         "query": f"title = '{name}' and mimeType = '{FOLDER_MIME}' and parentId = '{parent}'", "pageSize": FOUND,
-        "excludeContentSnippets": True})
+        "orderBy": "modifiedTime asc", "excludeContentSnippets": True})  # sorted: the exact name only, oldest first
     make = fill.keep(port, sid, "create_file", {"title": name, "contentMimeType": FOLDER_MIME, "parentId": parent})
     return (f"First find the store's folder {joined}, one level at a time; the harness reads each answer of Drive, "
             f"keeps the folder's id and says the next level. Level {level + 1} of {len(names)}, {name}:\n"
