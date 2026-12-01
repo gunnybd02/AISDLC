@@ -121,6 +121,18 @@ class FlowTest(unittest.TestCase):
         key, kind, rows = index.move(self.port, "s1")
         self.assertEqual((kind, rows[0]), ("write", ("AHN", self.own_folder)))
 
+    def test_s2_the_index_search_asks_for_csv_files_and_a_folder_holding_the_word_does_not_hide_it(self):
+        """s2.index.csv-only (plan 216): Drive's title = matches words; the search asks for text/csv files only, up
+        to 10, and an answer that shows a newer folder holding the word before the file keeps the file."""
+        call = json.loads(index.search_call().split(" ", 1)[1])
+        self.assertIn("mimeType = 'text/csv'", call["query"])
+        self.assertEqual((call["pageSize"], call["orderBy"]), (10, "modifiedTime desc"))
+        folder = {"id": "fold0000000099", "title": "P216-fix-sessions-index", "mimeType": store.FOLDER_MIME,
+                  "parentId": ROOT}
+        storeplans.seen(self.port, self.answer("search_files", call, {"files": [
+            folder, {"id": "idx0000000007", "title": "sessions.csv", "mimeType": "text/csv", "parentId": ROOT}]}))
+        self.assertEqual(index.read_move(self.port), ("read", "idx0000000007"))
+
     def test_s1_an_index_this_session_writes_is_the_newest_at_once(self):
         """s1.index.written-newest (plan 215): after the create call of sessions.csv, read_move answers ready with the
         new file; the older search that showed none no longer hides it, and resume by name goes on to the folder."""

@@ -122,9 +122,10 @@ def rows_of(port: PlanStore, file_id: str = "") -> Optional[list[tuple[str, str]
 
 
 def search_call() -> str:
-    """The one Drive search of the newest sessions.csv in the store."""
-    query = {"query": f"title = '{NAME}' and '{store.folder()}' in ancestors", "orderBy": "modifiedTime desc",
-             "pageSize": 1, "excludeContentSnippets": True}
+    """The one Drive search of the newest sessions.csv in the store: CSV files only, up to 10, as Drive's title =
+    matches words and a newer folder holding the word would come first (plan 216); storeplans keeps the exact name."""
+    query = {"query": f"title = '{NAME}' and mimeType = 'text/csv' and '{store.folder()}' in ancestors",
+             "orderBy": "modifiedTime desc", "pageSize": 10, "excludeContentSnippets": True}
     return f"search_files {json.dumps(query)}"
 
 
