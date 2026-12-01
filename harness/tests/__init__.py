@@ -12,6 +12,8 @@ USER_STORE = os.environ.pop("HARNESS_DRIVE_FOLDER", None) or ""  # the tests nev
 # needs a folder sets its own; USER_STORE is read only by the guard that no file holds it (test_store, plan 215)
 for _name in ("HARNESS_HOME", "HARNESS_CODE", "HARNESS_SESSION", "CLAUDE_PROJECT_DIR"):
     os.environ.pop(_name, None)  # run in a governed shell, the tests never reach the live home, its release or session
+for _name in ("HARNESS_STORE_EVERY", "HARNESS_STORE_UPLOAD_URL", "HARNESS_STORE_UPLOAD_KEY"):
+    os.environ.pop(_name, None)  # nor the user's backup settings (plan 219): a test that needs one sets its own
 os.environ["HARNESS_FORGE"] = "off"  # no test asks the real GitHub; one that needs a forge gives a fake
 WINDOWS = os.name == "nt"
 

@@ -236,6 +236,21 @@ class ExportActionTest(unittest.TestCase):
         self.assertFalse(result.is_error, result.text)
         self.assertEqual(len(list((self.work / ".harness-export").glob("*.db.xz"))), 1)
 
+    def test_s1_store_every_sets_the_pace_and_the_status_shows_it(self):
+        """s1.ledger.store-every (plan 219): store_every sets how many typed turns pass between two backups on this
+        machine, refuses a bad number, and store_status shows the pace in force."""
+        self.assertIn("every typed turn (the default)", self.run_action("ledger", "store_status").text)
+        result = self.run_action("ledger", "store_every", turns=5)
+        self.assertFalse(result.is_error, result.text)
+        self.assertIn("Backup at a turn's end: every 5 typed turns (this machine's setting)", result.text)
+        self.assertIn("every 5 typed turns (this machine's setting)", self.run_action("ledger", "store_status").text)
+        for bad in (0, 101):
+            refused = self.run_action("ledger", "store_every", turns=bad)
+            self.assertTrue(refused.is_error, refused.text)
+            self.assertIn("a whole number from 1 to 100", refused.text)
+        self.assertTrue(self.run_action("ledger", "store_every").is_error)  # turns is needed
+        self.assertIn("every 5 typed turns", self.run_action("ledger", "store_status").text)  # nothing changed
+
     def test_the_status_reads_the_store_and_the_note_follows_a_push_only_with_a_store(self):
         from harness.mcp.actions.ledger import STORE_NOTE, store_note
         from harness.utils.contracts import ActionContext

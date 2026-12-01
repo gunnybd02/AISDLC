@@ -12,7 +12,7 @@ from harness.assemble.engine.git_view import GitView
 from harness.utils.contracts import Event, Port
 from harness.utils.git.branches import DEFAULT_PROTECTED
 from harness.utils.forge import fill, merges
-from harness.utils.ledger import copies, origin, store, writes
+from harness.utils.ledger import copies, origin, pace, store, writes
 from harness.utils.orchestra import child, orders
 from harness.utils.plan import stop
 from harness.utils.sessions import index
@@ -82,10 +82,10 @@ class PlanState(Port):
                  "stop_owed": lambda plan: stop.owed(self.port, plan, self.port.written(event.session)),
                  "stop_foreign": lambda plan: stop.foreign(self.port, plan, self.port.written(event.session)),
                  "stop_outside": lambda plan: stop.outside(plan, self.port.written(event.session)),
-                 "store_owed": lambda: (store.owed(self.port) + index.owed(self.port, event.session))
+                 "store_owed": lambda: (pace.due(self.port) + index.owed(self.port, event.session))
                  if store.folder() else [],  # plan 214: the sessions index's next move holds a turn's end once
-                 "store_copy": lambda: "\n".join(w for w in (
-                     copies.turn_end(self.port, event.session, event.cwd) if store.owed(self.port) else "",
+                 "store_copy": lambda: "\n".join(w for w in (  # plan 219: the backup is asked at the user's pace
+                     copies.turn_end(self.port, event.session, event.cwd) if pace.due(self.port) else "",
                      index.held(self.port, event.session)) if w),
                  "child_role": lambda: child.role_of(self.port.ticket(event.session)) if event.session else None,
                  "merge_pass": lambda code: merges.held(self.port, code),
