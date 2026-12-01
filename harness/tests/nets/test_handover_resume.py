@@ -117,8 +117,29 @@ class HandoverResumeTest(unittest.TestCase):
                      "to choose none among same-name folders"):
             with self.subTest(part=part):
                 self.assertIn(part, row)
-        self.assertIn("plan 218 made the upload and folder words plain enough for Haiku (row #401). Next: takeover.",
+        self.assertIn("plan 218 made the upload and folder words plainer (row #401), yet new sessions still refused",
                       " ".join(what_comes_next(text).split()))
+
+    def test_s4_docs_backup_mode(self):
+        """s4.docs.backup-mode (plan 219): the store skill names the pace setting, store_every and the harness's own
+        upload; the map names the mode; the handover has this plan's row."""
+        store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
+        for part in ("## The backup mode (plan 219)", "`HARNESS_STORE_EVERY` in the environment",
+                     '`run("ledger", "store_every", {"turns": 5})` for this machine, from now',
+                     "`HARNESS_STORE_UPLOAD_URL` and `HARNESS_STORE_UPLOAD_KEY` in the environment",
+                     "the model uploads only when that is not set up or fails",
+                     'When the user asks to save, or says they leave: `run("ledger", "export", {"reason": "manual"})`'):
+            with self.subTest(part=part):
+                self.assertIn(part, store)
+        self.assertIn("Plan 219: the backup mode", flat(HANDOVER.parent / "map.md"))
+        text = read_handover()
+        row = text[text.index("| #402 | Plan 219"):].split("\n")[0]
+        for part in ("`pace.py` paces the turn-end backup", "`ledger.store_every`", "`auto.py` is the harness's own upload",
+                     "`copies.due` tries it first", "Not proven live: the harness's own upload"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 219 paces the backup (every N typed turns), tries the harness's own upload first and keeps "
+                      "the model as the fallback (row #402). Next: takeover.", " ".join(what_comes_next(text).split()))
 
 
 if __name__ == "__main__":

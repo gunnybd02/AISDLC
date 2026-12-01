@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.utils.contracts import READ, WRITE, ActionContext, ActionError, McpAction
-from harness.utils.ledger import copies, fetch, store
+from harness.utils.ledger import auto, copies, fetch, pace, store
 from harness.utils.ledger.export import FOLDER_ID
 from harness.utils.plan.life import settle
 from harness.utils.ledger.db import LedgerError, query
@@ -17,7 +17,8 @@ from harness.utils.ledger.join import join, memory_of
 
 ACTIONS = [("ledger.db_query", "DbQuery"), ("ledger.join", "Join"), ("ledger.plans_settle", "PlansSettle"), ("ledger.export", "Export"),
            ("ledger.store_status", "StoreStatus"), ("ledger.usage_backfill", "UsageBackfill"),
-           ("ledger.annotate", "Annotate"), ("ledger.chain_check", "ChainCheck"), ("ledger.rejoin", "Rejoin")]
+           ("ledger.annotate", "Annotate"), ("ledger.chain_check", "ChainCheck"), ("ledger.rejoin", "Rejoin"),
+           ("ledger.store_every", "StoreEvery")]
 STORE_NOTE = ("\nStore: run('ledger', 'export', {reason: 'push'}) and upload the copy as its answer says "
               "(guide('store', 'skills')).")
 
@@ -206,9 +207,30 @@ class StoreStatus(McpAction):
     """ledger.store_status: what the store holds and what is in no copy yet."""
     block, name, effect = "ledger", "store_status", READ
     summary = ("The store as this ledger knows it: whether a folder is set, the ledger's id, the newest copy made, the "
-               "newest copy the store holds, and the work that is in no copy yet")
+               "newest copy the store holds, the work that is in no copy yet, and how often a turn's end asks for the "
+               "backup")
     needs = ("ledger",)
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Answer the store as this ledger knows it (utils/ledger/store.status)."""
-        return store.status(ctx.ports["ledger"])
+        """Answer the store as this ledger knows it (utils/ledger/store.status), the backup's pace (pace.status) and
+        whether the harness's own upload is set up (auto.status)."""
+        return "\n".join([store.status(ctx.ports["ledger"]), pace.status(ctx.ports["ledger"]), auto.status()])
+
+
+class StoreEvery(McpAction):
+    """ledger.store_every: how often a turn's end asks for the backup, on this machine (plan 219)."""
+    block, name, effect = "ledger", "store_every", WRITE
+    summary = ("Set how often a turn's end asks for the ledger's backup on this machine, from now: turns is the typed "
+               "turns between two backups (1 to 100; 1 is every turn); the environment's HARNESS_STORE_EVERY is the "
+               "setting of new sessions; a session's first copy, a plan's close and ledger.export are still at once")
+    args_schema = {"type": "object", "properties": {
+        "turns": {"type": "integer", "description": "typed turns between two backups, 1 to 100"}}, "required": ["turns"]}
+    needs = ("ledger", "session")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Keep the setting (utils/ledger/pace.keep) and answer the pace in force. ActionError for a bad number."""
+        try:
+            pace.keep(ctx.ports["ledger"], ctx.ports["session"]() or "", args.get("turns"))
+        except ValueError as e:
+            raise ActionError(str(e)) from e
+        return pace.status(ctx.ports["ledger"])

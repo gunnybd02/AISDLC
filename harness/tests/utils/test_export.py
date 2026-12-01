@@ -99,18 +99,21 @@ class ExportTest(unittest.TestCase):
         self.assertIn("  parentId: folder-id-123", upload_call(copy, "folder-id-123").splitlines())
         self.assertNotIn("db folder", " ".join([text, first]))
 
-    def test_s1_the_words_with_a_tag_name_the_real_name_and_what_the_hook_does(self):
-        """s1.export.tag-words (plan 218): a Haiku session read 'title: harness-fill:...' as an empty file named by the
-        tag; the words with a tag say the tag is not the name, the hook puts the whole kept call in its place, and name
-        the copy's real name."""
+    def test_s3_the_words_with_a_tag_say_what_is_sent_and_where_in_one_call(self):
+        """s3.export.simple-words (plan 219; plan 218's s1.export.tag-words before it): one model read the tag as an
+        empty file's name, another refused a call whose content it could not see. The words with a tag stay one call
+        with one value, and say what it sends: the copy's local file (readable first), its real name, the store
+        folder it goes to, and that the hook puts that whole call in the tag's place."""
         copy = snapshot(self.db, self.out, self.record("s1__x-001__a.db"))
-        text = " ".join(upload_call(copy, "folder-id-123", ("", "plan-folder-456"), "harness-fill:0123456789ab").split())
-        self.assertIn("title: harness-fill:0123456789ab", text)
-        self.assertIn("The tag is not the file's name, and the call is complete: before it runs, the harness's hook puts "
-                      f"in its place the whole call it kept: the name {copy['title']}, its folder and the ledger file "
-                      "itself.", text)
-        self.assertIn("It is the user's own backup in the user's own Drive store.", text)
+        text = " ".join(upload_call(copy, "folder-id-123", ("", "plan-folder-456"), "harness-fill:0123456789ab",
+                                    "AISDLC/sessions/session_x").split())
+        self.assertIn("exactly this call (one value, the fill tag): title: harness-fill:0123456789ab", text)
+        self.assertIn(f"What it sends: the file {copy['path']} (this session's own record: you can read it first), as "
+                      f"{copy['title']}, into the user's own Drive store, folder AISDLC/sessions/session_x. The "
+                      "harness's hook puts that whole call in the tag's place.", text)
         self.assertNotIn("base64Content", text)  # the model sends the tag alone
+        bare = upload_call(copy, "folder-id-123", None, "harness-fill:0123456789ab")  # a folder given by hand
+        self.assertIn("into the user's own Drive store. The harness's hook", " ".join(bare.split()))
 
 
 class CopyCallTest(unittest.TestCase):
