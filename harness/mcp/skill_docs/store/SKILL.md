@@ -44,10 +44,12 @@ only when that is not set up or fails.
   in Drive's shape `{ok, file: {id, title, fileSize, parentId}, folders: [{id, title, mimeType, parentId}]}`, the top
   folder first (`utils/ledger/auto.py`). The script that answers it is `harness/utils/ledger/upload.gs` (plan 222).
 
-## Set up the harness's own upload (plan 222)
-The user does this once, in the Google account that owns the store (about 5 minutes); no Google Cloud console.
-1. At script.google.com: New project. Replace its code with `harness/utils/ledger/upload.gs` (in the AISDLC
-   repository, or `~/.harness/harness/utils/ledger/upload.gs`), and save.
+## Set up the harness's own upload (plans 222, 223)
+All the Google-script code is in `harness/ggdrive/`: `loader.gs` (the one part pasted into Google), `upload.gs` (the
+logic, which the loader reads from GitHub) and `stub.js` (the stand-in of Google the tests run in node). The user does
+this once, in the Google account that owns the store (about 5 minutes); no Google Cloud console.
+1. At script.google.com: New project. Replace its code with `harness/ggdrive/loader.gs` (in the AISDLC repository,
+   or `~/.harness/harness/ggdrive/loader.gs`), and save.
 2. Project Settings, Script Properties: `STORE_FOLDER` = the store folder's id (the environment's
    `HARNESS_DRIVE_FOLDER`), and `KEY` = a long word of the user's own.
 3. Deploy, New deployment, type Web app: Execute as Me, Who has access Anyone. Allow it: Google says the app is not
@@ -60,11 +62,18 @@ The user does this once, in the Google account that owns the store (about 5 minu
 6. Check: `run("ledger", "store_status", {})` says set up; at the next due backup the turn is not held, and the copy is
    in the session's folder. A failure says why, and the model uploads as before.
 
-The script only adds ledger copies under the store folder (the oldest folder of a name, one lock per upload, so two
-sessions at once never make two folders of one name); it never reads, changes or deletes a file. Anyone who has both
-the URL and the word can add such files: keep them in the settings only. It sends the turn-end backups; plan-close
-copies, the sessions index and loads still use the model's Drive calls. A changed script: Deploy, Manage deployments,
-edit, New version (the URL stays).
+The loader runs `upload.gs` only from the owner's merges: main's newest commit must be a merge authored by
+`gunnybd02`, committed by GitHub (`web-flow`) and verified; it then reads `upload.gs` at that exact commit and keeps it
+10 minutes. Any other commit is not loaded: the answer says why and the model uploads. So a change merged into main
+reaches Google by itself, with no paste and no new deployment. Only a change of `loader.gs` itself is pasted again:
+Deploy, Manage deployments, edit, New version (the URL stays). A script set up before plan 223 (upload.gs pasted) is
+replaced once by `loader.gs` the same way; it asks one more permission (reading from the web). An optional Script
+Property `GITHUB_TOKEN` lifts GitHub's limit on reads, which Google's servers share.
+
+The script adds ledger copies under the store folder (the oldest folder of a name, one lock per post, so two sessions
+at once never make two folders of one name) and keeps the session list; it never reads, changes or deletes a backup.
+Anyone who has both the URL and the word can add such files: keep them in the settings only. It sends the turn-end
+backups and the session list's rows; plan-close copies and loads still use the model's Drive calls.
 
 ## Steps
 1. `run("ledger", "export", {"reason": "<reason>"})`. The harness keeps the copy's record in the ledger, copies the
@@ -203,6 +212,12 @@ does. `run("sessions", "resume", {"name"})` reads it (`guide("work", "skills")`)
 session looks once at the newest index (plan 220): the hook names that one search with the next Drive answer, and a
 turn's end is held for it only when none came for 30 minutes. Make it; the hook names more only when another session
 wrote meanwhile.
+
+With the harness's own upload set up (plan 223), the script keeps one `sessions.csv`: it merges the rows into the
+newest one in place, under its lock, so no file is added and two sessions at once lose no row. That one file is the
+one exception to the store only grows (never a backup). The harness reads and writes it with the script by itself: the
+model makes only the `get_session` call that gives the title. When the script fails for a move, that move is the
+model's, as above; a session without the script adds a new file, which the next script write then keeps in place.
 
 ## When two sessions upload at once (plan 220)
 Drive gives no lock through the connector and the store only grows, so two sessions can cross. What each race leaves:

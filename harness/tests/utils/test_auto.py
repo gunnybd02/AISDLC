@@ -2,7 +2,8 @@
 user set up, and the turn is not held; its answer is kept as a model's upload is (the copy, each folder of its path).
 When no address is set, or it fails, the turn is held for the model's one call, with the reason (copies.due). The
 address's own side is the Google Apps Script upload.gs (plan 222): run here in node on a stand-in of Google's services,
-it saves what the harness sends and refuses anything that is no ledger copy under the store."""
+it saves what the harness sends and refuses anything that is no ledger copy under the store. The loader (plan 223),
+pasted once, runs upload.gs only from a verified merge by the owner, read at that commit."""
 import base64
 import hashlib
 import http.server
@@ -19,6 +20,7 @@ from harness.assemble.engine.ports import LedgerPort, PlanState
 from harness.tests import tree
 from harness.utils.contracts import Event
 from harness.utils.ledger import auto, copies, layout, pace, store
+from harness.utils.sessions import index
 
 ROOT = "fakestoreroot000000001"  # a made-up store id: no real Drive id in the repository
 
@@ -142,65 +144,23 @@ class AutoTest(unittest.TestCase):
         self.assertEqual(self.endpoint.got, [])
 
 
-SCRIPT = Path(auto.__file__).with_name("upload.gs")
-RUNNER = r"""// The real upload.gs on a stand-in of Google's services: node runner.js <script> <state.json> <get|post>, body on stdin.
-const fs = require('fs'), crypto = require('crypto'), vm = require('vm');
-const [script, statePath, mode] = process.argv.slice(2);
-const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-const signed = (buf) => Array.from(buf, (b) => (b > 127 ? b - 256 : b));
-let made = Object.keys(state.folders).length + Object.keys(state.files).length;
-const newId = (head) => head + String(++made).padStart(10, '0');
-function folderOf(id) {
-  const f = state.folders[id];
-  if (!f) throw new Error('no folder ' + id);
-  return {
-    getId: () => id, getName: () => f.name, getDateCreated: () => new Date(f.created),
-    getFoldersByName: (name) => {
-      const ids = Object.keys(state.folders).filter((k) => state.folders[k].parent === id && state.folders[k].name === name);
-      let i = 0;
-      return {hasNext: () => i < ids.length, next: () => folderOf(ids[i++])};
-    },
-    createFolder: (name) => {
-      const k = newId('fold');
-      state.folders[k] = {name: name, parent: id, created: new Date().toISOString()};
-      return folderOf(k);
-    },
-    createFile: (blob) => {
-      const k = newId('file');
-      state.files[k] = {name: blob.name, parent: id, size: blob.bytes.length, mime: blob.mime};
-      return {getId: () => k, getName: () => blob.name, getSize: () => blob.bytes.length};
-    },
-  };
-}
-const sandbox = {
-  ContentService: {MimeType: {JSON: 'json'}, createTextOutput: (text) => ({text: text, setMimeType() { return this; }})},
-  PropertiesService: {getScriptProperties: () => ({getProperty: (k) => (state.props || {})[k] || null})},
-  LockService: {getScriptLock: () => ({waitLock() { state.locks = (state.locks || 0) + 1; }, releaseLock() { state.locks -= 1; }})},
-  Utilities: {
-    DigestAlgorithm: {SHA_256: 'sha256'},
-    base64Decode: (s) => signed(Buffer.from(s, 'base64')),
-    computeDigest: (alg, bytes) => signed(crypto.createHash(alg).update(Buffer.from(bytes.map((b) => (b + 256) % 256))).digest()),
-    newBlob: (bytes, mime, name) => ({bytes: bytes, mime: mime, name: name}),
-  },
-  DriveApp: {getFolderById: folderOf},
-};
-vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(script, 'utf8'), sandbox);
-const out = mode === 'get' ? sandbox.doGet({}) : sandbox.doPost({postData: {contents: fs.readFileSync(0, 'utf8')}});
-fs.writeFileSync(statePath, JSON.stringify(state));
-process.stdout.write(out.text);
-"""
+GG = Path(auto.__file__).resolve().parents[2] / "ggdrive"  # harness/ggdrive: the Google scripts and their stand-in
+SCRIPT, LOADER, STUB = GG / "upload.gs", GG / "loader.gs", GG / "stub.js"
+OWNER, SHA = "gunnybd02", "a1b2c3d4e5" * 4  # a made-up commit of main
+API = f"https://api.github.com/repos/{OWNER}/AISDLC/commits/main"
+RAW = f"https://raw.githubusercontent.com/{OWNER}/AISDLC/{SHA}/harness/ggdrive/upload.gs"
 
 
 @unittest.skipUnless(shutil.which("node"), "no node on this machine: the upload script is not run")
 class ScriptTest(unittest.TestCase):
-    """The real upload.gs behind a local address, the store's Drive a stand-in: two folders named as the project, the
-    older the one the harness's finds take."""
+    """The real upload.gs behind a local address, run in node on ggdrive/stub.js, the store's Drive a stand-in: two
+    folders named as the project, the older the one the harness's finds take."""
+    code = SCRIPT  # the script the address runs
 
     def setUp(self):
         self.port = LedgerPort(tree(self, {}))
         self.port.touch_session("s1")
-        self.work, self.dir = tree(self, {}), tree(self, {"runner.js": RUNNER})
+        self.work, self.dir = tree(self, {}), tree(self, {})
         self.path = layout.scope_path(None, "turn-end", "", "s1")[1]  # <project>/sessions/<the session's folder>
         self.state = {"props": {"KEY": "the-word", "STORE_FOLDER": ROOT}, "files": {}, "folders": {
             ROOT: {"name": "AI-WORKER", "parent": "", "created": "2026-11-01T00:00:00Z"},
@@ -215,7 +175,7 @@ class ScriptTest(unittest.TestCase):
 
     def script(self, mode, body=""):
         """One run of the script: its answer's bytes."""
-        done = subprocess.run(["node", str(self.dir / "runner.js"), str(SCRIPT), str(self.dir / "state.json"), mode],
+        done = subprocess.run(["node", str(STUB), str(self.code), str(self.dir / "state.json"), mode],
                               input=body, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout.encode("utf-8")
@@ -231,7 +191,7 @@ class ScriptTest(unittest.TestCase):
         """s1.upload.script-saves: the turn-end backup goes through the real script, the turn is not held; the copy is
         under its store path in the older of two same-name folders; the store holds it and knows each folder; a second
         backup reuses the folders."""
-        self.assertEqual(self.script("get"), b"AISDLC store upload: ready")
+        self.assertTrue(self.script("get").startswith(b"AISDLC store upload: ready"))
         self.typed(1)
         self.assertEqual(copies.due(self.port, "s1", str(self.work)), ([], ""))  # sent by the harness itself
         drive = self.drive()
@@ -283,6 +243,111 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual((answer["ok"], answer["file"]["title"], answer["file"]["fileSize"]),
                          (True, good["name"], str(len(data))))
         self.assertEqual([f["name"] for f in self.drive()["files"].values()], [good["name"]])
+
+    def csv(self, fid, rows, updated, name="sessions.csv"):
+        """A sessions.csv at the store's top, as the model's create call left it."""
+        text = index.render(rows)
+        self.state["files"][fid] = {"name": name, "parent": ROOT, "size": len(text), "mime": "text/csv",
+                                    "content": text, "updated": updated}
+        (self.dir / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
+
+    def test_s2_the_script_keeps_one_sessions_csv_in_place(self):
+        """s2.upload.index-in-place: a read gives the newest sessions.csv's rows; rows sent are merged into that same
+        file in place (a name's newest address wins, the others stay, the older file untouched); the same rows again
+        change nothing; no new file is made."""
+        self.csv("idxold0000001", [("OLD", "old00000001")], "2026-12-01T05:25:00Z")
+        newest = [("OLD", "old00000001"), ("AHN", "ahn00000001")]
+        self.csv("idxnew0000002", newest, "2026-12-01T15:06:00Z")
+        self.assertEqual(auto.index_call([]), ("idxnew0000002", newest))
+        self.assertEqual(self.drive()["files"]["idxnew0000002"]["updated"], "2026-12-01T15:06:00Z")  # a read changes nothing
+        self.assertEqual(auto.index_call([("Hello", "hel00000001")]), ("idxnew0000002", newest + [("Hello", "hel00000001")]))
+        moved = auto.index_call([("AHN", "ahn00000002")])[1]
+        self.assertEqual(moved, [("OLD", "old00000001"), ("AHN", "ahn00000002"), ("Hello", "hel00000001")])
+        drive = self.drive()
+        self.assertEqual(sorted(drive["files"]), ["idxnew0000002", "idxold0000001"])  # one file changed, none added
+        self.assertEqual(drive["files"]["idxnew0000002"]["content"], index.render(moved))
+        self.assertEqual(drive["files"]["idxold0000001"]["content"], index.render([("OLD", "old00000001")]))
+        stamp = drive["files"]["idxnew0000002"]["updated"]
+        self.assertEqual(auto.index_call([("AHN", "ahn00000002")])[1], moved)
+        self.assertEqual((self.drive()["files"]["idxnew0000002"]["updated"], self.drive()["locks"]), (stamp, 0))
+
+    def test_s2_the_script_makes_the_list_when_none_and_refuses_bad_rows(self):
+        """s2.upload.index-in-place: with no sessions.csv a read gives none and a write makes one at the store's top;
+        rows that are not [a plain name, a folder id], or too many, are refused and nothing is written."""
+        self.assertEqual(auto.index_call([]), ("", []))
+        for rows, why in (([("a,b", "ahn00000001")], "a row is not [a plain name, a folder id]"),
+                          ([("AHN", "not an id")], "a row is not [a plain name, a folder id]"),
+                          ([("session", "ahn00000001")], "a row is not [a plain name, a folder id]"),
+                          ([(" AHN", "ahn00000001")], "a row is not [a plain name, a folder id]"),
+                          ([(f"S{n}", "ahn00000001") for n in range(201)], "rows is a list of at most 200")):
+            with self.subTest(why=why):
+                with self.assertRaises(auto.AutoError) as said:
+                    auto.index_call(rows)
+                self.assertEqual(str(said.exception), f"the upload address refused: {why}")
+        self.assertEqual(self.drive()["files"], {})
+        fid, rows = auto.index_call([("AHN", "ahn00000001")])
+        ((made, file),) = self.drive()["files"].items()
+        self.assertEqual((fid, rows), (made, [("AHN", "ahn00000001")]))
+        self.assertEqual((file["name"], file["parent"], file["mime"]), ("sessions.csv", ROOT, "text/csv"))
+        self.assertEqual(file["content"], index.render(rows))
+
+
+class LoaderTest(ScriptTest):
+    """The same through the loader (plan 223): main's newest commit a verified merge by the owner, GitHub stood in; the
+    tests above run again through it."""
+    code = LOADER
+
+    def setUp(self):
+        super().setUp()
+        self.github(self.head())
+
+    @staticmethod
+    def head(**change):
+        """main's newest commit as GitHub's API shows a merge the harness made, with changes."""
+        commit = {"sha": SHA, "author": {"login": OWNER}, "committer": {"login": "web-flow"},
+                  "commit": {"verification": {"verified": True}}, "parents": [{"sha": "1" * 40}, {"sha": "2" * 40}]}
+        return {**commit, **change}
+
+    def github(self, head, code=200, raw=True):
+        """What GitHub answers from now; the script cache emptied."""
+        self.state["github"] = {"api": {API: {"code": code, "text": json.dumps(head)}},
+                                "raw": {RAW: str(SCRIPT)} if raw else {}}
+        (self.dir / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
+
+    def test_s1_the_loader_runs_upload_gs_from_the_owners_merge_at_that_commit(self):
+        """s1.gg.loader-owner-only: a verified merge by the owner is loaded, upload.gs read at its commit (never at
+        main), and kept: a second call fetches nothing."""
+        self.assertEqual(self.script("get"), f"AISDLC store upload: ready (main {SHA[:12]})".encode())
+        self.assertEqual(self.drive()["fetches"], [API, RAW])
+        self.assertEqual(self.script("get")[:26], b"AISDLC store upload: ready")
+        self.assertEqual(len(self.drive()["fetches"]), 2)  # from the cache
+
+    def test_s1_the_loader_refuses_any_other_commit(self):
+        """s1.gg.loader-owner-only: another author, a direct commit, an unsigned one, one that is no merge, GitHub's
+        refusal and a missing file are not loaded; the answer says why, nothing is saved, and the harness's turn is held
+        for the model's upload with that reason."""
+        data = b"a ledger copy"
+        good = {"name": "session-turn-2026-12-01-1200-7.db.xz", "path": list(self.path), "mime": "application/x-xz",
+                "sha256": hashlib.sha256(data).hexdigest(), "content": base64.b64encode(data).decode("ascii")}
+        cases = [(self.head(author={"login": "mallory"}), 200, True, f"main's newest commit is not by {OWNER}"),
+                 (self.head(committer={"login": "mallory"}), 200, True, "was not made by GitHub as a merge"),
+                 (self.head(commit={"verification": {"verified": False}}), 200, True, "is not verified by GitHub"),
+                 (self.head(parents=[{"sha": "1" * 40}]), 200, True, "is not a merge"),
+                 (self.head(), 403, True, "GitHub answered 403 for /repos/gunnybd02/AISDLC/commits/main"),
+                 (self.head(), 200, False, "GitHub answered 404 for /gunnybd02/AISDLC/")]
+        for head, code, raw, why in cases:
+            with self.subTest(why=why):
+                self.github(head, code, raw)
+                with self.assertRaises(auto.AutoError) as said:
+                    auto.send(good)
+                self.assertTrue(str(said.exception).startswith("the upload address refused: the loader: "), said.exception)
+                self.assertIn(why, str(said.exception))
+        self.github(self.head(author={"login": "mallory"}))
+        self.typed(1)
+        owed, words = copies.due(self.port, "s1", str(self.work))
+        self.assertEqual(owed, ["1 user turn(s)"])  # the model uploads it
+        self.assertIn(f"(the upload address refused: the loader: main's newest commit is not by {OWNER}", words)
+        self.assertEqual(self.drive()["files"], {})
 
 
 if __name__ == "__main__":

@@ -20,7 +20,11 @@ gives no lock. So each session keeps its own rows (plan 220): from WAIT_MS after
 newest index (check: one search, said with the next Drive answer; a turn's end is held for it only from HOLD_MS on);
 an index of another session it has not read is read, and move then adds the rows that index lacks. A row this ledger
 wrote is not written again while its name is still in the index: when another session of the same title took the name,
-the newest keeps it, and the two never write in turns."""
+the newest keeps it, and the two never write in turns.
+
+With the harness's own upload set up (plan 223), the moves but the title are made by the harness with the upload
+script, which keeps one sessions.csv in place (utils/sessions/indexsync.py): seen, owed and held let it step first,
+and say to the model only what is left."""
 from __future__ import annotations
 
 import hashlib
@@ -190,6 +194,13 @@ def check(port: PlanStore) -> tuple[str, str, Any]:
     return "", "", None
 
 
+def owed_rows(port: PlanStore, sid: str) -> list[tuple[str, str]]:
+    """The rows this session owes the newest index read here: its name absent, or held with another address this
+    ledger never wrote (plan 220); the script merges only these (plan 223)."""
+    have, wrote = dict(rows_of(port) or []), own_rows(port)
+    return [r for r in wanted(port, sid) if have.get(r[0]) != r[1] and not (r[0] in have and r in wrote)]
+
+
 def move(port: PlanStore, sid: str) -> tuple[str, str, Any]:
     """The next move this session owes the index: (key, kind, data), ("", "", None) when it owes none.
 
@@ -199,9 +210,7 @@ def move(port: PlanStore, sid: str) -> tuple[str, str, Any]:
     ticket = port.ticket(sid) if sid else None
     if not store.folder() or not sid or is_lane(sid) or (ticket or {}).get("child"):
         return "", "", None
-    rows = wanted(port, sid)
-    have, wrote = dict(rows_of(port) or []), own_rows(port)
-    missing = [r for r in rows if have.get(r[0]) != r[1] and not (r[0] in have and r in wrote)]
+    missing = owed_rows(port, sid)
     if not missing:
         return check(port)
     if not names.title(port, names.own_id(sid)):
@@ -256,13 +265,18 @@ def holds(kind: str, data: Any) -> bool:
 
 
 def owed(port: PlanStore, sid: str) -> list[str]:
-    """At a turn's end: ["the sessions index"] while this session owes it a move it was not held for yet."""
+    """At a turn's end: ["the sessions index"] while this session owes it a move it was not held for yet (the script
+    makes what it can first: indexsync.step)."""
+    from harness.utils.sessions import indexsync  # indexsync reads this module: not at load time
+    indexsync.step(port, sid)
     key, kind, data = move(port, sid)
     return ["the sessions index"] if key and holds(kind, data) and key != newest_key(port, ASKED) else []
 
 
 def held(port: PlanStore, sid: str) -> str:
     """The words of the move a turn's end is held for, kept as asked (once a move); "" for none."""
+    from harness.utils.sessions import indexsync  # indexsync reads this module: not at load time
+    indexsync.step(port, sid)
     key, kind, data = move(port, sid)
     if not key or not holds(kind, data) or key == newest_key(port, ASKED):
         return ""
@@ -302,6 +316,8 @@ def seen(port: PlanStore, event: Any) -> list[str]:
         return []
     if str(event.tool).endswith("__create_file"):
         written(port, event)
+    from harness.utils.sessions import indexsync  # indexsync reads this module: not at load time
+    indexsync.step(port, event.session)
     key, kind, data = move(port, event.session)
     if not key or key == newest_key(port, SAID):
         return []

@@ -1,8 +1,8 @@
 """Auto (plan 219): the harness's own upload of a ledger copy, tried before the model is asked. The harness holds no
 login to Google Drive; it can only post the copy to an address the user set up over their own store (a small endpoint
-of theirs that adds files under the store folder: the Google Apps Script upload.gs beside this file, plan 222, which
-the user deploys in their own Google account as the store skill says), named in the environment by the user, never in
-the tree:
+of theirs that adds files under the store folder: the Google Apps Script of harness/ggdrive, plans 222 and 223, whose
+loader.gs the user deploys once in their own Google account as the store skill says; it runs upload.gs from the
+owner's merges), named in the environment by the user, never in the tree:
 
   HARNESS_STORE_UPLOAD_URL   the address (https)
   HARNESS_STORE_UPLOAD_KEY   the word that address asks for
@@ -75,7 +75,7 @@ def status() -> str:
         return (f"The harness's own upload: set up (host {host_of(url)}); a due backup is sent by the harness, and by "
                 "the model only when that fails.")
     return (f"The harness's own upload: not set up ({URL_ENV} and {KEY_ENV} in the environment set it, for the script "
-            "harness/utils/ledger/upload.gs: guide('store', 'skills')), so the model uploads each due backup with one call.")
+            "harness/ggdrive/loader.gs: guide('store', 'skills')), so the model uploads each due backup with one call.")
 
 
 def post(url: str, body: dict[str, Any]) -> bytes:
@@ -130,6 +130,30 @@ def send(body: dict[str, Any]) -> dict[str, Any]:
         said = str(answer.get("error") or "") if isinstance(answer, dict) else ""
         raise AutoError(("the upload address refused: " + said[:120]) if said else "the upload address refused")
     return answer
+
+
+def index_call(rows: list[tuple[str, str]]) -> tuple[str, list[tuple[str, str]]]:
+    """Send this session's rows of the session list to the script, or read the list with no rows (plan 223): the script
+    merges them into the one sessions.csv at the store's top, in place, under its lock.
+
+    Args:
+        rows: (name, folder id) of the rows to keep; [] to read only.
+
+    Returns:
+        (the sessions.csv file's Drive id, "" when the store holds none; the rows it holds now, in order).
+
+    Raises:
+        AutoError: the address failed (send), or its answer holds no session list (a script older than plan 223
+            answers that the body is no ledger copy).
+    """
+    answer = send({"action": "index", "rows": [[str(n), str(f)] for n, f in rows]})
+    held, file = answer.get("rows"), answer.get("file") if isinstance(answer.get("file"), dict) else {}
+    if not isinstance(held, list) or not all(isinstance(r, list) and len(r) == 2 for r in held):
+        raise AutoError("the upload address's answer holds no session list")
+    fid = str(file.get("id") or "")
+    if rows and not fid:
+        raise AutoError("the upload address kept no session list")
+    return fid, [(str(n), str(f)) for n, f in held]
 
 
 def upload(port: PlanStore, sid: str, tag: str, cwd: str) -> None:

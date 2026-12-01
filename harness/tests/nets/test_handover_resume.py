@@ -1,4 +1,4 @@
-"""The handover tests of plans 212 to 222: the resume mode in the skills, the map and the handover."""
+"""The handover tests of plans 212 to 223: the resume mode in the skills, the map and the handover."""
 import unittest
 
 from harness.tests.nets.test_handover import HANDOVER, read_handover, what_comes_next
@@ -196,11 +196,11 @@ class HandoverResumeTest(unittest.TestCase):
         """s2.docs.upload-script (plan 222): the store skill gives the script's setup steps and where its URL and word
         go; the handover has this plan's row."""
         store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
-        for part in ("## Set up the harness's own upload (plan 222)", "`harness/utils/ledger/upload.gs`",
+        for part in ("## Set up the harness's own upload (plans 222, 223)", "`harness/ggdrive/loader.gs`",
                      "`STORE_FOLDER` = the store folder's id", "Execute as Me, Who has access Anyone",
                      "In the environment's settings, never in the chat: `HARNESS_STORE_UPLOAD_URL`",
                      "`script.google.com` and `script.googleusercontent.com`",
-                     "it never reads, changes or deletes a file"):
+                     "it never reads, changes or deletes a backup"):
             with self.subTest(part=part):
                 self.assertIn(part, store)
         text = read_handover()
@@ -209,8 +209,30 @@ class HandoverResumeTest(unittest.TestCase):
                      "JavaScript because Apps Script runs nothing else", "runs the real script in node"):
             with self.subTest(part=part):
                 self.assertIn(part, row)
-        self.assertIn("plan 222 adds the upload script the harness's own upload sends to, `upload.gs` (row #405). Next: "
-                      "takeover.", " ".join(what_comes_next(text).split()))
+        self.assertIn("plan 222 adds the upload script the harness's own upload sends to, `upload.gs` (row #405);",
+                      " ".join(what_comes_next(text).split()))
+
+    def test_s4_docs_loader_and_index(self):
+        """s4.docs.loader-and-index (plan 223): the store skill gives the loader's one-time setup and its owner check,
+        and says the script keeps one sessions.csv in place, the one exception; the handover has this plan's row."""
+        store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
+        for part in ("All the Google-script code is in `harness/ggdrive/`",
+                     "main's newest commit must be a merge authored by `gunnybd02`, committed by GitHub (`web-flow`) and "
+                     "verified", "a change merged into main reaches Google by itself",
+                     "replaced once by `loader.gs`", "the script keeps one `sessions.csv`",
+                     "That one file is the one exception to the store only grows",
+                     "the model makes only the `get_session` call that gives the title"):
+            with self.subTest(part=part):
+                self.assertIn(part, store)
+        text = read_handover()
+        row = text[text.index("| #406 | Plan 223"):].split("\n")[0]
+        for part in ("`harness/ggdrive/`", "`loader.gs`, the one part pasted into Google",
+                     "authored by gunnybd02, committed by web-flow and verified", "no JavaScript is written inside Python",
+                     "the one exception to the store only grows", "`indexsync.py`"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 223 moves it to `harness/ggdrive`, loads it only from the owner's merges, and keeps one "
+                      "`sessions.csv` (row #406). Next: takeover.", " ".join(what_comes_next(text).split()))
 
 
 if __name__ == "__main__":
