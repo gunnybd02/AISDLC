@@ -66,8 +66,19 @@ class HandoverResumeTest(unittest.TestCase):
                      "Sonnet 5 refused the turn-end upload as data theft", "with no store-wide search"):
             with self.subTest(part=part):
                 self.assertIn(part, row)
-        self.assertIn("plan 214 loads a session by name from the sessions index `sessions.csv` (row #397). Next: "
-                      "takeover.", " ".join(what_comes_next(text).split()))
+        self.assertIn("plan 214 loads a session by name from the sessions index `sessions.csv` (row #397);",
+                      " ".join(what_comes_next(text).split()))
+
+    def test_s3_docs_index_fixes(self):
+        """s3.docs.index-fixes (plan 215): the handover has this plan's row with both fixes."""
+        text = read_handover()
+        row = text[text.index("| #398 | Plan 215"):].split("\n")[0]
+        for part in ("`index.written` now also keeps the new file as the newest index shown", "`USER_STORE`",
+                     "a guard in `test_store` checks no file", "The repository's history still holds the old ids"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 215 lets a session find the index it just wrote and took the real Drive ids out of the "
+                      "tests (row #398). Next: takeover.", " ".join(what_comes_next(text).split()))
 
 
 if __name__ == "__main__":
