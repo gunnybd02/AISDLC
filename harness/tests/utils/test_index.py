@@ -1,6 +1,8 @@
 """The sessions index (plan 214, utils/sessions/index.py): sessions.csv at the store's top, session,address, children as
 <title>_child<k>; a session that owes rows is led through the title, the newest index's search and download, then one
-create call of the merged index, each move said once; a child session and a lane write no row."""
+create call of the merged index, each move said once; a child session and a lane write no row. After its own write a
+session looks once at the newest index (plan 220): a row another writer left out is written again, a name another
+session of the same title took is left with it, and the look holds no turn's end by itself."""
 import base64
 import hashlib
 import json
@@ -53,7 +55,7 @@ class FlowTest(unittest.TestCase):
         self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank("s1"), "plan": plan, "crew": crew}))
         self.kid = {name: self.held(layout.run_path(plan, name)) for name in ("api", "web", "quit")}
 
-    def held(self, path, tag=""):
+    def held(self, path, tag="", port=None):
         """The store folders of a path as the hook keeps them: each level's id under its parent, one id per folder
         (taken from its path), kept once; the id of the path's last folder."""
         def change(con, rec):
@@ -65,7 +67,49 @@ class FlowTest(unittest.TestCase):
                     store.note(con, store.FOLDER, path[i], parent, fid, "s1", 1)
                 parent = fid
             return parent
-        return self.port.write(change)
+        return (port or self.port).write(change)
+
+    def titled(self, port=None):
+        """This session's app title, AHN, as the hook keeps it from get_session."""
+        (port or self.port).write(lambda con, rec: store.note(con, names.TITLE, "session", names.own_id("s1"), "AHN",
+                                                              "s1", 2))
+
+    def later(self, minutes, port=None):
+        """That many minutes pass: every note of the ledger is that much older."""
+        (port or self.port).write(lambda con, rec: con.execute("UPDATE pl_notes SET at = at - ?", (minutes * 60_000,)))
+
+    def searched(self, ids, port=None):
+        """An index search answered by Drive: these sessions.csv files, newest first."""
+        self.calls = getattr(self, "calls", 0) + 1
+        files = [{"id": i, "title": "sessions.csv", "parentId": ROOT} for i in ids]
+        storeplans.seen(port or self.port, self.answer("search_files", json.loads(index.search_call().split(" ", 1)[1]),
+                                                       {"files": files}, f"q{self.calls}"))
+
+    def read(self, fid, rows, port=None):
+        """The download of an index file as the hook reads it."""
+        port = port or self.port
+        state = Path(port.path).parent
+        fetch.expect(state, [{"fileId": fid, "child": "the sessions index", "title": "sessions.csv", "kind": "index"}])
+        fetch.caught(state, port.path, {
+            "hook_event_name": "PostToolUse", "tool_name": "mcp__Google_Drive__download_file_content",
+            "tool_input": {"fileId": fid}, "tool_response": {"content": [
+                {"type": "text", "text": base64.b64encode(index.render(rows).encode()).decode()}]}})
+
+    def wrote(self, fid, port=None):
+        """The write move made: Drive answers the create call with a new file id; the rows written."""
+        port = port or self.port
+        key, kind, rows = index.move(port, "s1")
+        self.assertEqual(kind, "write", key)
+        self.calls = getattr(self, "calls", 0) + 1
+        call = {"title": "sessions.csv", "parentId": ROOT, "textContent": index.render(rows)}
+        index.seen(port, self.answer("create_file", call, {"id": fid, "title": "sessions.csv"}, f"w{self.calls}"))
+        return rows
+
+    def first_write(self):
+        """This session's first index, idx0000000002, written into a store that held none."""
+        self.titled()
+        self.searched([])
+        return self.wrote("idx0000000002")
 
     def answer(self, tool, given, response, call="c1"):
         return Event("PostToolUse", f"mcp__Google_Drive__{tool}", given, "s1", "/w", json.dumps(response), call=call)
@@ -157,6 +201,113 @@ class FlowTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {store.ENV: ""}):
             self.assertEqual(index.move(self.port, "s1"), ("", "", None))
         self.assertEqual(index.seen(self.port, Event("PostToolUse", "Bash", {}, "s1", "/w", "")), [])
+
+    def test_s2_after_a_write_a_row_another_writer_left_out_is_written_again(self):
+        """s2.index.check-after-write: 2 minutes after its write the session looks once at the newest index; another
+        session's index that lacks its rows is read and the merged one written; then, its own the newest, nothing."""
+        mine = self.first_write()
+        self.assertEqual(index.move(self.port, "s1"), ("", "", None))  # just written: no check yet
+        self.later(3)
+        key, kind, at = index.move(self.port, "s1")
+        self.assertEqual((key, kind), ("check:idx0000000002", "check"))
+        self.assertEqual(at, index.own_write(self.port)[1])
+        self.assertIn(index.search_call(), index.words(self.port, "s1", kind, at))
+        self.searched(["idxother000003", "idx0000000002"])  # another session wrote after it
+        self.assertEqual(index.move(self.port, "s1"), ("read:idxother000003", "read", "idxother000003"))
+        self.read("idxother000003", [("OLD", "old00000001"), ("BOB", "bob00000001")])  # from the same old index
+        rows = self.wrote("idx0000000004")
+        self.assertEqual(rows, [("OLD", "old00000001"), ("BOB", "bob00000001"), *mine])  # the other's rows are kept
+        self.assertEqual(index.move(self.port, "s1"), ("", "", None))
+        self.later(3)
+        self.assertEqual(index.move(self.port, "s1")[:2], ("check:idx0000000004", "check"))  # the repair is checked too
+        self.searched(["idx0000000004", "idxother000003", "idx0000000002"])
+        self.assertEqual(index.move(self.port, "s1"), ("", "", None))  # its own is the newest: nothing more
+
+    def test_s2_its_own_index_the_newest_or_its_rows_in_the_others_asks_nothing_more(self):
+        """s2.index.check-after-write: when its own index is still the newest, or the other session's index holds its
+        rows, the check ends with no write."""
+        mine = self.first_write()
+        self.later(3)
+        self.searched(["idx0000000002"])
+        self.assertEqual(index.move(self.port, "s1"), ("", "", None))
+        other = LedgerPort(copy_tree(self))  # the same again, with another session's index that kept the rows
+        places.keep_working(other, "s1", str(tree(self, {})))
+        self.held(self.own, port=other)
+        self.titled(other)
+        self.searched([], other)
+        self.wrote("idx0000000002", other)
+        self.later(3, other)
+        self.searched(["idxother000003", "idx0000000002"], other)
+        self.assertEqual(index.move(other, "s1")[1], "read")
+        self.read("idxother000003", [*mine[:1], ("BOB", "bob00000001")], other)
+        self.assertEqual(index.move(other, "s1"), ("", "", None))
+        self.assertEqual(index.owed(other, "s1"), [])
+
+    def test_s2_two_sessions_of_one_title_do_not_write_in_turns(self):
+        """s2.index.no-ping-pong: the second session of a title takes the name once; the first, at its check, reads
+        the other's index and writes nothing; neither writes again."""
+        drive = []  # the store's sessions.csv files, newest first: (file id, rows)
+
+        def settle(port):
+            """Play a ledger's index moves against the store until it owes none; the kinds played."""
+            played = []
+            for _ in range(8):
+                key, kind, data = index.move(port, "s1")
+                if not key:
+                    return played
+                played.append(kind)
+                if kind in ("search", "check"):
+                    self.searched([fid for fid, _ in drive], port)
+                elif kind == "read":
+                    self.read(data, dict(drive)[data], port)
+                elif kind == "write":
+                    drive.insert(0, (f"idx{len(drive):010d}", data))
+                    self.wrote(drive[0][0], port)
+            self.fail(f"the index never settled: {played}")
+
+        self.titled()
+        self.assertEqual(settle(self.port), ["search", "write"])
+        own = self.own_folder
+        second = LedgerPort(copy_tree(self))
+        with mock.patch.dict(os.environ, {names.ENV: "cse_02BBBBBBBB"}):  # another session, the same title
+            places.keep_working(second, "s1", str(tree(self, {})))
+            other = self.held(layout.scope_path(None, "turn-end", "", "s1")[1], port=second)
+            self.titled(second)
+            self.assertEqual(settle(second), ["search", "read", "write"])  # it takes the name, once
+        self.assertNotEqual(own, other)
+        self.assertEqual(dict(drive[0][1])["AHN"], other)
+        self.later(3)
+        self.assertEqual(settle(self.port), ["check", "read"])  # the first reads it and writes nothing
+        with mock.patch.dict(os.environ, {names.ENV: "cse_02BBBBBBBB"}):
+            self.later(3, second)
+            self.assertEqual(settle(second), ["check"])  # its own is the newest
+            self.later(40, second)
+            self.assertEqual((settle(second), index.owed(second, "s1")), ([], []))
+        self.later(40)
+        self.assertEqual((settle(self.port), index.owed(self.port, "s1")), ([], []))
+        self.assertEqual(len(drive), 2)  # two files, for ever
+        self.assertIn(("AHN_child1", self.kid["web"]), drive[0][1])  # the first session's other rows stayed
+
+    def test_s2_the_check_rides_a_drive_answer_and_holds_a_turn_only_after_30_minutes(self):
+        """s2.index.check-rides: before 2 minutes no check; after it the check is said once with a Drive answer and
+        holds no turn's end; from 30 minutes on a turn's end is held for it once."""
+        self.first_write()
+        answer = self.answer("create_file", {"title": "a-copy.db.xz"}, {"id": "copy0000000001"}, "u1")
+        self.assertEqual((index.seen(self.port, answer), index.owed(self.port, "s1")), ([], []))
+        self.later(3)
+        self.assertEqual((index.owed(self.port, "s1"), index.held(self.port, "s1")), ([], ""))  # no hold for it
+        said = index.seen(self.port, answer)
+        self.assertEqual(len(said), 1)
+        self.assertTrue(said[0].startswith("Sessions index: Look once more at the sessions index"), said[0])
+        self.assertIn(index.search_call(), said[0])
+        self.assertEqual(index.seen(self.port, answer), [])  # said once
+        self.assertEqual(index.owed(self.port, "s1"), [])
+        self.later(28)  # 31 minutes after the write, and still no index search
+        self.assertEqual(index.owed(self.port, "s1"), ["the sessions index"])
+        self.assertIn("Sessions index: Look once more", index.held(self.port, "s1"))
+        self.assertEqual((index.owed(self.port, "s1"), index.held(self.port, "s1")), ([], ""))  # held once
+        self.searched(["idx0000000002"])
+        self.assertEqual((index.move(self.port, "s1"), index.owed(self.port, "s1")), (("", "", None), []))
 
 
 if __name__ == "__main__":
