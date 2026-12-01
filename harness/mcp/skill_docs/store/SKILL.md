@@ -19,7 +19,27 @@ A commit does not upload. A copy is due at a checkpoint:
 
 One upload covers everything before it: at most one per checkpoint, never one per commit. Since plan 212 a turn the
 user typed counts too, so each such turn ends with one copy, which holds that turn's final reply (`pl_replies`):
-`sessions.resume` in a later session loads it.
+`sessions.resume` in a later session loads it. Since plan 219 the user sets how often: the backup mode, below.
+
+## The backup mode (plan 219)
+At a turn's end the backup is asked at the user's pace; the harness tries its own upload first; the model uploads
+only when that is not set up or fails.
+
+| Setting | What it is | Where it is set, with no change of code |
+|---|---|---|
+| the pace | typed turns between two turn-end backups, 1 to 100 (default 1: every turn) | `HARNESS_STORE_EVERY` in the environment, for new sessions; `run("ledger", "store_every", {"turns": 5})` for this machine, from now |
+| the harness's own upload | an address of the user's that adds files under their store, and its key | `HARNESS_STORE_UPLOAD_URL` and `HARNESS_STORE_UPLOAD_KEY` in the environment; the user enters them there, never in the chat |
+
+- A session's first copy is asked at once, so the session is in the store and the sessions index from its first
+  reply. A plan's close copy, a copy after a push and a save the user asks for are at once too.
+- With a pace above 1, the replies since the last backup are in no copy until the next one. When the user asks to
+  save, or says they leave: `run("ledger", "export", {"reason": "manual"})`, and upload it as answered.
+- `run("ledger", "store_status", {})` shows the pace and whether the harness's own upload is set up.
+- When the harness's own upload fails, the hold's words start with why; then comes the model's one call, as before.
+  Its words say what the call sends: the copy's file (you may read it first), its name, and its store folder.
+- The address takes one JSON post `{key, name, path, mime, sha256, content}` (content: the file, base64) and answers
+  in Drive's shape `{ok, file: {id, title, fileSize, parentId}, folders: [{id, title, mimeType, parentId}]}`, the top
+  folder first (`utils/ledger/auto.py`). Making one needs the user's Google account; none exists yet.
 
 ## Steps
 1. `run("ledger", "export", {"reason": "<reason>"})`. The harness keeps the copy's record in the ledger, copies the
