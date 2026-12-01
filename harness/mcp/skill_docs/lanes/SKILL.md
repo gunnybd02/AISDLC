@@ -62,7 +62,9 @@ When a lane's report comes back:
   For a lane the order is taken in its ticket at once (no signed message); the answer gives the `SendMessage` call to
   its agent: make it, and the lane goes on. A stop to a lane that ended (it handed back or asked: accept's stop) is
   taken in its ticket only: no message is sent, since one would wake it again.
-- A lane that will not finish: `run("orchestra", "forget", {"name", "why"})`, then `TaskStop` its task.
+- A lane that will not finish: `run("orchestra", "forget", {"name", "why"})`, then `TaskStop` its task if it still
+  runs. Its card is not built: the close ends its card plan abandoned, removes its clone and closes its draft (plan
+  207). A forgotten lane is not started again (its key stays bound to its first subagent).
 - `run("orchestra", "status", {})` lists the lanes with the children's states.
 
 ## Close
