@@ -108,7 +108,7 @@ class StoreTest(unittest.TestCase):
         kept = json.loads(row["text"])  # the record is in the ledger, so the copy made next holds it
         self.assertEqual({k: kept[k] for k in ("ledger", "seq", "session", "reason", "commit", "repo", "branch", "mark")},
                          {"ledger": ledger, "seq": 1, "session": "session_01AB", "reason": "push",
-                          "commit": "abcdef0", "repo": "app", "branch": "work", "mark": [1, 0, 0]})
+                          "commit": "abcdef0", "repo": "app", "branch": "work", "mark": [1, 0, 0, 0]})  # 4th: user turns
         self.assertEqual(len(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = 'store.ledger'")), 1)
 
     def test_the_store_holds_a_copy_only_when_drive_answers_with_its_file(self):

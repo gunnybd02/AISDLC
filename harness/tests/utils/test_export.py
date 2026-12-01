@@ -1,5 +1,6 @@
 """h23.store: a ledger's copy for the store outside the machine is whole, has the pinned schema, and takes the name of
 the store's record; a ledger whose schema drifted is never exported."""
+import json
 import lzma
 import hashlib
 import re
@@ -169,6 +170,79 @@ class CopyCallTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResumeSetTest(unittest.TestCase):
+    """Plan 212: every turn the user typed is owed to the store, and every slice keeps what sessions.resume reads."""
+
+    def setUp(self):
+        self.root = tree(self, {})
+        self.port = LedgerPort(self.root)
+        self.port.touch_session("s1")
+        env = mock.patch.dict("os.environ", {store.ENV: "folder-id-123"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def prompt(self, n, peer=0):
+        self.port.write(lambda con, rec: con.execute(
+            "INSERT INTO pl_prompts (sid, n, text, chars, cut, from_peer, source, uuid, at) VALUES "
+            "('s1', ?, 'ask', 3, 0, ?, 'live', '', ?)", (n, peer, n)))
+
+    def uploaded(self, mark=None):
+        """A copy the store holds now: its record (with an older copy's mark when given) and its Drive id."""
+        record = store.begin(self.port, "s1", "turn-end")
+        if mark is not None:
+            self.port.write(lambda con, rec: con.execute(
+                "UPDATE pl_notes SET text = json_set(text, '$.mark', json(?)) WHERE kind = 'store.export' AND key = ?",
+                (json.dumps(mark), str(record["seq"]))))
+        self.port.write(lambda con, rec: store.note(con, store.UPLOADED, record["title"], record["seq"], "f" * 20, "s1",
+                                                    record["at"] + 1))
+
+    def test_s2_a_turn_the_user_typed_is_owed_until_a_copy_holds_it(self):
+        """s2.export.user-turn-owed: a turn you typed is owed to the store until a copy holds it; a peer's message or a
+        notice is not."""
+        self.prompt(1, peer=1)
+        self.assertEqual(store.unsaved(self.port), [])
+        self.prompt(2)
+        self.assertEqual(store.owed(self.port), ["1 user turn(s)"])
+        store.asked(self.port, "s1")
+        self.assertEqual(store.owed(self.port), [])  # held once for the same work
+        self.uploaded()
+        self.assertEqual(store.unsaved(self.port), [])
+        self.prompt(3)
+        self.uploaded(mark=[0, 0, 0])  # a copy made before plan 212 holds a mark of three counts
+        self.assertEqual(store.unsaved(self.port), ["2 user turn(s)"])  # turns 2 and 3: the old mark reads as 0
+
+    def test_s2_a_slice_keeps_the_resume_set_and_nothing_else_older(self):
+        """s2.export.resume-set: a slice keeps the last 20 turns, the rules and the newest ticket of each session, and
+        nothing else older."""
+        db = self.root / "copy.db"
+        Ledger.open(db).close()
+        con = sqlite3.connect(db)
+        self.addCleanup(con.close)
+        for n in range(1, 41):  # every 4th turn is a peer's: 30 turns typed, the 20th newest is turn 14
+            con.execute("INSERT INTO pl_prompts VALUES ('s1', ?, 'ask', 3, 0, ?, 'live', '', ?)", (n, int(n % 4 == 0), n))
+            con.execute("INSERT INTO pl_replies VALUES (?, 's1', ?, 'answer', 6, 0, ?)", (f"r{n}", n, n))
+        for n in (1, 2):
+            con.execute("INSERT INTO pl_prompts VALUES ('s2', ?, 'ask', 3, 0, 0, 'live', '', ?)", (n, n))
+        for seq in (1, 2, 3):
+            con.execute("INSERT INTO pl_tickets VALUES (?, 's1', ?, 'open', '[]', '{}', ?)", (f"t{seq}", seq, seq))
+        for kind in ("user.rule", "store.export", "plan.note"):
+            con.execute("INSERT INTO pl_notes VALUES (?, ?, 't', 'k', 'x', '', 's1', 5)", (kind, kind))
+        con.execute("INSERT INTO pl_session_meta VALUES ('s1', 'claude-sonnet-5-5', 'high', 5)")
+        con.execute("INSERT INTO pl_logs (uid, body, at) VALUES ('old', 'b', 5)")
+        con.execute("INSERT INTO pl_logs (uid, body, at) VALUES ('new', 'b', 2000)")
+        con.commit()
+        export.sliced(con, 1000)
+        rows = lambda sql: [tuple(r) for r in con.execute(sql)]  # noqa: E731
+        self.assertEqual(rows("SELECT MIN(n), COUNT(*) FROM pl_prompts WHERE sid = 's1'"), [(14, 27)])
+        self.assertEqual(rows("SELECT COUNT(*) FROM pl_prompts WHERE sid = 's2'"), [(2,)])
+        self.assertEqual(rows("SELECT MIN(n), COUNT(*) FROM pl_replies"), [(14, 27)])
+        self.assertEqual(rows("SELECT seq FROM pl_tickets"), [(3,)])
+        self.assertEqual(rows("SELECT kind FROM pl_notes ORDER BY kind"), [("store.export",), ("user.rule",)])
+        self.assertEqual(rows("SELECT sid FROM pl_session_meta"), [("s1",)])
+        self.assertEqual(rows("SELECT uid FROM pl_logs"), [("new",)])
+        self.assertEqual(fingerprint(con), pinned())  # still a ledger copy
 
 
 class StorefixExportTest(unittest.TestCase):

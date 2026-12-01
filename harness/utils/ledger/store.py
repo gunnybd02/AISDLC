@@ -13,8 +13,9 @@ kept as rows of pl_notes, so the schema stays the pinned one and every copy carr
   store.ticket    target = a ticket file's name, key = its sha256 (utils/orchestra/issues.py); store.ticket_uploaded
                   its Drive id, when the hook sees create_file answer with it
 
-The mark counts what must not be lost: commits, plan events (approved, delivered, dropped), pushes and merge requests.
-Work is unsaved while the mark is ahead of the newest copy's. Small rows (verify receipts, logs) wait for the next copy.
+The mark counts what must not be lost: commits, plan events (approved, delivered, dropped), pushes and merge requests,
+and the turns the user typed (plan 212: a talk-only turn reaches the store too). Work is unsaved while the mark is
+ahead of the newest copy's; an older copy's shorter mark reads as 0 for a count it lacks. Small rows wait for a copy.
 The folder's id is the environment variable HARNESS_DRIVE_FOLDER: never in the tree."""
 from __future__ import annotations
 
@@ -42,14 +43,14 @@ TAG = re.compile(r"^orch\.pd-[a-z0-9-]{1,40}\.[a-z0-9][a-z0-9-]{0,39}$")  # the 
 LEDGER, EXPORT, UPLOADED, ASKED = "store.ledger", "store.export", "store.uploaded", "store.asked"
 COUNTED = (("commit", "SELECT COUNT(*) AS n FROM rec_commits"),
            ("plan event", "SELECT COUNT(*) AS n FROM pl_plan_events WHERE event IN ('approved', 'delivered', 'dropped')"),
-           ("push or merge request", "SELECT COUNT(*) AS n FROM pl_git_audit"))
+           ("push or merge request", "SELECT COUNT(*) AS n FROM pl_git_audit"),
+           ("user turn", "SELECT COUNT(*) AS n FROM pl_prompts WHERE from_peer = 0"))  # not a peer's or a notice
 NEWEST = "SELECT key, target, text, at FROM pl_notes WHERE kind = ? ORDER BY at DESC, rowid DESC LIMIT 1"
 FILE_ID = re.compile(r'\\*"id\\*"\s*:\s*\\*"([A-Za-z0-9_-]{10,})')
 FILE_SIZE = re.compile(r'\\*"fileSize\\*"\s*:\s*\\*"?(\d+)')  # the bytes Drive holds of the file, when its answer says
 COPY_FOLDER = ".harness-export"  # the working folder's folder of the copies to upload (export.py)
 NAMED_FILE = re.compile(r"^sha256:[0-9a-f]{64}:(.+)$", re.DOTALL)  # a create_file call's base64Content: the file's path
-FOLDER = "store.folder"  # a folder of the project tree (layout.py)
-FOLDER_MIME = "application/vnd.google-apps.folder"
+FOLDER, FOLDER_MIME = "store.folder", "application/vnd.google-apps.folder"  # a folder of the project tree (layout.py)
 TICKET, TICKET_UP = "store.ticket", "store.ticket_uploaded"  # a ticket file made (key: its sha256), and uploaded
 
 
@@ -98,7 +99,7 @@ def mark_of(con: sqlite3.Connection) -> list[int]:
         con: an open connection to the ledger.
 
     Returns:
-        [commits, plan events, pushes and merge requests], in the order of COUNTED.
+        [commits, plan events, pushes and merge requests, user turns], in the order of COUNTED.
     """
     return [con.execute(sql).fetchone()[0] for _, sql in COUNTED]
 
@@ -110,7 +111,7 @@ def mark(port: PlanStore) -> list[int]:
         port: the harness ledger (plans, tickets, audit rows).
 
     Returns:
-        [commits, plan events, pushes and merge requests], in the order of COUNTED; zeros with no ledger yet.
+        [commits, plan events, pushes and merge requests, user turns], in the order of COUNTED; zeros with no ledger.
     """
     return [(port.rows(sql) or [{"n": 0}])[0]["n"] for _, sql in COUNTED]
 
@@ -184,7 +185,7 @@ def unsaved(port: PlanStore) -> list[str]:
     Returns:
         One "<n> <name>(s)" per count of the mark that is ahead of the newest saved copy's.
     """
-    held = (saved(port) or {}).get("mark") or [0] * len(COUNTED)
+    held = list((saved(port) or {}).get("mark") or []) + [0] * len(COUNTED)  # an older copy's mark is shorter
     return [f"{now - then} {name}(s)" for (name, _), now, then in zip(COUNTED, mark(port), held) if now > then]
 
 
@@ -197,11 +198,8 @@ def owed(port: PlanStore) -> list[str]:
     Returns:
         The words of unsaved(), or [] when nothing waits or the newest store.asked row holds the mark of now.
     """
-    words = unsaved(port)
-    if not words:
-        return []
-    asked = port.rows(NEWEST, (ASKED,))
-    return [] if asked and asked[0]["key"] == json.dumps(mark(port)) else words
+    words, asked = unsaved(port), port.rows(NEWEST, (ASKED,))
+    return [] if not words or (asked and asked[0]["key"] == json.dumps(mark(port))) else words
 
 
 def asked(port: PlanStore, sid: str) -> None:
