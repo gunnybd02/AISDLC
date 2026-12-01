@@ -58,7 +58,8 @@ hash, read or name the file yourself; the hook fills the reference (plan 119: a 
 file first did not upload its stop copy).
 Copies and ticket files are written into the session's working folder, the folder the hooks report (`store.working`),
 also when the action runs from the harness's clone, so the Drive tool can read them; a folder it cannot read is
-refused, and `store_status` names the folder it used. A copy made from a folder with no repository goes to the harness
+refused, and `store_status` names the folder it used. A project is named by its repository's origin (the harness's
+clone in `~/.harness` is `AISDLC`, plan 214); a copy made from a folder with no repository goes to the harness
 project's `sessions/` (plan 119; before, a folder named `project`).
 
 ## Which session, and when
@@ -113,12 +114,15 @@ call it gives joins into a fresh memory.
 ## The folders of the store: one tree per project
 ```
 <store>/
+├── sessions.csv                    the sessions index: session,address (plan 214; the newest one counts)
 └── <project>/                      the repository's name
     ├── .env                        the project's keys (guide("secret", "skills"))
     ├── sessions/
-    │   └── session-<why>-....db.xz copies made while no plan is open (older ones lie in <project>/ itself)
+    │   └── session_<id>/           one session's own copies: turn-end, push, manual, its open plan's (plan 214;
+    │                               older ones lie in sessions/ itself or in <project>/)
     └── P<plan>-<title>/            one plan
-        ├── plan-... / parent-...   the plan's copies (a normal plan's, an orchestra parent's)
+        ├── plan-... / parent-...   the plan's close copy (a normal plan's, an orchestra parent's; before plan 214
+        │                           every copy made while the plan was open)
         └── <child>/                one child of an orchestra plan
             ├── ticket.csv          its task (`run("orchestra", "tickets", {})` writes it; upload it as answered)
             └── child-....db.xz     its copies (.db.gz before plan 134)
@@ -130,6 +134,23 @@ The answers name each folder to find or make, one level at a time, as two short 
 `create_file` when Drive lists none, each with one fill tag); the hook fills each with the real parent id, reads
 Drive's answer, keeps the folder's id and says the next level's calls. Ticket uploads (`orchestra tickets`) are short
 calls too, their folder named by path. A child's own ticket search at take still gives the whole calls.
+
+## The sessions index (sessions.csv, plan 214)
+A table at the store's top, two columns, so a later session told a name loads that session with no search of the
+whole store:
+```
+session,address
+AHN,https://drive.google.com/drive/folders/<the session's own folder>
+AHN_child1,https://drive.google.com/drive/folders/<its first child's folder>
+```
+A row is named by the session's app title (`get_session` with no id answers it; the hook keeps only this session's
+own); its children are `<title>_child1..N` in the order they started; a lane has no row. Drive cannot change a file's
+content and the store only grows, so each change adds a new `sessions.csv`; the newest counts, and a session reads it
+before it writes, so the rows of other sessions stay. While this session's row (or a child's) is missing from the
+newest index, the hook names the next move once after each Drive or `get_session` answer, and a turn's end is held
+once for it: `get_session` once, the index search, its download (the hook reads the rows; the model sees one line),
+then `create_file` with one fill tag (the hook fills the merged index). A child session writes no row: its parent
+does. `run("sessions", "resume", {"name"})` reads it (`guide("work", "skills")`).
 
 ## Copies of an orchestra run
 A child's copies are `child-...` files in its own folder; the folder tells whose they are. A Drive search, name

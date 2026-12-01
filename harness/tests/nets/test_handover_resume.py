@@ -1,4 +1,4 @@
-"""The handover tests of plan 212: the resume mode in the skills, the map and the handover."""
+"""The handover tests of plans 212 to 214: the resume mode in the skills, the map and the handover."""
 import unittest
 
 from harness.tests.nets.test_handover import HANDOVER, read_handover, what_comes_next
@@ -41,8 +41,33 @@ class HandoverResumeTest(unittest.TestCase):
                      "`replies.read_session` reads only the newest-modified transcript"):
             with self.subTest(part=part):
                 self.assertIn(part, row)
-        self.assertIn("plan 213 fixed the two faults its live checks found (row #396). Next: takeover.",
+        self.assertIn("plan 213 fixed the two faults its live checks found (row #396);",
                       " ".join(what_comes_next(text).split()))
+
+    def test_s7_docs_session_index(self):
+        """s7.docs.session-index (plan 214): the skills name sessions.csv and resume by name, the map names it, and the
+        handover has this plan's row."""
+        skills = HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs"
+        work = flat(skills / "work" / "SKILL.md")
+        for part in ('`run("sessions", "resume", {"name": "<its name>"})`', "never the platform's session list",
+                     "four Drive calls at most", "ask the user which one, never guess"):
+            with self.subTest(part=part):
+                self.assertIn(part, work)
+        store = flat(skills / "store" / "SKILL.md")
+        for part in ("## The sessions index (sessions.csv, plan 214)", "children are `<title>_child1..N`",
+                     "each change adds a new `sessions.csv`; the newest counts", "session_<id>/",
+                     "the harness's clone in `~/.harness` is `AISDLC`"):
+            with self.subTest(part=part):
+                self.assertIn(part, store)
+        self.assertIn("`sessions.resume {name}` loads a named session", flat(HANDOVER.parent / "map.md"))
+        text = read_handover()
+        row = text[text.index("| #397 | Plan 214"):].split("\n")[0]
+        for part in ("`sessions.csv`", "`sessions.resume {name}`", "`<project>/sessions/<platform id>/`",
+                     "Sonnet 5 refused the turn-end upload as data theft", "with no store-wide search"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 214 loads a session by name from the sessions index `sessions.csv` (row #397). Next: "
+                      "takeover.", " ".join(what_comes_next(text).split()))
 
 
 if __name__ == "__main__":
