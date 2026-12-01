@@ -14,7 +14,7 @@ from harness.utils.plan.approval import approvals
 from harness.tests import tree
 from harness.tests.e2e import copy_tree
 
-ROOT = "1zYO2PjIXKTvO06DYcK-y_izEMnEVMh0G"
+ROOT = "fakestoreroot000000001"
 FOLDER = "application/vnd.google-apps.folder"
 
 
@@ -23,7 +23,7 @@ def answer(*entries):
     return json.dumps({"files": [dict(e) for e in entries]})
 
 
-def folder(title, fid, parent="1Ofh2eFndzw31R1wrL2AGmLfWQINJLSgX"):
+def folder(title, fid, parent="fakeprojectfolder00001"):
     return {"id": fid, "title": title, "mimeType": FOLDER, "parentId": parent}
 
 
@@ -65,7 +65,7 @@ class StorePlansTest(unittest.TestCase):
             self.assertIn(ROOT, storeplans.search_call())
             said = storeplans.seen(self.port, search(f"mimeType = '{FOLDER}' and '{ROOT}' in ancestors", answer(
                 folder("P187-design-look-back-a-proposal-no-code", "f187"),
-                folder("P186-aegis-salute-a-live-test", "f186", "12pyb1Z0xGU0aFY5ps3_g2j5H1feNyMGw"),
+                folder("P186-aegis-salute-a-live-test", "f186", "fakeaegisfolder000001"),
                 folder("salute", "fsal", "f186"), folder("Plans of mine", "fx"),
                 copy("plan-close-2026-11-30-0309-254.db.xz", "c254", "f187"),
                 copy("child-stop-2026-11-30-0240-2.db.xz", "c2", "fsal"),
@@ -78,7 +78,7 @@ class StorePlansTest(unittest.TestCase):
                              {"plan-close-2026-11-30-0309-254.db.xz": ("c254", "f187"),
                               "child-stop-2026-11-30-0240-2.db.xz": ("c2", "fsal")})
             self.assertEqual(storeplans.plan_folders(self.port, 186), [{"id": "f186", "title":
-                             "P186-aegis-salute-a-live-test", "parent": "12pyb1Z0xGU0aFY5ps3_g2j5H1feNyMGw"}])
+                             "P186-aegis-salute-a-live-test", "parent": "fakeaegisfolder000001"}])
             self.assertEqual(storeplans.seen(self.port, search(f"'{ROOT}' in ancestors", answer(
                 folder("P187-design-look-back-a-proposal-no-code", "f187")))), [])  # kept once: nothing new
             self.assertEqual(self.approve("first plan here"), 188)  # carries on from the store

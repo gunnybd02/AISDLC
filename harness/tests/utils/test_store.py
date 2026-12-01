@@ -384,5 +384,16 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(made["updatedInput"]["parentId"], "1AisdlcFolder001")
 
 
+class NoDriveIdTest(unittest.TestCase):
+    def test_s2_the_store_folder_id_is_in_no_file_of_the_repository(self):
+        """s2.store.id-in-no-file (plan 215): the store folder id this machine uses (HARNESS_DRIVE_FOLDER) is in no
+        text file under harness/ or .claude/docs, as the user asked; skipped where it is not set (CI)."""
+        from harness.tests import CODE_DIR, USER_STORE as real
+        self.assertTrue(real or self.skipTest("no store folder id is set on this machine"))
+        files = [f for root in ("harness", ".claude/docs") for f in (CODE_DIR / root).rglob("*.*") if f.is_file()
+                 and "__pycache__" not in f.parts and f.suffix in (".py", ".md", ".json", ".csv", ".txt", ".sql")]
+        self.assertEqual([str(f.relative_to(CODE_DIR)) for f in files if real in f.read_text("utf-8", "ignore")], [])
+
+
 if __name__ == "__main__":
     unittest.main()
