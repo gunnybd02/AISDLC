@@ -1,6 +1,8 @@
 """Resume (plan 212, utils/sessions/resume.py): sessions.resume loads an old session's context from the store one move
 at a time (search, download, brief), and its brief holds the rules in force, the last turns typed with my replies, the
-open plan and crew, and the user's last request."""
+open plan and crew, and the user's last request. By name (plan 214): the sessions index, the row's folder, its newest
+copy, the brief, with no store-wide search."""
+import base64
 import json
 import os
 import shutil
@@ -16,7 +18,8 @@ from harness.utils.ledger.join import memory_of
 from harness.utils.plan import tickets
 from harness.utils.sessions import resume, rules
 
-ROOT = "1zYO2PjIXKTvO06DYcK-y_izEMnEVMh0G"
+ROOT = "fakestoreroot000000001"  # a made-up store id: no real Drive id in the repository
+INDEX, FOLDER = "idx0000000001", "fold0000000001"  # the sessions index and AHN's folder
 OTHER = "session-turn-end-2026-12-01-0210-301.db.xz"  # the newest copy of the old session
 OWN = "session-turn-end-2026-12-01-0300-5.db.xz"  # a copy this session made
 
@@ -47,6 +50,30 @@ def old_session(port):
                          "steps": [{}, {}]}, "crew": {"kid": {"state": "running", "sid": "session_01KID"}}}
         con.execute("INSERT INTO pl_tickets VALUES ('t1', 's1', 4, 'open', '[]', ?, 7)", (json.dumps(body),))
     port.write(change)
+
+
+def drive(tool, given, files, call):
+    """A Drive answer of this session (s9) showing these files."""
+    return Event("PostToolUse", f"mcp__Google_Drive__{tool}", given, "s9", "/w", json.dumps({"files": files}), call=call)
+
+
+def index_read(port, text, found=True):
+    """The newest index search (showing one sessions.csv, or none) and, when found, its download as the hook reads
+    it."""
+    storeplans.seen(port, drive("search_files", {"query": f"title = 'sessions.csv' and '{ROOT}' in ancestors",
+                                                 "orderBy": "modifiedTime desc"},
+                                [{"id": INDEX, "title": "sessions.csv", "parentId": ROOT}] if found else [], "toolu_i"))
+    if found:
+        state = Path(port.path).parent
+        fetch.expect(state, [{"fileId": INDEX, "child": "the sessions index", "title": "sessions.csv", "kind": "index"}])
+        fetch.caught(state, port.path, {"hook_event_name": "PostToolUse",
+                                        "tool_name": "mcp__Google_Drive__download_file_content",
+                                        "tool_input": {"fileId": INDEX}, "tool_response": {"content": [
+                                            {"type": "text", "text": base64.b64encode(text.encode()).decode()}]}})
+
+
+AHN_INDEX = ("session,address\nOLD,https://drive.google.com/drive/folders/old00000001\n"
+             f"AHN,https://drive.google.com/drive/folders/{FOLDER}\n")
 
 
 class ResumeTest(unittest.TestCase):
@@ -128,6 +155,53 @@ class ResumeTest(unittest.TestCase):
         self.assertIn("12 turns typed by the user are held", text)
         self.assertNotIn("the helper report", text)
         self.assertIn("The user's last request (turn 13)", text)
+
+    def test_s5_a_name_leads_to_its_folders_newest_copy_and_the_brief(self):
+        """s5.resume.by-name: the index search and download, the row's folder searched newest first, its newest copy's
+        download, expected, then the brief; no store-wide search is asked."""
+        said = [resume.resume(self.port, name="AHN")]
+        self.assertIn("title = 'sessions.csv'", said[0])
+        self.assertIn('then run sessions.resume {"name": "AHN"} again', said[0].replace("Then", "then"))
+        storeplans.seen(self.port, drive("search_files", {"query": f"title = 'sessions.csv' and '{ROOT}' in ancestors",
+                                                          "orderBy": "modifiedTime desc"},
+                                         [{"id": INDEX, "title": "sessions.csv", "parentId": ROOT}], "toolu_i"))
+        said.append(resume.resume(self.port, name="AHN"))
+        self.assertIn(f'download_file_content {{"fileId": "{INDEX}"}}', said[1])
+        self.assertEqual(fetch.read(Path(self.port.path).parent)[INDEX]["kind"], "index")  # the hook reads its rows
+        index_read(self.port, AHN_INDEX)
+        said.append(resume.resume(self.port, name="ahn"))  # any letter case
+        self.assertIn(f"AHN is the folder https://drive.google.com/drive/folders/{FOLDER}", said[2])
+        self.assertIn(resume.folder_call(FOLDER), said[2])
+        older = "session-turn-end-2026-12-01-0100-300.db.xz"
+        storeplans.seen(self.port, drive("search_files", json.loads(resume.folder_call(FOLDER).split(" ", 1)[1]),
+                                         [{"id": "c301", "title": OTHER, "mimeType": "application/x-xz",
+                                           "parentId": FOLDER},
+                                          {"id": "c300", "title": older, "mimeType": "application/x-xz",
+                                           "parentId": FOLDER}], "toolu_f"))
+        said.append(resume.resume(self.port, name="AHN"))
+        self.assertIn(f'AHN\'s newest copy is {OTHER}: download_file_content {{"fileId": "c301"}}', said[3])
+        self.assertIn("c301", fetch.read(Path(self.port.path).parent))  # expected: the hook joins it
+        self.joined()
+        said.append(resume.resume(self.port, name="AHN"))
+        self.assertTrue(said[4].startswith(f"Session s1 (model claude-opus-5-5), named AHN in the sessions index, read "
+                                           f"from its copy {OTHER}"))
+        self.assertIn("- [r1234abcd] Sonnet is the default model", said[4])
+        self.assertFalse([s for s in said if resume.search_call() in s])  # never the store-wide search
+
+    def test_s5_an_unknown_name_lists_the_names_and_no_index_says_so(self):
+        """s5.resume.by-name: an unknown name answers the names the index holds; a store with no index says so; name
+        with sid is refused; with no name the old way stays."""
+        index_read(self.port, AHN_INDEX)
+        text = resume.resume(self.port, name="BOB")
+        self.assertIn("No session is named BOB in the sessions index. It names: OLD, AHN.", text)
+        with self.assertRaises(ValueError):
+            resume.resume(self.port, "s1", name="AHN")
+        self.assertIn(resume.search_call(), resume.resume(self.port))  # no name: the newest other session, as before
+        fresh = LedgerPort(copy_tree(self))
+        index_read(fresh, "", found=False)
+        self.assertIn("no sessions index yet", resume.resume(fresh, name="AHN"))
+        with mock.patch.dict(os.environ, {store.ENV: ""}):
+            self.assertIn("No store folder is set", resume.resume(self.port, name="AHN"))
 
 
 if __name__ == "__main__":

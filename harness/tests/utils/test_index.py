@@ -18,7 +18,7 @@ from harness.utils.ledger import fetch, layout, places, store, storeplans
 from harness.utils.plan import tickets
 from harness.utils.sessions import index, names
 
-ROOT = "1zYO2PjIXKTvO06DYcK-y_izEMnEVMh0G"
+ROOT = "fakestoreroot000000001"  # a made-up store id: no real Drive id in the repository
 URL = "https://github.com/gunnybd02/AISDLC"
 
 

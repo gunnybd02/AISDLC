@@ -70,13 +70,26 @@ class SessionsActionsTest(unittest.TestCase):
         """s4.sessions.resume-action: the MCP action answers the flow and refuses a bad argument."""
         from unittest import mock
         from harness.utils.ledger import store
-        with mock.patch.dict("os.environ", {store.ENV: "1zYO2PjIXKTvO06DYcK-y_izEMnEVMh0G"}):
+        with mock.patch.dict("os.environ", {store.ENV: "fakestoreroot000000001"}):  # a made-up store id
             text = Resume().run(self.ctx, {})
             self.assertIn("search_files", text)
             self.assertIn("then run sessions.resume again", text)
             for args in ({"turns": 21}, {"turn": 2}, {"sid": "s404"}):
                 with self.assertRaises(ActionError):
                     Resume().run(self.ctx, args)
+
+    def test_s5_resume_takes_a_name_and_refuses_name_with_sid(self):
+        """s5.sessions.resume-name: the action takes name (the sessions index's search first) and refuses name with
+        sid."""
+        from unittest import mock
+        from harness.utils.ledger import store
+        with mock.patch.dict("os.environ", {store.ENV: "fakestoreroot000000001"}):
+            text = Resume().run(self.ctx, {"name": "AHN"})
+            self.assertIn("title = 'sessions.csv'", text)
+            self.assertIn('run sessions.resume {"name": "AHN"} again', text)
+            self.assertIn("name", Resume.args_schema["properties"])
+            with self.assertRaises(ActionError):
+                Resume().run(self.ctx, {"name": "AHN", "sid": "s1"})
 
 
 if __name__ == "__main__":
