@@ -1,4 +1,4 @@
-"""The handover tests of plans 212 to 214: the resume mode in the skills, the map and the handover."""
+"""The handover tests of plans 212 to 220: the resume mode in the skills, the map and the handover."""
 import unittest
 
 from harness.tests.nets.test_handover import HANDOVER, read_handover, what_comes_next
@@ -139,7 +139,39 @@ class HandoverResumeTest(unittest.TestCase):
             with self.subTest(part=part):
                 self.assertIn(part, row)
         self.assertIn("plan 219 paces the backup (every N typed turns), tries the harness's own upload first and keeps "
-                      "the model as the fallback (row #402). Next: takeover.", " ".join(what_comes_next(text).split()))
+                      "the model as the fallback (row #402);", " ".join(what_comes_next(text).split()))
+
+    def test_s3_docs_load_and_races(self):
+        """s3.docs.load-and-races (plan 220): the work skill says to make the calls the harness names after resume; the
+        store skill lists the upload races and the limits; the map names it; the handover has this plan's row."""
+        skills = HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs"
+        work = flat(skills / "work" / "SKILL.md")
+        for part in ("Then make only the Drive calls the harness names (plan 220)",
+                     "one resume call and four Drive calls at most",
+                     "Call resume again only when no next call is named, or the brief's end line is missing",
+                     "turns typed after it are not in the store yet"):
+            with self.subTest(part=part):
+                self.assertIn(part, work)
+        store = flat(skills / "store" / "SKILL.md")
+        for part in ("## When two sessions upload at once (plan 220)",
+                     "each session looks once at the newest index 2 minutes after its own write and adds its rows again",
+                     "the other never writes it again, so they do not write in turns",
+                     "the join takes a copy once, by its hash",
+                     "a turn's end is held for it only when none came for 30 minutes",
+                     "a session that ends before its look at the index can stay out of it until it runs again"):
+            with self.subTest(part=part):
+                self.assertIn(part, store)
+        self.assertIn("Plan 220: a load takes one resume call and then only the Drive calls", flat(HANDOVER.parent / "map.md"))
+        text = read_handover()
+        row = text[text.index("| #403 | Plan 220"):].split("\n")[0]
+        for part in ("A load by name took 9 tool calls", "`follow.py` keeps what a session's resume call wants",
+                     "a brief over 40,000 characters asks for one resume call", "`index.check` looks once at the newest index",
+                     "two sessions of one title never write in turns", "plan 214's risk note said the next copy would"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 220 loads a session in 5 tool calls, the hook naming each next Drive call, and lets each "
+                      "session check the index after its own write (row #403). Next: takeover.",
+                      " ".join(what_comes_next(text).split()))
 
 
 if __name__ == "__main__":

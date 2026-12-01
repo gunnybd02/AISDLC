@@ -73,7 +73,7 @@ class SessionsActionsTest(unittest.TestCase):
         with mock.patch.dict("os.environ", {store.ENV: "fakestoreroot000000001"}):  # a made-up store id
             text = Resume().run(self.ctx, {})
             self.assertIn("search_files", text)
-            self.assertIn("then run sessions.resume again", text)
+            self.assertIn("Only when it names none, run sessions.resume {} again.", text)
             for args in ({"turns": 21}, {"turn": 2}, {"sid": "s404"}):
                 with self.assertRaises(ActionError):
                     Resume().run(self.ctx, args)
@@ -90,6 +90,25 @@ class SessionsActionsTest(unittest.TestCase):
             self.assertIn("name", Resume.args_schema["properties"])
             with self.assertRaises(ActionError):
                 Resume().run(self.ctx, {"name": "AHN", "sid": "s1"})
+
+    def test_s1_resume_keeps_what_its_caller_wants_and_ends_it(self):
+        """s1.sessions.resume-follow (plan 220): the action keeps what its caller wants when it answers a move, ends
+        it when it answers an end or the brief, leaves it for a sid call, and works as before with no session known."""
+        from unittest import mock
+        from harness.utils.ledger import store
+        from harness.utils.sessions import follow
+        with mock.patch.dict("os.environ", {store.ENV: "fakestoreroot000000001"}):
+            text = Resume().run(self.ctx, {"name": "AHN", "turns": 3})
+            want = follow.wanted(self.port, "s1")
+            self.assertEqual(want, {"name": "AHN", "turns": 3, "said": follow.digest(text), "done": False})
+            with self.assertRaises(ActionError):
+                Resume().run(self.ctx, {"sid": "s404"})  # a sid call is no load: the want stays
+            self.assertEqual(follow.wanted(self.port, "s1"), want)
+            nobody = ActionContext({"ledger": self.port, "session": lambda: ""})
+            self.assertEqual(Resume().run(nobody, {"name": "AHN", "turns": 3}), text)  # no session known: as before
+            self.assertIsNone(follow.wanted(self.port, ""))
+        self.assertIn("No store folder is set", Resume().run(self.ctx, {"name": "AHN"}))  # an end: the want ends
+        self.assertIsNone(follow.wanted(self.port, "s1"))
 
 
 if __name__ == "__main__":

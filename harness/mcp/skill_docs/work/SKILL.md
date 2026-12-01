@@ -227,12 +227,17 @@ priced on its long card.
 ## Load an old session (resume, plans 212 and 214)
 Only when the user asks to load, resume or continue an old session. When they name it (its app title, the name its row
 has in the sessions index `sessions.csv`; a child is `<title>_child<k>`): `run("sessions", "resume", {"name":
-"<its name>"})`, never the platform's session list and never a search of the whole store. Make each move it answers
-(the index search and download, that session's folder searched newest first, the download of its newest copy; the hook
-reads the index and joins the copy), then call it again: four Drive calls at most. An unknown name answers the names
-the index holds: ask the user which one, never guess. With no name, `run("sessions", "resume", {})` loads the newest
-other session the same way (the store search, then the download of its newest copy). Its brief gives that session's standing rules, its last turns typed by the user with your final replies, its
-open plan and crew, and the user's last request: follow it, and do not ask the user to say it again.
+"<its name>"})`, never the platform's session list and never a search of the whole store. Then make only the Drive
+calls the harness names (plan 220): its answer names the first, and each next one comes with the Drive answer itself, as
+a note after a search or in the download's own answer (the index search and download, that session's folder searched
+newest first, the download of its newest copy; the hook reads the index and joins the copy). The copy's download
+answers with the brief, down to its line `End of the brief`: one resume call and four Drive calls at most. Call resume
+again only when no next call is named, or the brief's end line is missing. An unknown name answers the names the index
+holds: ask the user which one, never guess. With no name, `run("sessions", "resume", {})` loads the newest other session
+the same way (the store search, then the download of its newest copy). Its brief gives that session's standing rules,
+its last turns typed by the user with your final replies, its open plan and crew, and the user's last request: follow
+it, and do not ask the user to say it again. It is as new as that session's last backup: turns typed after it are not
+in the store yet (the backup's pace, `guide("store", "skills")`).
 `{"sid": "<session id>"}` reads a session the ledger or the memory holds; `{"sid", "turn": n}` gives one turn whole.
 When the user gives a rule for all later work, keep it in their words: `run("sessions", "rule", {"text": "..."})`
 (`{"drop": "<id>"}` ends one). Takeover of the old session's open plan is not built yet.

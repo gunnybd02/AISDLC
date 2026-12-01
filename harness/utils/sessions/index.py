@@ -13,7 +13,14 @@ rows other sessions wrote.
 Harness code cannot call Drive. The moves (move) are said by the hook after each Drive or get_session answer (seen),
 and at a turn's end the hold names the next one once (owed, held): the title (get_session), the index search, its
 download (fetch reads it: caught), then the create call of the merged index (a fill tag). A child session and a lane
-write no row: a child's row is its parent's to write."""
+write no row: a child's row is its parent's to write.
+
+Two sessions that read the same index and each add a new one leave the newest without the other's rows, and Drive
+gives no lock. So each session keeps its own rows (plan 220): from WAIT_MS after its own write it looks once at the
+newest index (check: one search, said with the next Drive answer; a turn's end is held for it only from HOLD_MS on);
+an index of another session it has not read is read, and move then adds the rows that index lacks. A row this ledger
+wrote is not written again while its name is still in the index: when another session of the same title took the name,
+the newest keeps it, and the two never write in turns."""
 from __future__ import annotations
 
 import hashlib
@@ -35,6 +42,9 @@ LINK = "https://drive.google.com/drive/folders/{}"
 FOLDER_ID = re.compile(r"/folders/([A-Za-z0-9_-]{10,})|^([A-Za-z0-9_-]{10,})$")
 READ, SAID, ASKED = "sessions.index_read", "sessions.index_said", "sessions.index_asked"
 FRESH_MS = 10 * 60 * 1000  # an index search older than this is made again before a write
+WAIT_MS = 2 * 60 * 1000  # after its own write a session checks the newest index once, this much later (plan 220)
+HOLD_MS = 30 * 60 * 1000  # the check is said with a Drive answer; only this long after the write does it hold a turn
+WROTE = "written:"  # the key of the newest-search note a write leaves (written): written:<the new file's id>
 TOOLS = ("__search_files", "__download_file_content", "__create_file", "__get_session")
 
 
@@ -139,24 +149,70 @@ def read_move(port: PlanStore) -> tuple[str, str]:
     return ("read", newest) if newest and rows_of(port, newest) is None else ("ready", newest)
 
 
+def own_write(port: PlanStore) -> Optional[tuple[str, int]]:
+    """The newest sessions.csv this ledger wrote: (its file id, when in ms); None when it wrote none."""
+    rows = port.rows("SELECT key, at FROM pl_notes WHERE kind = ? AND key LIKE ? ORDER BY at DESC, rowid DESC LIMIT 1",
+                     (storeplans.NEWEST, WROTE + "%"))
+    return (str(rows[0]["key"])[len(WROTE):], int(rows[0]["at"] or 0)) if rows else None
+
+
+def own_rows(port: PlanStore) -> set[tuple[str, str]]:
+    """Every row of the index files this ledger wrote (written keeps each file's rows as read, under its id)."""
+    out: set[tuple[str, str]] = set()
+    for row in port.rows("SELECT r.text AS text FROM pl_notes AS w JOIN pl_notes AS r ON r.kind = ? AND "
+                         "r.key = substr(w.key, ?) WHERE w.kind = ? AND w.key LIKE ?",
+                         (READ, len(WROTE) + 1, storeplans.NEWEST, WROTE + "%")):
+        out.update((str(n), str(f)) for n, f in json.loads(row["text"]))
+    return out
+
+
+def check(port: PlanStore) -> tuple[str, str, Any]:
+    """The look at the newest index a session owes after its own write (plan 220): another session may have added an
+    index at the same time, without this session's rows.
+
+    Args:
+        port: the ledger port.
+
+    Returns:
+        ("check:<own file>", "check", when it was written) from WAIT_MS after the write until an index search is
+        read; ("read:<id>", "read", id) when that search shows a newest index this ledger has not read; else
+        ("", "", None): it wrote none, the time has not come, or its own index (or one it read) is the newest.
+    """
+    own = own_write(port)
+    if not own or int(time.time() * 1000) < own[1] + WAIT_MS:
+        return "", "", None
+    found = storeplans.newest_index(port, own[1] + WAIT_MS)
+    if found is None:
+        return f"check:{own[0]}", "check", own[1]
+    newest = found[0]["id"] if found else ""
+    if newest and rows_of(port, newest) is None:
+        return f"read:{newest}", "read", newest
+    return "", "", None
+
+
 def move(port: PlanStore, sid: str) -> tuple[str, str, Any]:
     """The next move this session owes the index: (key, kind, data), ("", "", None) when it owes none.
 
-    Kinds: title (get_session once), search, read (data: the file id), write (data: the merged rows)."""
+    Kinds: title (get_session once), search, read (data: the file id), write (data: the merged rows), check (the one
+    look after its own write; data: when it wrote). A row is owed when the newest index read here lacks its name, or
+    holds the name with another address that this ledger never wrote (plan 220: no writing in turns)."""
     ticket = port.ticket(sid) if sid else None
     if not store.folder() or not sid or is_lane(sid) or (ticket or {}).get("child"):
         return "", "", None
     rows = wanted(port, sid)
-    have = dict(rows_of(port) or [])
-    missing = [r for r in rows if have.get(r[0]) != r[1]]
+    have, wrote = dict(rows_of(port) or []), own_rows(port)
+    missing = [r for r in rows if have.get(r[0]) != r[1] and not (r[0] in have and r in wrote)]
     if not missing:
-        return "", "", None
+        return check(port)
     if not names.title(port, names.own_id(sid)):
         return f"title:{names.own_id(sid)}", "title", None
     step, newest = read_move(port)
     if step != "ready":
         return f"{step}:{newest}", step, newest
-    merged = merge(rows_of(port, newest) or [] if newest else [], rows)
+    base = (rows_of(port, newest) or []) if newest else []
+    merged = merge(base, missing)  # only the owed rows: a name another session took is left with it
+    if merged == base:  # the newest index holds them already (an older one was read again): nothing to write
+        return check(port)
     return "write:" + hashlib.sha256(json.dumps(merged).encode()).hexdigest()[:16], "write", merged
 
 
@@ -167,6 +223,9 @@ def words(port: PlanStore, sid: str, kind: str, data: Any) -> str:
                 "row in the sessions index (sessions.csv).")
     if kind == "search":
         return f"Search the sessions index: {search_call()}; the harness keeps what it shows."
+    if kind == "check":
+        return (f"Look once more at the sessions index, now that another session had time to write: {search_call()}; "
+                "the harness keeps what it shows, and names a next move only when another session wrote after this one.")
     if kind == "read":
         fetch.expect(Path(port.path).parent, [{"fileId": data, "child": "the sessions index", "title": NAME,
                                                "kind": "index"}])
@@ -190,16 +249,22 @@ def newest_key(port: PlanStore, kind: str) -> str:
     return str(rows[0]["key"]) if rows else ""
 
 
+def holds(kind: str, data: Any) -> bool:
+    """Whether a turn's end is held for a move: a check only from HOLD_MS after the write it follows (before that it
+    is said with the next Drive answer, and holds nothing: plan 220)."""
+    return kind != "check" or int(time.time() * 1000) >= int(data or 0) + HOLD_MS
+
+
 def owed(port: PlanStore, sid: str) -> list[str]:
     """At a turn's end: ["the sessions index"] while this session owes it a move it was not held for yet."""
-    key = move(port, sid)[0]
-    return ["the sessions index"] if key and key != newest_key(port, ASKED) else []
+    key, kind, data = move(port, sid)
+    return ["the sessions index"] if key and holds(kind, data) and key != newest_key(port, ASKED) else []
 
 
 def held(port: PlanStore, sid: str) -> str:
     """The words of the move a turn's end is held for, kept as asked (once a move); "" for none."""
     key, kind, data = move(port, sid)
-    if not key or key == newest_key(port, ASKED):
+    if not key or not holds(kind, data) or key == newest_key(port, ASKED):
         return ""
     note(port, ASKED, key, "", sid)
     return "Sessions index: " + words(port, sid, kind, data)

@@ -20,6 +20,7 @@ from harness.utils.gateway.release import anchor, home_of, work_code
 from harness.utils.ledger.fetch import caught as copy_caught
 from harness.utils.orchestra import lanes
 from harness.utils.secret.vault import DOWNLOAD, caught
+from harness.utils.sessions import follow
 from harness.utils.shapes import ApprovedPlan
 
 CLAUDE_DIR = home_of(Path(__file__).resolve().parents[3])
@@ -160,13 +161,17 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
         whose fill tag the harness may fill is judged as the kept call and answered with it as updatedInput; after
         it ran, the tag is used (utils/forge/fill.py). A call of a subagent bound to a lane is judged and recorded as
         the lane's session (utils/orchestra/lanes.routed, plan 195), and its call of the run tool gets its caller as
-        updatedInput (lanes.stamp); a caller the model wrote into another call is taken off.
+        updatedInput (lanes.stamp); a caller the model wrote into another call is taken off. The caught download of a
+        load (the sessions index, a copy sessions.resume named) also carries the load's next step, or its brief
+        (utils/sessions/follow.after, plan 220).
     """
     items = items_of(claude_dir)
     hook_io = Loader.resolve(items["hook_io"])
     port = LedgerPort(claude_dir)
-    shown = (caught(port.path.parent, json.loads(text)) or copy_caught(port.path.parent, port.path, json.loads(text))) \
-        if DOWNLOAD in text else None
+    data = json.loads(text) if DOWNLOAD in text else None
+    secret = caught(port.path.parent, data) if data is not None else None
+    load = data is not None and not secret and follow.asked(port.path.parent, data)  # read before the catch drops it
+    shown = (secret or copy_caught(port.path.parent, port.path, data)) if data is not None else None
     if shown is not None:
         text = json.dumps({**json.loads(text), "tool_response": shown}, ensure_ascii=False)
     found = filled(port, text)
@@ -187,6 +192,8 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
         out = hook_io.with_input(out, verdict, stamped)
     elif found is not None and event.kind == "PostToolUse":
         fill.used(port, found[0])  # it ran: the tag is not filled again
+    if load and shown is not None:  # a load's own download: its next step, or the brief, in the answer (plan 220)
+        shown = follow.after(port, event.session, shown)
     return out if shown is None else hook_io.with_mcp_output(out, shown)
 
 
