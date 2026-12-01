@@ -321,7 +321,7 @@ class HandoverReposTest(unittest.TestCase):
                      "Not proven until the live run: Claude Code's auto-mode classifier"):
             self.assertIn(part, design)
         map_ = " ".join((HANDOVER.parent / "map.md").read_text(encoding="utf-8").split())
-        self.assertIn("built in plans 194 and 195 (skill `lanes`); the live run next", map_)
+        self.assertIn("built in plans 194 and 195 (skill `lanes`); proven live in plans 196 to 207", map_)  # plan 211
         text = read_handover()
         row = text[text.index("| #389 | Plan 195"):].split("\n")[0]
         for part in ("steps 2 to 5 in one plan of 8 steps", "`lanes.routed`", "`plan.test_add`", "`lane.cli`",
