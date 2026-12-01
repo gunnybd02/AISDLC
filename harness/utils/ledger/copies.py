@@ -55,7 +55,7 @@ def make(port: PlanStore, sid: str, reason: str, into: str | Path, folder: str =
     into = places.working_folder(port, sid, into)  # the Drive tool reads only from the session's working folder
     ticket = port.ticket(sid) if sid else None
     at = where(into)
-    scope, path = layout.scope_path(ticket, reason, at.get("repo", ""))
+    scope, path = layout.scope_path(ticket, reason, at.get("repo", ""), sid)
     since = layout.since_of(port, ticket, scope)  # a slice: this plan's rows, or a session's new rows
     record = store.begin(port, sid, reason, {**at, **({"since": since} if since else {})}, tag=crew.store_tag(ticket),
                          name=lambda seq, ms: layout.short_name(scope, reason, ms, seq))

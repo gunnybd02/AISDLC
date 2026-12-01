@@ -38,9 +38,30 @@ class CopiesTest(unittest.TestCase):
         self.assertEqual(layout.short_name("child", "handback", 0, 12), "child-handback-1970-01-01-0000-12.db.xz")
 
     def test_ac1_a_session_copy_goes_to_the_project_sessions_folder(self):
-        """AC1: scope_path with no plan open gives ('session', [<project>, 'sessions']): session copies go to <project>/sessions/"""
-        self.assertEqual(layout.scope_path(None, "turn-end", REPO), ("session", ["AISDLC", "sessions"]))
-        self.assertEqual(layout.scope_path({}, "push", REPO), ("session", ["AISDLC", "sessions"]))
+        """AC1: scope_path with no plan open gives ('session', [<project>, 'sessions', <its folder>]): session copies go
+        to <project>/sessions/<platform id>/ (plan 214)"""
+        with mock.patch.dict("os.environ", {"CLAUDE_CODE_REMOTE_SESSION_ID": "cse_01ABC"}):
+            self.assertEqual(layout.scope_path(None, "turn-end", REPO, "s1"),
+                             ("session", ["AISDLC", "sessions", "session_01ABC"]))
+            self.assertEqual(layout.scope_path({}, "push", REPO), ("session", ["AISDLC", "sessions", "session_01ABC"]))
+
+    def test_s3_every_copy_but_a_close_or_a_childs_goes_to_the_sessions_own_folder(self):
+        """s3.layout.session-folder (plan 214): turn-end, push and manual copies, open-plan ones too, go to the
+        session's own folder; close and child copies keep their folders."""
+        plan = {"type": "ApprovedPlan", "id": 85, "title": "t", "plan_id": "pd-a",
+                "repos": {"h": {"url": "https://github.com/o/harness"}}}
+        open_ = {"state": "open", "phase": "execute", "plan": plan, "rootId": 85}
+        parent = {**open_, "plan": {**plan, "children": [{"name": "api"}]}}
+        with mock.patch.dict("os.environ", {"CLAUDE_CODE_REMOTE_SESSION_ID": ""}):
+            for reason in ("turn-end", "push", "manual"):
+                with self.subTest(reason=reason):
+                    self.assertEqual(layout.scope_path(open_, reason, "", "s1"), ("session", ["harness", "sessions", "s1"]))
+                    self.assertEqual(layout.scope_path(parent, reason, "", "s1")[1], ["harness", "sessions", "s1"])
+            self.assertEqual(layout.scope_path(open_, "plan-close", "", "s1"), ("plan", ["harness", "P85-t"]))
+            self.assertEqual(layout.scope_path({**parent, "state": "closed"}, "plan-close", "", "s1"),
+                             ("parent", ["harness", "P85-t"]))
+            child = {"child": {"record": {"store": {"path": ["harness", "P85-t", "api"]}}}}
+            self.assertEqual(layout.scope_path(child, "stop", "", "s9"), ("child", ["harness", "P85-t", "api"]))
 
     def test_ac2_a_session_copy_starts_after_the_newest_copy_of_any_kind(self):
         """AC2: since_of for a session copy: the time of the newest stored copy this ledger made, of any kind, 0 when none"""
@@ -98,11 +119,12 @@ class StorefixPlacesTest(unittest.TestCase):
     def test_ac1_a_copy_from_a_folder_with_no_repository_goes_to_the_harness_project(self):
         """p119.storefix.ac1: AC1: scope_path with no repository names the harness project's sessions/, never project"""
         from harness.utils.ledger import places
-        scope, path = layout.scope_path(None, "manual", "")
-        self.assertEqual((scope, path), ("session", [places.harness_project(), "sessions"]))
+        with mock.patch.dict("os.environ", {"CLAUDE_CODE_REMOTE_SESSION_ID": ""}):
+            scope, path = layout.scope_path(None, "manual", "", "s1")
+            self.assertEqual((scope, path), ("session", [places.harness_project(), "sessions", "s1"]))
+            self.assertEqual(layout.scope_path(None, "manual", "other", "s1")[1], ["other", "sessions", "s1"])
         self.assertNotEqual(path[0], "project")
         self.assertNotEqual(layout.project_of(""), "project")
-        self.assertEqual(layout.scope_path(None, "manual", "other")[1], ["other", "sessions"])
         self.assertEqual(layout.plan_path("", 9, "t")[0], places.harness_project())
 
 

@@ -1,5 +1,6 @@
 """h11.one-store: the ledger is read only through db_query, one read-only SELECT that never reads transcripts."""
 from harness.utils.ledger.places import harness_project
+from harness.utils.sessions.names import folder as own_folder
 import lzma
 import json
 import os
@@ -93,7 +94,8 @@ class ExportActionTest(unittest.TestCase):
         first = self.export("folder-from-env-1")
         self.assertFalse(first.is_error, first.text)
         self.assertIn("parentId = 'folder-from-env-1'", self.queries())  # its project folder is found (or made) first
-        self.assertEqual(self.kept(first)["parentId"], {"storePath": [harness_project(), "sessions"]})  # the harness project's sessions folder (no repository here)
+        self.assertEqual(self.kept(first)["parentId"],  # the session's own folder in the harness project (plan 214)
+                         {"storePath": [harness_project(), "sessions", own_folder("s-export-test")]})
         self.assertRegex(self.kept(first)["title"], r"^session-manual-\d{4}-\d\d-\d\d-\d{4}-1\.db\.xz$")
         result = self.export("folder-from-env-1", folder="folder-given-22", reason="push")
         self.assertFalse(result.is_error, result.text)
@@ -131,8 +133,8 @@ class ExportActionTest(unittest.TestCase):
             self.assertNotIn("db folder", result.text)
             kept = self.kept(result)
             return kept["parentId"]["storePath"][-1], kept["title"], result.text  # the folder's name, the title
-        where, name, _ = placed(reason="stop")  # no plan, no role: the project's sessions folder
-        self.assertEqual(where, "sessions")
+        where, name, _ = placed(reason="stop")  # no plan, no role: the session's own folder (plan 214)
+        self.assertEqual(where, own_folder(sid))
         self.assertRegex(name, r"^session-stop-\d{4}-\d\d-\d\d-\d{4}-\d+\.db\.xz$")
         ticket(draft="pd-abc", child={"name": "api", "draft": "pd-abc", "record": {"store": {"path": sub}}})
         for reason, word in (("stop", "stop"), ("turn-end", "turn"), ("handback", "handback"), ("push", "push")):
@@ -146,13 +148,16 @@ class ExportActionTest(unittest.TestCase):
         for plan, scope in (({"id": 51, "title": "Login", "children": [{"name": "api"}], "repos": repos}, "parent"),
                             ({"id": 52, "title": "Fix it", "repos": repos}, "plan")):
             ticket(draft="pd-abc", plan=plan)
-            for reason, word in (("plan-close", "close"), ("turn-end", "turn"), ("push", "push")):
+            where, name, _ = placed(reason="plan-close")  # its close copy: its plan folder
+            self.assertEqual(where, f"P{plan['id']}-{'login' if scope == 'parent' else 'fix-it'}")
+            self.assertTrue(name.startswith(f"{scope}-close-"), name)
+            for reason, word in (("turn-end", "turn"), ("push", "push")):  # while open: the session's own folder
                 where, name, _ = placed(reason=reason)
-                self.assertEqual(where, f"P{plan['id']}-{'login' if scope == 'parent' else 'fix-it'}")
-                self.assertTrue(name.startswith(f"{scope}-{word}-"), name)
+                self.assertEqual(where, own_folder(sid))
+                self.assertTrue(name.startswith(f"session-{word}-"), name)
         ticket(draft="pd-abc", plan={"id": 52, "title": "Fix it", "repos": repos}, state=tickets.CLOSED)
-        where, name, _ = placed(reason="turn-end")  # the plan is closed: the project's sessions folder
-        self.assertEqual(where, "sessions")
+        where, name, _ = placed(reason="turn-end")  # the plan is closed: the session's own folder
+        self.assertEqual(where, own_folder(sid))
         self.assertTrue(name.startswith("session-turn-"), name)
 
     def queries(self):
@@ -183,9 +188,9 @@ class ExportActionTest(unittest.TestCase):
         self.port.write(lambda con, rec: con.execute("INSERT INTO pl_logs (uid, body, at) VALUES ('later', 'b', 6000)"))
         plan = {"id": 52, "title": "Fix it", "repos": {"probe": {"url": "https://github.com/gunnybd02/AISDLC"}}}
         self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank(sid), "draft": "pd-abc", "plan": plan}))
-        result = self.export("1RootFolderId0001", reason="push")
+        result = self.export("1RootFolderId0001", reason="plan-close")  # plan 214: only the close is a plan copy
         self.assertFalse(result.is_error, result.text)
-        self.assertTrue(self.kept(result)["title"].startswith("plan-push-"))
+        self.assertTrue(self.kept(result)["title"].startswith("plan-close-"))
         self.assertEqual(sorted(self.rows_of(result, "SELECT uid FROM pl_logs")), [("later",), ("u",)])  # no copy before
         kinds = {k for (k,) in self.rows_of(result, "SELECT kind FROM pl_notes")}
         self.assertTrue({"store.ledger", "store.export"} <= kinds)
