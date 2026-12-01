@@ -1,7 +1,7 @@
 """sessions: the sessions block. list reads the registry (utils/sessions/registry.py); start, message, handover and close
 answer the one platform call to make (utils/sessions/cloud.py, the cloud host). The harness never calls the platform
-itself; the hook records each answer in the registry. rule keeps the user's standing rules (utils/sessions/rules.py,
-plan 212)."""
+itself; the hook records each answer in the registry. rule keeps the user's standing rules (utils/sessions/rules.py),
+and resume loads an old session's context from the store (utils/sessions/resume.py), both plan 212."""
 from __future__ import annotations
 
 import json
@@ -9,10 +9,11 @@ from typing import Any
 
 from harness.utils.contracts import READ, WRITE, ActionContext, ActionError, McpAction, answered, session_of
 from harness.utils.orchestra import crew
-from harness.utils.sessions import cloud, registry, rules
+from harness.utils.sessions import cloud, registry, resume, rules
 
 ACTIONS = [("sessions.list", "List"), ("sessions.start", "Start"), ("sessions.message", "Message"),
-           ("sessions.handover", "Handover"), ("sessions.close", "Close"), ("sessions.rule", "Rule")]
+           ("sessions.handover", "Handover"), ("sessions.close", "Close"), ("sessions.rule", "Rule"),
+           ("sessions.resume", "Resume")]
 REFRESH = {"tool": cloud.LIST, "arguments": {"children": True}}
 SID = {"type": "string", "description": "the platform session id (session_...)"}
 
@@ -110,3 +111,22 @@ class Rule(McpAction):
             rid, new = answered((ValueError,), lambda: rules.keep(port, sid, args["text"], int(args.get("turn") or 0)))
             head = f"Rule {rid} is kept." if new else f"Rule {rid} holds these words already: nothing is added."
         return "\n".join([head, "Rules in force:", *rules.lines(rules.in_force(port))])
+
+
+class Resume(McpAction):
+    """sessions.resume: load an old session's context from the store, one move at a time."""
+    block, name, effect = "sessions", "resume", READ
+    summary = ("When the user asks to load or continue an old session: the next move (the store search, the download "
+               "of the newest other session's copy) or its brief: standing rules, last turns with my replies, open plan; "
+               "sid: a session the ledger or memory holds; turns: how many (1-20); turn: one turn whole")
+    args_schema = {"type": "object", "properties": {
+        "sid": {"type": "string", "description": "a Claude Code session id; none for the newest other session"},
+        "turns": {"type": "integer", "description": "how many of its last turns, 1 to 20 (10)"},
+        "turn": {"type": "integer", "description": "one turn to give whole (with sid)"}}}
+    needs = ("ledger",)
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """The next move or the brief (resume.resume)."""
+        return answered((ValueError,), lambda: resume.resume(ctx.ports["ledger"], str(args.get("sid") or ""),
+                                                             int(args.get("turns") or resume.TURNS),
+                                                             int(args.get("turn") or 0)))

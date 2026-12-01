@@ -102,6 +102,26 @@ class StorePlansTest(unittest.TestCase):
             self.assertTrue(storeplans.searched(self.port, "F190"))
             self.assertFalse(storeplans.searched(self.port, "F191"))
 
+    def test_s4_a_newest_first_search_of_the_store_is_kept_once_with_its_copies_in_order(self):
+        """s4.storeplans.newest-search: a newest-first search of the store is kept once, with its copies in order;
+        other searches are not."""
+        with mock.patch.dict(os.environ, {store.ENV: ROOT}):
+            query = f"'{ROOT}' in ancestors and mimeType = 'application/x-xz'"
+            files = answer(copy("session-turn-end-2026-12-01-0210-301.db.xz", "c301", "fs"),
+                           copy("plan-close-2026-11-30-0309-254.db.xz", "c254", "f187"))
+            storeplans.seen(self.port, search(query, files))  # no order: not the newest
+            storeplans.seen(self.port, Event("PostToolUse", "mcp__Google_Drive__search_files",
+                                             {"query": f"'F1' in parents and {query}", "orderBy": "modifiedTime desc"},
+                                             "s1", "/w", files))  # one folder only
+            self.assertIsNone(storeplans.newest_copies(self.port, 0))
+            newest = Event("PostToolUse", "mcp__Google_Drive__search_files",
+                           {"query": query, "orderBy": "modifiedTime desc"}, "s1", "/w", files, call="toolu_9")
+            storeplans.seen(self.port, newest)
+            storeplans.seen(self.port, newest)  # the same answer read twice is kept once
+            self.assertEqual([c["id"] for c in storeplans.newest_copies(self.port, 0)], ["c301", "c254"])
+            self.assertEqual(len(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ?", (storeplans.NEWEST,))), 1)
+            self.assertIsNone(storeplans.newest_copies(self.port, 2 ** 62))  # none read since then
+
     def test_a_grant_plan_keeps_the_ledgers_count_and_other_searches_keep_nothing(self):
         with mock.patch.dict(os.environ, {store.ENV: ROOT}):
             self.assertEqual(storeplans.seen(self.port, search("title contains 'P'", answer(  # not under the store
