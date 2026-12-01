@@ -134,6 +134,9 @@ The answers name each folder to find or make, one level at a time, as two short 
 `create_file` when Drive lists none, each with one fill tag); the hook fills each with the real parent id, reads
 Drive's answer, keeps the folder's id and says the next level's calls. Ticket uploads (`orchestra tickets`) are short
 calls too, their folder named by path. A child's own ticket search at take still gives the whole calls.
+Drive's `title =` matches words, not whole names, so a search asks for 100 results and the hook keeps only a folder
+of exactly that name; of two with one name, the oldest counts (plan 216). On 1 Dec a test session made a second
+`AISDLC/sessions` before this fix: it holds only that session's folder; the older `sessions` is the one used.
 
 ## The sessions index (sessions.csv, plan 214)
 A table at the store's top, two columns, so a later session told a name loads that session with no search of the
