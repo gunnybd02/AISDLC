@@ -29,6 +29,8 @@ ORDER_WORDS = {"fix": "Your handback was sent back: {body} Fix it in your folder
                       "again.",
                "answer": "The orchestrator's answer to your question: {body} Go on with your card.",
                "stop": "Stop now: the orchestrator ended your lane. Change nothing more and end."}
+FORGOTTEN = ("{name} forgotten: its card is not built. The close ends its card plan abandoned and removes its clone; a "
+             "lane has no cloud session to archive.")  # review.forget's words for a lane (plan 211)
 
 
 def folder_for(work: str, plan: int, name: str) -> Path:

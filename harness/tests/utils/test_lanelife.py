@@ -8,6 +8,7 @@ from harness.assemble.engine.ports import LedgerPort
 from harness.utils.orchestra import lanelife, lanes, orders
 from harness.utils.plan import tickets
 from harness.tests.e2e import copy_tree
+from harness.tests.utils import test_review as review_tests
 
 
 class LaneLifeTest(unittest.TestCase):
@@ -55,6 +56,28 @@ class LaneStopTest(unittest.TestCase):
         self.assertIn("TaskStop", running)
         fix = lanelife.order(self.port, "s1", "hug", "fix", "AC1 fails.")  # a fix wakes an ended lane on purpose
         self.assertIn('SendMessage: {"to": "a1"', fix)
+
+
+class LaneForgetTest(review_tests.Scenario):
+    """A parent with one card (review_tests.Scenario): forgotten as a child, or as a lane (its crew entry's session a
+    lane's key)."""
+
+    def test_s1_lanelife_forget_words_a_lane_is_told_in_lane_words(self):
+        """s1.lanelife.forget-words (plan 211): forget of a lane answers that its card is not built and that the close
+        ends its card plan and removes its clone, with no spawn or archive words; a child's answer is unchanged."""
+        from harness.utils.orchestra import review
+        child = review.forget(self.port, "s1", "hello", "it will not come back")
+        self.assertIn("spawn it again", child)
+        self.assertIn("stays until the user agrees to archive it", child)
+        fresh = self.port.ticket("s1")
+        crew = {**fresh["crew"], "hello": {**fresh["crew"]["hello"], "sid": lanes.key("s1", "hello"), "state": "running"}}
+        self.port.write(lambda con, rec: tickets.save(con, {**tickets.latest(con, "s1"), "crew": crew}))
+        said = review.forget(self.port, "s1", "hello", "it will not finish")
+        self.assertTrue(said.startswith("hello forgotten: its card is not built. The close ends its card plan "
+                                        "abandoned and removes its clone"))
+        self.assertIn("no message is sent", said)  # its stop: a lane taken as ended
+        for word in ("spawn", "stays until the user agrees to archive"):
+            self.assertNotIn(word, said)
 
 
 if __name__ == "__main__":
