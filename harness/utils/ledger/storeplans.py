@@ -29,7 +29,8 @@ from harness.utils.shapes import PlanStore
 
 PLAN_FOLDER, COPY = "store.plan_folder", "store.copy"
 SEARCHED = "store.folder_searched"  # a plan folder whose copies a search showed newest first (plan 192)
-NEWEST = "store.newest_search"  # a store-wide newest-first search: its copies in order, as text (plan 212)
+NEWEST = "store.newest_search"  # a newest-first search: target store, a folder id or index; its files in order (212, 214)
+INDEX_NAME = "sessions.csv"  # the sessions index at the store's top (utils/sessions/index.py, plan 214)
 IN_PARENTS = re.compile(r"'([^']+)' in parents")
 FOLDER_TITLE = re.compile(r"^P(\d+)-[a-z0-9-]*$")
 COPY_TITLE = re.compile(r"^(plan|parent|child|session)-[a-z-]+-\d{4}-\d{2}-\d{2}-\d{4}-\d+\.db\.(xz|gz)$")
@@ -75,9 +76,13 @@ def seen(port: PlanStore, event: Any) -> list[str]:
     folder = newest_first(event)
     if folder:
         found.append((SEARCHED, folder, folder, ""))
-    shown = [{"id": fid, "title": title, "parent": parent} for kind, title, fid, parent in found if kind == COPY]
-    if shown and store_wide(event):  # plan 212: sessions.resume reads which copies are newest, and when it was asked
-        found.append((NEWEST, "newest", str(getattr(event, "call", "") or uuid.uuid4().hex), json.dumps(shown)))
+    target = newest_target(event)  # plans 212 and 214: resume reads which copies (or index) are newest, and when
+    shown = ([{"id": str(e.get("id") or ""), "title": INDEX_NAME, "parent": str(e.get("parentId") or "")}
+              for e in store.folder_entries(event.response) if str(e.get("title") or e.get("name") or "") == INDEX_NAME]
+             if target == "index" else
+             [{"id": fid, "title": title, "parent": parent} for kind, title, fid, parent in found if kind == COPY])
+    if target and (shown or target == "index"):  # an index search that shows none says the store holds none yet
+        found.append((NEWEST, target, str(getattr(event, "call", "") or uuid.uuid4().hex), json.dumps(shown)))
 
     def write(con: sqlite3.Connection, rec: Any) -> list[tuple[str, str, str, str]]:
         new = []
@@ -125,19 +130,55 @@ def store_wide(event: Any) -> bool:
             and str(given.get("orderBy") or "").startswith("modifiedTime desc"))
 
 
-def newest_copies(port: PlanStore, since: int) -> Optional[list[dict[str, str]]]:
-    """The copies the newest store-wide search showed (store_wide), in its order, when it was read at since or later.
+def newest_target(event: Any) -> str:
+    """What a newest-first search under the store looked at: "index" (sessions.csv), a folder's id ("'<id>' in
+    parents"), "store" (store_wide); "" for a search with no newest-first order.
+
+    Args:
+        event: a hook call under the store (seen checked that).
+
+    Returns:
+        The target.
+    """
+    given = getattr(event, "input", None) or {}
+    query = str(given.get("query") or "")
+    if not str(given.get("orderBy") or "").startswith("modifiedTime desc"):
+        return ""
+    if INDEX_NAME in query:
+        return "index"
+    found = IN_PARENTS.search(query)
+    return found.group(1) if found else ("store" if store_wide(event) else "")
+
+
+def newest_copies(port: PlanStore, since: int, target: str = "store") -> Optional[list[dict[str, str]]]:
+    """The copies the newest newest-first search of a target showed (the store, or a folder's id), in its order, when
+    it was read at since or later.
+
+    Args:
+        port: the ledger port.
+        since: the oldest time in ms that counts.
+        target: "store" (a store-wide search; plan 212 kept it as "newest") or a folder's Drive id.
+
+    Returns:
+        [{id, title, parent}] newest first; None when no such search was read since then.
+    """
+    targets = ("store", "newest") if target == "store" else (target, target)
+    rows = port.rows("SELECT text FROM pl_notes WHERE kind = ? AND target IN (?, ?) AND at >= ? "
+                     "ORDER BY at DESC, rowid DESC LIMIT 1", (NEWEST, *targets, since))
+    return json.loads(rows[0]["text"]) if rows else None
+
+
+def newest_index(port: PlanStore, since: int) -> Optional[list[dict[str, str]]]:
+    """The sessions.csv files the newest index search showed (newest first), when it was read at since or later.
 
     Args:
         port: the ledger port.
         since: the oldest time in ms that counts.
 
     Returns:
-        [{id, title, parent}] newest first; None when no such search was read since then.
+        [{id, title, parent}], [] when the store holds none; None when no index search was read since then.
     """
-    rows = port.rows("SELECT text FROM pl_notes WHERE kind = ? AND at >= ? ORDER BY at DESC, rowid DESC LIMIT 1",
-                     (NEWEST, since))
-    return json.loads(rows[0]["text"]) if rows else None
+    return newest_copies(port, since, "index")
 
 
 def searched(port: PlanStore, folder: str) -> bool:

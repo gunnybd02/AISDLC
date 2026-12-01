@@ -36,5 +36,30 @@ class OuterFolderTest(unittest.TestCase):
         self.assertEqual(places.working(self.port, "s1"), str(self.work))
 
 
+class RepoNameTest(unittest.TestCase):
+    def test_s1_a_clone_is_named_by_its_origin_and_a_clone_with_none_by_its_folder(self):
+        """s1.places.repo-name (plan 214): a clone in a folder named .harness whose origin is .../AISDLC.git names its
+        project AISDLC; a clone with no origin keeps its folder name."""
+        import shutil
+        import subprocess
+        from unittest import mock
+        from harness.tests.e2e import git_repo
+        from harness.utils.ledger import copies
+        made = git_repo(self, {"a.txt": "x\n"})
+        home = tree(self, {}) / ".harness"  # inside a temp folder of this test, removed with it
+        shutil.move(str(made), str(home))
+        self.assertEqual(places.repo_name(home), ".harness")  # no origin yet: its folder's name
+        for url, name in (("https://github.com/gunnybd02/AISDLC.git", "AISDLC"),
+                          ("http://local_proxy@127.0.0.1:9/git/gunnybd02/AISDLC", "AISDLC"),
+                          ("git@github.com:gunnybd02/Aegis.git", "Aegis")):
+            subprocess.run(["git", "-C", str(home), "remote", "remove", "origin"], capture_output=True)
+            subprocess.run(["git", "-C", str(home), "remote", "add", "origin", url], check=True, capture_output=True)
+            self.assertEqual(places.repo_name(home), name, url)
+        self.assertEqual(copies.where(home), {"repo": "Aegis", "branch": "work"})
+        with mock.patch.object(places, "top", return_value=str(home)):
+            self.assertEqual(places.harness_project(), "Aegis")  # the home clone's name is its origin's
+        self.assertEqual(places.project(""), places.harness_project())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -112,14 +112,16 @@ class StorePlansTest(unittest.TestCase):
             storeplans.seen(self.port, search(query, files))  # no order: not the newest
             storeplans.seen(self.port, Event("PostToolUse", "mcp__Google_Drive__search_files",
                                              {"query": f"'F1' in parents and {query}", "orderBy": "modifiedTime desc"},
-                                             "s1", "/w", files))  # one folder only
-            self.assertIsNone(storeplans.newest_copies(self.port, 0))
+                                             "s1", "/w", files, call="toolu_8"))  # one folder only: its own target
+            self.assertIsNone(storeplans.newest_copies(self.port, 0))  # no store-wide search yet
+            self.assertEqual([c["id"] for c in storeplans.newest_copies(self.port, 0, "F1")], ["c301", "c254"])  # 214
             newest = Event("PostToolUse", "mcp__Google_Drive__search_files",
                            {"query": query, "orderBy": "modifiedTime desc"}, "s1", "/w", files, call="toolu_9")
             storeplans.seen(self.port, newest)
             storeplans.seen(self.port, newest)  # the same answer read twice is kept once
             self.assertEqual([c["id"] for c in storeplans.newest_copies(self.port, 0)], ["c301", "c254"])
-            self.assertEqual(len(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ?", (storeplans.NEWEST,))), 1)
+            self.assertEqual(len(self.port.rows("SELECT 1 AS x FROM pl_notes WHERE kind = ? AND target = 'store'",
+                                                (storeplans.NEWEST,))), 1)
             self.assertIsNone(storeplans.newest_copies(self.port, 2 ** 62))  # none read since then
 
     def test_a_grant_plan_keeps_the_ledgers_count_and_other_searches_keep_nothing(self):

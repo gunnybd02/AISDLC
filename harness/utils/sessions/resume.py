@@ -7,7 +7,11 @@ The harness cannot call Drive; each call answers the next move:
 3. the brief of the copy's session (brief), from the ledger and the memory: its rules in force, its last turns typed
    by the user with my final replies, its open plan and crew, and the user's last request.
 Every copy keeps that set whole (export.RESUME_SET), so one download is enough. With sid, the brief of that session
-when the ledger or the memory holds it; with turn, that turn's words and reply whole."""
+when the ledger or the memory holds it; with turn, that turn's words and reply whole.
+
+With name (plan 214), no store-wide search: the newest sessions index (sessions.csv: its search and download, read by
+the hook) names the session's folder; one newest-first search of that folder; the download of its newest copy; the
+brief. Four Drive calls at most; an unknown name answers the names the index holds."""
 from __future__ import annotations
 
 import json
@@ -19,7 +23,7 @@ from typing import Any, Optional
 
 from harness.utils.ledger import activity, export, fetch, replies, store, storeplans
 from harness.utils.plan import tickets
-from harness.utils.sessions import rules
+from harness.utils.sessions import index, rules
 from harness.utils.shapes import PlanStore
 
 FRESH_MS = 10 * 60 * 1000  # a search read longer ago is searched again: the store may hold a newer copy
@@ -184,7 +188,7 @@ def whole_turn(cons: Sequence[sqlite3.Connection], sid: str, n: int) -> str:
     return f"Turn {n} ({when(turn['at'])}) the user:\n{turn['text']}\n\nMy final reply:\n{reply}"
 
 
-def resume(port: PlanStore, sid: str = "", count: int = TURNS, turn: int = 0) -> str:
+def resume(port: PlanStore, sid: str = "", count: int = TURNS, turn: int = 0, name: str = "") -> str:
     """The next move of sessions.resume (the module's flow), or the brief.
 
     Args:
@@ -192,6 +196,7 @@ def resume(port: PlanStore, sid: str = "", count: int = TURNS, turn: int = 0) ->
         sid: a session to brief, held in the ledger or the memory; "" for the newest other session in the store.
         count: how many of its last turns to give (1 to export.WINDOW).
         turn: one turn to give whole, with sid.
+        name: a session's name in the sessions index (its app title, or <title>_child<k>), instead of sid.
 
     Returns:
         The words for the model.
@@ -203,8 +208,12 @@ def resume(port: PlanStore, sid: str = "", count: int = TURNS, turn: int = 0) ->
         raise ValueError(f"turns is 1 to {export.WINDOW}")
     if turn and not sid:
         raise ValueError("turn needs sid: the session whose turn it is")
+    if name and sid:
+        raise ValueError("give name or sid, not both: name is read in the sessions index, sid in the ledger")
     mem = rules.memory(port)
     try:
+        if name:
+            return _named(port, mem, str(name).strip(), int(count))
         return (_held(port, mem, sid, int(count), int(turn)) if sid else _newest(port, mem, int(count)))
     finally:
         if mem:
@@ -248,4 +257,52 @@ def _newest(port: PlanStore, mem: Optional[sqlite3.Connection], count: int) -> s
     def look(con: sqlite3.Connection) -> str:
         """The brief, read on the ledger's connection and the memory."""
         return brief([con, mem], sid, count, f", read from the store's copy {copy['title']}")
+    return port.read(look) or ""
+
+
+def folder_call(folder: str) -> str:
+    """The one Drive search of a session's folder: its ledger copies, newest first (storeplans keeps it by folder)."""
+    query = {"query": f"'{folder}' in parents and '{store.folder()}' in ancestors and mimeType = '{export.MIME}'",
+             "orderBy": "modifiedTime desc", "pageSize": 5, "excludeContentSnippets": True}
+    return f"search_files {json.dumps(query)}"
+
+
+def row_of(rows: list[tuple[str, str]], name: str) -> Optional[tuple[str, str]]:
+    """The index row of a name: the same name, else the same in any letter case."""
+    return next((r for r in rows if r[0] == name), None) or next((r for r in rows if r[0].lower() == name.lower()),
+                                                                 None)
+
+
+def _named(port: PlanStore, mem: Optional[sqlite3.Connection], name: str, count: int) -> str:
+    """The flow with name: the index, the row's folder, its newest copy, the brief (no store-wide search)."""
+    if not store.folder():
+        return "No store folder is set (HARNESS_DRIVE_FOLDER), so no sessions index can be read."
+    step, newest = index.read_move(port)
+    if step != "ready":
+        return f"{index.words(port, '', step, newest)} Then run sessions.resume {{\"name\": \"{name}\"}} again."
+    rows = (index.rows_of(port, newest) or []) if newest else []
+    if not newest or not rows:
+        return ("The store holds no sessions index yet (sessions.csv), so no session can be found by name: run "
+                "sessions.resume with no name for the newest other session.")
+    row = row_of(rows, name)
+    if not row:
+        return (f"No session is named {name} in the sessions index. It names: {', '.join(n for n, _ in rows)}. Ask the "
+                "user which one; never guess.")
+    shown = storeplans.newest_copies(port, int(time.time() * 1000) - FRESH_MS, row[1])
+    if not shown:
+        return (f"{row[0]} is the folder {index.LINK.format(row[1])}. List its copies, newest first: "
+                f"{folder_call(row[1])}; the harness keeps what it shows; then run sessions.resume again (a folder "
+                "that shows no copy holds none yet).")
+    copy = shown[0]
+    sid = (port.read(lambda con: session_of_copy(con, copy["title"])) or "") or \
+        (session_of_copy(mem, copy["title"]) if mem else "")  # the ledger holds the records of its own copies
+    if not sid:
+        fetch.expect(Path(port.path).parent, [{"fileId": copy["id"], "child": "resume", "title": copy["title"]}])
+        return (f"{row[0]}'s newest copy is {copy['title']}: download_file_content {json.dumps({'fileId': copy['id']})}; "
+                f"the hook joins it into the memory; then run sessions.resume {{\"name\": \"{row[0]}\"}} again.")
+
+    def look(con: sqlite3.Connection) -> str:
+        """The brief, read on the ledger's connection and the memory."""
+        return brief([con] + ([mem] if mem else []), sid, count, f", named {row[0]} in the sessions index, read from "
+                     f"its copy {copy['title']}")
     return port.read(look) or ""

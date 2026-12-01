@@ -224,10 +224,14 @@ stops at the handback; for an older child, give its copy's totals once with `{"c
 costs 2 times the input price, of 5 minutes 1.25 times, and a Haiku 5.5 message whose prompt is over 100K tokens is
 priced on its long card.
 
-## Load an old session (resume, plan 212)
-Only when the user asks to load, resume or continue an old session: `run("sessions", "resume", {})`, and make each
-move it answers (the store search, then the download of the newest other session's copy; the hook joins it), then call
-it again. Its brief gives that session's standing rules, its last turns typed by the user with your final replies, its
+## Load an old session (resume, plans 212 and 214)
+Only when the user asks to load, resume or continue an old session. When they name it (its app title, the name its row
+has in the sessions index `sessions.csv`; a child is `<title>_child<k>`): `run("sessions", "resume", {"name":
+"<its name>"})`, never the platform's session list and never a search of the whole store. Make each move it answers
+(the index search and download, that session's folder searched newest first, the download of its newest copy; the hook
+reads the index and joins the copy), then call it again: four Drive calls at most. An unknown name answers the names
+the index holds: ask the user which one, never guess. With no name, `run("sessions", "resume", {})` loads the newest
+other session the same way (the store search, then the download of its newest copy). Its brief gives that session's standing rules, its last turns typed by the user with your final replies, its
 open plan and crew, and the user's last request: follow it, and do not ask the user to say it again.
 `{"sid": "<session id>"}` reads a session the ledger or the memory holds; `{"sid", "turn": n}` gives one turn whole.
 When the user gives a rule for all later work, keep it in their words: `run("sessions", "rule", {"text": "..."})`

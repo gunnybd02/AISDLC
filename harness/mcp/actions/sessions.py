@@ -116,10 +116,11 @@ class Rule(McpAction):
 class Resume(McpAction):
     """sessions.resume: load an old session's context from the store, one move at a time."""
     block, name, effect = "sessions", "resume", READ
-    summary = ("When the user asks to load or continue an old session: the next move (the store search, the download "
-               "of the newest other session's copy) or its brief: standing rules, last turns with my replies, open plan; "
-               "sid: a session the ledger or memory holds; turns: how many (1-20); turn: one turn whole")
+    summary = ("When the user asks to load or continue an old session: the next move (the sessions index or store "
+               "search, a download) or its brief: standing rules, last turns with my replies, open plan; name: the "
+               "session's name in sessions.csv; sid: a session the ledger or memory holds; turns: 1-20; turn: one whole")
     args_schema = {"type": "object", "properties": {
+        "name": {"type": "string", "description": "the session's name as the user says it (its row in sessions.csv)"},
         "sid": {"type": "string", "description": "a Claude Code session id; none for the newest other session"},
         "turns": {"type": "integer", "description": "how many of its last turns, 1 to 20 (10)"},
         "turn": {"type": "integer", "description": "one turn to give whole (with sid)"}}}
@@ -129,4 +130,5 @@ class Resume(McpAction):
         """The next move or the brief (resume.resume)."""
         return answered((ValueError,), lambda: resume.resume(ctx.ports["ledger"], str(args.get("sid") or ""),
                                                              int(args.get("turns") or resume.TURNS),
-                                                             int(args.get("turn") or 0)))
+                                                             int(args.get("turn") or 0),
+                                                             str(args.get("name") or "")))

@@ -1,8 +1,9 @@
 """Layout: the store as one tree per project (the user's design of 2026-11-22). Every ledger copy and ticket goes in
 it; the store's old db and tickets folders take no new file:
 
-  store/<project>/sessions/                    a session's copy made while no plan is open (session-...)
-  store/<project>/P<plan>-<title>/             a normal plan's copies (plan-...), an orchestra parent's (parent-...)
+  store/<project>/sessions/<platform id>/      every copy of one session but its plans' close copies (session-...);
+                                               its address in the sessions index (plan 214)
+  store/<project>/P<plan>-<title>/             a normal plan's close copy (plan-...), an orchestra parent's (parent-...)
   store/<project>/P<plan>-<title>/<child>/     a child's ticket.csv and its copies (child-...)
 
 The project is the repository's name. A copy's Drive name is short (short_name): <scope>-<why>-<UTC date>-<time>-<copy
@@ -73,19 +74,22 @@ def plan_path(repo_url: str, plan: int | str, title: str, child: str = "") -> li
     return [project_of(repo_url), f"P{plan}-{slug(title)}"] + ([child] if child else [])
 
 
-def scope_path(ticket: Optional[Ticket], reason: str, repo: str = "") -> tuple[str, list[str]]:
+def scope_path(ticket: Optional[Ticket], reason: str, repo: str = "", sid: str = "") -> tuple[str, list[str]]:
     """The scope of a ledger copy and the folder it goes to: a child's copy to its subtask folder (the path its brief
-    names), an orchestra parent's or a normal plan's to its plan's folder while the plan is open (and at its close),
-    any other (a session's copy while no plan is open) to its project's sessions folder.
+    names), an orchestra parent's or a normal plan's close copy to its plan's folder, any other copy of the session
+    (open plan or none) to the session's own folder, <project>/sessions/<platform id>/ (plan 214: the sessions
+    index names it, so it must hold every copy that resume may need).
 
     Args:
         ticket: the session's newest ticket.
         reason: the copy's reason (store.REASONS).
         repo: the name of the repository the copy is asked from; the project when no plan names one.
+        sid: the session the copy is made for (names.folder names its folder).
 
     Returns:
         (child, parent, plan or session; the path's names from the store folder down).
     """
+    from harness.utils.sessions import names  # names reaches the registry, which reaches the store: not at load time
     ticket = ticket or {}
     plan = tickets.numbered(ticket) or {}  # its folder keeps the plan's first number across revisions
     project = (run_path(plan) or [project_of(repo)])[0]
@@ -93,9 +97,10 @@ def scope_path(ticket: Optional[Ticket], reason: str, repo: str = "") -> tuple[s
     if isinstance(role, dict):
         path = ((role.get("record") or {}).get("store") or {}).get("path")
         return "child", ([str(n) for n in path] if isinstance(path, list) and path else [project])
-    if plan and (ticket.get("state") == "open" or reason == "plan-close") and run_path(plan):
+    if plan and reason == "plan-close" and run_path(plan):
         return ("parent" if plan.get("children") else "plan"), run_path(plan)
-    return "session", [project, "sessions"]
+    return "session", [project_of(repo), "sessions", names.folder(sid)]  # the working folder's project, not a plan's:
+    # one session has one folder, whatever repository its plans work in
 
 
 def newest_copy(port: PlanStore, before: Optional[int] = None) -> int:

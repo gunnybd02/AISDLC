@@ -145,7 +145,7 @@ class CopyCallTest(unittest.TestCase):
         self.assertEqual(kept["contentMimeType"], "application/x-xz")
         self.assertIs(kept["disableConversionToGoogleType"], True)
         self.assertRegex(kept["base64Content"], r"^sha256:[0-9a-f]{64}:.+\.db\.xz$")
-        self.assertEqual(kept["parentId"], {"storePath": layout.scope_path(None, "turn-end", "")[1]})
+        self.assertEqual(kept["parentId"], {"storePath": layout.scope_path(None, "turn-end", "", "s1")[1]})
 
     def test_a_copy_into_a_folder_given_by_hand_keeps_its_id(self):
         """p97.copyfill.ac3: a copy into a folder given by hand keeps that folder's id as parentId in the kept call."""

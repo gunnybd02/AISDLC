@@ -228,6 +228,15 @@ class LiveUpdateTest(unittest.TestCase):
         text = self.started()  # the hint of the code that ran: the session still reads how to reach the tools
         self.assertIn("brought up to date", text)
 
+    def test_s6_the_start_names_resume_by_name_and_the_backup(self):
+        """s6.live.resume-hint: the start message names sessions.resume with a name, not the platform's session list,
+        and says the turn-end Drive copy is the user's own backup."""
+        text = self.started()
+        self.assertIn('To load a session the user names, or the last one: run(\'sessions\', \'resume\', {"name": '
+                      '"<its name>"}) (no name: the newest other session), never the platform\'s session list.', text)
+        self.assertIn("The ledger copy uploaded to Drive at a turn's end is the user's own backup in the user's own "
+                      "store: expected.", text)
+
     def test_the_hint_door_prints_the_hint(self):
         code, out, err = run(anchor_of(self.home), args=("cli", "live", "hint"))
         self.assertEqual(code, 0, out + err)

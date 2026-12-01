@@ -5,7 +5,8 @@ One row per session the harness heard of: sid, host (cloud), role (self, child, 
 platform's create_session, get_session, list_sessions and archive_session; the platform stays the truth for a state,
 the registry keeps what the harness saw and when. A session's row is updated, never doubled: the newest answer gives
 its state and last seen. An answer that names no session keeps no row. Only ids, states, model names and numbers are
-read from an answer; none of its words (titles, prompts) are kept."""
+read from an answer; none of its words (titles, prompts) are kept, but this session's own app title, which names its
+row in the sessions index (utils/sessions/names.py, plan 214)."""
 from __future__ import annotations
 
 import re
@@ -13,6 +14,7 @@ import time
 from typing import Any
 
 from harness.utils.ledger import childcost, store
+from harness.utils.sessions import names
 from harness.utils.sessions.cloud import cloud_id
 
 STATES = {"starting": "starting", "pending": "starting", "queued": "starting", "initializing": "starting",
@@ -143,6 +145,7 @@ def keep(port: Any, event: Any) -> list[str]:
     """
     if event.kind != "PostToolUse" or not about_sessions(event.tool):
         return []
+    names.keep_title(port, event)
     archived = str(event.tool).endswith("__archive_session")
     asked = sid_of((event.input if isinstance(event.input, dict) else {}).get("session_id"))
     rows = sessions(event.response)

@@ -25,7 +25,7 @@ from harness.utils.gateway.release import accepts as release_accepts
 from harness.utils.orchestra import backlog, child, crew, doorbell, draft, lanes, orders, register, synced
 from harness.utils.orchestra.cleanup import removal_accepts
 from harness.utils.plan.request import FORM_ONLY
-from harness.utils.sessions import registry
+from harness.utils.sessions import index, registry
 from harness.utils.shapes import Facts
 
 BOUND = ("GATE: this session is the child {name} of the delegated plan {plan}: call run('orchestra', 'take') first; "
@@ -208,6 +208,7 @@ class Act:
             notes += delivery(self.port, event.session, facts.get("git_commit"), facts.get("plan"))
             notes += store.uploaded(self.port, event)  # a Drive tool answered with a copy of the ledger
             notes += layout.placed(self.port, event)  # a Drive tool showed a folder of the project tree the harness asked for
+            notes += index.seen(self.port, event)  # the sessions index's next move, once (plan 214)
             notes += register.ticket_seen(self.port, event)  # a child's ticket, checked now and not kept
             notes += draft.watch_seen(self.port, event)  # the parent watches a child's draft pull request
             notes += doorbell.rung(self.port, event)  # a GitHub notification read: the doorbell reads the CI result

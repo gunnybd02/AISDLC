@@ -45,7 +45,8 @@ def expect(state: str | Path, items: list[dict[str, str]]) -> None:
     """
     held = read(state)
     now = int(time.time() * 1000)
-    held.update({i["fileId"]: {"child": i["child"], "title": i["title"], "at": now} for i in items})
+    held.update({i["fileId"]: {"child": i["child"], "title": i["title"], "at": now,
+                               **({"kind": i["kind"]} if i.get("kind") else {})} for i in items})  # kind index: plan 214
     write(state, held)
 
 
@@ -125,6 +126,12 @@ def caught(state: str | Path, ledger: str | Path, data: dict[str, Any]) -> Optio
     if int(time.time() * 1000) - int(entry.get("at") or 0) >= FRESH_MS:
         drop(state, file_id)  # too old: no longer expected
         return None
+    if entry.get("kind") == "index":  # the sessions index (plan 214): its rows are kept in the ledger, not joined
+        from harness.utils.sessions import index  # index reaches this module: not at load time
+        strings = vault.texts(data.get("tool_response"))
+        said = index.caught(ledger, file_id, strings + vault.saved(strings))
+        drop(state, file_id)
+        return vault.shaped(data.get("tool_response"), said)
     files = saved_paths(data.get("tool_response"))
     try:
         said = "; ".join(join(ledger, [str(f) for f in files])) if files else "no saved file in the answer, not joined"

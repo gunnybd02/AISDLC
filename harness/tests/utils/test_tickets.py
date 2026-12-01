@@ -53,7 +53,7 @@ class TicketTest(unittest.TestCase):
         self.assertEqual((tickets.numbered(second)["id"], tickets.numbered(second)["rev"]), (85, 2))
         self.assertEqual(crew.delegated(second)["id"], 85)
         self.assertEqual(layout.run_path(crew.delegated(second), "api"), ["harness", "P85-t", "api"])
-        self.assertEqual(layout.scope_path(second, "turn-end"), ("parent", ["harness", "P85-t"]))
+        self.assertEqual(layout.scope_path(second, "plan-close"), ("parent", ["harness", "P85-t"]))  # plan 214: the close
         self.assertEqual(tickets.number({"plan": {"id": 7}}), 7)  # no root yet: the plan's own number
         self.assertEqual((tickets.number(None), tickets.numbered(None)), (0, None))
 
