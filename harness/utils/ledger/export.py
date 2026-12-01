@@ -28,11 +28,21 @@ MIME = "application/x-xz"
 FOLDER = ".harness-export"
 GZ = ".xz"
 MOST = 3_000_000  # bytes of a gzipped copy one Drive connector call carries (its limit is about 3.1 MB of files)
+WINDOW = 20  # the newest turns the user typed, per session, that every slice keeps with their replies (plan 212)
+FLOOR = ("CREATE TEMP TABLE floor AS SELECT sid, MIN(n) AS n FROM (SELECT sid, n, ROW_NUMBER() OVER (PARTITION BY sid "
+         f"ORDER BY n DESC) AS r FROM pl_prompts WHERE from_peer = 0) WHERE r <= {WINDOW} GROUP BY sid")
+RESUME_SET = {  # rows every slice keeps, however old: one copy is enough for sessions.resume (plan 212)
+    "pl_notes": "kind LIKE 'store.%' OR kind LIKE 'user.%'",  # the copies' records, and the user's standing rules
+    "pl_prompts": "n >= (SELECT f.n FROM temp.floor AS f WHERE f.sid = pl_prompts.sid)",
+    "pl_replies": "n >= (SELECT f.n FROM temp.floor AS f WHERE f.sid = pl_replies.sid)",
+    "pl_tickets": "seq = (SELECT MAX(t.seq) FROM pl_tickets AS t WHERE t.sid = pl_tickets.sid)",  # its newest ticket
+    "pl_session_meta": "1"}
 
 
 def sliced(con: sqlite3.Connection, since: int) -> None:
-    """Keep in a copy only the rows from since on: in each table that has an at column, rows older than since go (the
-    store's own pl_notes rows stay: the ledger's id and the copies' records); tables with no at column stay whole.
+    """Keep in a copy only the rows from since on: in each table that has an at column, rows older than since go, but
+    the resume set (RESUME_SET: the store's own notes and the user's rules, the last WINDOW turns the user typed of each
+    session with my replies, each session's newest ticket and its model); tables with no at column stay whole.
     The schema is not touched, so the copy is still a ledger copy; join merges slices back, each row once.
 
     Args:
@@ -40,11 +50,13 @@ def sliced(con: sqlite3.Connection, since: int) -> None:
         since: the time in ms the slice starts at.
     """
     names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
+    con.execute(FLOOR)
     for table in names:
         if "at" not in [r[1] for r in con.execute(f'PRAGMA table_info("{table}")')]:
             continue
-        keep = " AND kind NOT LIKE 'store.%'" if table == "pl_notes" else ""
+        keep = f" AND NOT COALESCE(({RESUME_SET[table]}), 0)" if table in RESUME_SET else ""
         con.execute(f'DELETE FROM "{table}" WHERE at < ?{keep}', (since,))
+    con.execute("DROP TABLE temp.floor")
     con.commit()
     con.execute("VACUUM")
 

@@ -12,7 +12,7 @@ from harness.assemble.engine.ledger_core import LedgerCore
 from harness.utils.gateway.release import current
 from harness.utils.git.run import GitError, git
 from harness.utils.contracts import CLAUDE_DECISION, Event, Verdict
-from harness.utils.ledger import activity, lanecost, origin, upkeep, usage, writes
+from harness.utils.ledger import activity, lanecost, origin, replies, upkeep, usage, writes
 from harness.utils.ledger.recorder import chain_report
 from harness.utils.shapes import Change, Facts
 
@@ -173,6 +173,7 @@ class RecordPort(LedgerCore):
         transcript = event.input.get("transcript_path") if isinstance(event.input, dict) else None
         if event.kind == "Stop" and event.session and transcript:  # the tokens of the turn, from the transcript
             self.recorded("usage", lambda con, rec: usage.read_new(con, event.session, transcript))
+            self.recorded("reply", lambda con, rec: replies.read(con, event.session, transcript))  # plan 212
 
     def annotate(self, session: Optional[Callable[[], str]], given: dict[str, Any]) -> str:
         """Keep one judgment of the model (activity.annotate).

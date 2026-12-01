@@ -10,7 +10,7 @@ from pathlib import Path
 
 from harness.utils.git.branches import current
 from harness.utils.git.facts import top
-from harness.utils.ledger import layout, places, store, usage
+from harness.utils.ledger import layout, places, replies, store, usage
 from harness.utils.forge import fill
 from harness.utils.ledger.export import FOLDER, kept_call, snapshot, upload_call
 from harness.utils.orchestra import crew
@@ -75,7 +75,8 @@ def make(port: PlanStore, sid: str, reason: str, into: str | Path, folder: str =
 
 def turn_end(port: PlanStore, sid: str, into: str) -> str:
     """The copy a turn's end is held for, made by the hook so the model only uploads it. The hold comes once for the
-    same work (store.owed and store.asked), so one hold makes one copy.
+    same work (store.owed and store.asked), so one hold makes one copy. The turn's final reply is kept first, so the
+    copy holds it (plan 212).
 
     Args:
         port: the ledger port.
@@ -89,4 +90,6 @@ def turn_end(port: PlanStore, sid: str, into: str) -> str:
         LedgerError: the copy cannot be made.
     """
     places.keep_working(port, sid, into)
+    if sid:
+        port.write(lambda con, rec: replies.read_session(con, sid))
     return make(port, sid, "turn-end", into) if into and os.path.isdir(into) else ""

@@ -3,7 +3,7 @@ import json
 import unittest
 
 from harness.assemble.engine.ports import LedgerPort
-from harness.mcp.actions.sessions import Close, Handover, Message, Start
+from harness.mcp.actions.sessions import Close, Handover, Message, Resume, Start
 from harness.tests import CODE_DIR
 from harness.tests.e2e import copy_tree
 from harness.utils.contracts import ActionContext, ActionError, Event, WRITE
@@ -65,6 +65,18 @@ class SessionsActionsTest(unittest.TestCase):
         for action in (Start, Message, Handover, Close):
             self.assertEqual(action.effect, WRITE)
             self.assertIn(f"action.sessions.{action.name}", codes)
+
+    def test_s4_resume_answers_its_next_move_and_refuses_a_bad_argument(self):
+        """s4.sessions.resume-action: the MCP action answers the flow and refuses a bad argument."""
+        from unittest import mock
+        from harness.utils.ledger import store
+        with mock.patch.dict("os.environ", {store.ENV: "1zYO2PjIXKTvO06DYcK-y_izEMnEVMh0G"}):
+            text = Resume().run(self.ctx, {})
+            self.assertIn("search_files", text)
+            self.assertIn("then run sessions.resume again", text)
+            for args in ({"turns": 21}, {"turn": 2}, {"sid": "s404"}):
+                with self.assertRaises(ActionError):
+                    Resume().run(self.ctx, args)
 
 
 if __name__ == "__main__":

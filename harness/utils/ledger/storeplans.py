@@ -7,7 +7,9 @@ names (P1-<title>). The hook reads each answer of the Drive tool search_files wh
 - each plan folder it shows (a folder titled P<n>-<slug>): a pl_notes row of kind PLAN_FOLDER (target its title, key its
   Drive id, text its parent's id);
 - each ledger copy it shows (a .db.xz or .db.gz whose short name starts plan-, parent-, child- or session-): a row of kind
-  COPY (target its title, key its Drive id, text its parent's id).
+  COPY (target its title, key its Drive id, text its parent's id);
+- for a search of the whole store newest first (store_wide), one row of kind NEWEST per answer, its copies in order as
+  text: sessions.resume reads which copy is newest, and whether the search is fresh (plan 212).
 A plan the form approves takes the next number after the highest the ledger or the store holds (carry_on, called by
 utils/plan/opening.py), so numbers carry on from the store; a child's grant plan keeps the ledger's own count. The desk
 id (pd-<time>-<random>) stays the key that never clashes: two sessions planning at once may still take one number.
@@ -18,7 +20,8 @@ import json
 import re
 import sqlite3
 import time
-from typing import Any
+import uuid
+from typing import Any, Optional
 
 from harness.utils.ledger import store
 from harness.utils.ledger.recorder import Recorder
@@ -26,6 +29,7 @@ from harness.utils.shapes import PlanStore
 
 PLAN_FOLDER, COPY = "store.plan_folder", "store.copy"
 SEARCHED = "store.folder_searched"  # a plan folder whose copies a search showed newest first (plan 192)
+NEWEST = "store.newest_search"  # a store-wide newest-first search: its copies in order, as text (plan 212)
 IN_PARENTS = re.compile(r"'([^']+)' in parents")
 FOLDER_TITLE = re.compile(r"^P(\d+)-[a-z0-9-]*$")
 COPY_TITLE = re.compile(r"^(plan|parent|child|session)-[a-z-]+-\d{4}-\d{2}-\d{2}-\d{4}-\d+\.db\.(xz|gz)$")
@@ -71,6 +75,9 @@ def seen(port: PlanStore, event: Any) -> list[str]:
     folder = newest_first(event)
     if folder:
         found.append((SEARCHED, folder, folder, ""))
+    shown = [{"id": fid, "title": title, "parent": parent} for kind, title, fid, parent in found if kind == COPY]
+    if shown and store_wide(event):  # plan 212: sessions.resume reads which copies are newest, and when it was asked
+        found.append((NEWEST, "newest", str(getattr(event, "call", "") or uuid.uuid4().hex), json.dumps(shown)))
 
     def write(con: sqlite3.Connection, rec: Any) -> list[tuple[str, str, str, str]]:
         new = []
@@ -100,6 +107,37 @@ def newest_first(event: Any) -> str:
     given = getattr(event, "input", None) or {}
     found = IN_PARENTS.search(str(given.get("query") or ""))
     return found.group(1) if found and str(given.get("orderBy") or "").startswith("modifiedTime desc") else ""
+
+
+def store_wide(event: Any) -> bool:
+    """Whether a Drive search under the store looked at the whole store newest first: "'<store>' in ancestors", no
+    "in parents", ordered by modifiedTime desc (sessions.resume's search).
+
+    Args:
+        event: a hook call under the store (seen checked that).
+
+    Returns:
+        True for such a search.
+    """
+    given = getattr(event, "input", None) or {}
+    query = str(given.get("query") or "")
+    return (f"'{store.folder()}' in ancestors" in query and not IN_PARENTS.search(query)
+            and str(given.get("orderBy") or "").startswith("modifiedTime desc"))
+
+
+def newest_copies(port: PlanStore, since: int) -> Optional[list[dict[str, str]]]:
+    """The copies the newest store-wide search showed (store_wide), in its order, when it was read at since or later.
+
+    Args:
+        port: the ledger port.
+        since: the oldest time in ms that counts.
+
+    Returns:
+        [{id, title, parent}] newest first; None when no such search was read since then.
+    """
+    rows = port.rows("SELECT text FROM pl_notes WHERE kind = ? AND at >= ? ORDER BY at DESC, rowid DESC LIMIT 1",
+                     (NEWEST, since))
+    return json.loads(rows[0]["text"]) if rows else None
 
 
 def searched(port: PlanStore, folder: str) -> bool:
