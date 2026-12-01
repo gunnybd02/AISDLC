@@ -200,3 +200,22 @@ class FolderCaseTest(unittest.TestCase):
         self.assertEqual(layout.folder_id(self.port, "aegis", self.root), "1OldAegisFolder01")
         self.assertEqual(layout.held_path(self.port, ["aegis", "P1-x"]), ("1OldAegisFolder01", 1))
         self.assertEqual(self.shown(("1NewAegisFolder02", "aegis")), [])  # the first one kept still counts
+
+    def test_s1_the_find_asks_for_many_and_the_oldest_same_name_folder_is_kept(self):
+        """s1.layout.oldest-exact (plan 216): Drive's title = matches words, so the find call asks for 100 results; of
+        the folders an answer shows, word matches are not taken, and of two named sessions the oldest is kept."""
+        from harness.utils.forge import fill
+        words = layout.path_words(self.port, "s1", ["sessions", "session_x"])[0]
+        tag = words.split("search_files with query: ")[1].split("\n")[0]
+        call = fill.kept(self.port, tag[len("harness-fill:"):])["call"]
+        self.assertEqual((call["pageSize"], call["excludeContentSnippets"]), (100, True))
+        folder = {"mimeType": self.kind, "parentId": self.root}
+        files = [{**folder, "id": f"1PlanFolder0000{n}", "title": f"P21{n}-fix-sessions-index",
+                  "createdTime": "2026-12-01T05:00:00Z"} for n in range(5)]  # word matches, shown first
+        files += [{**folder, "id": "1NewSessions0001", "title": "sessions", "createdTime": "2026-12-01T05:29:59Z"},
+                  {**folder, "id": "1OldSessions0001", "title": "sessions", "createdTime": "2026-11-25T11:16:39Z"}]
+        notes = layout.placed(self.port, Event("PostToolUse", "mcp__Google_Drive__search_files", {}, "s1", "",
+                                               {"files": files}))
+        self.assertEqual(len(notes), 1)
+        self.assertTrue(notes[0].startswith("The store's sessions folder is Drive folder 1OldSessions0001."))
+        self.assertEqual(layout.folder_id(self.port, "sessions", self.root), "1OldSessions0001")

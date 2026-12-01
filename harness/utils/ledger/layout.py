@@ -31,6 +31,7 @@ WHY = {"plan-close": "close", "turn-end": "turn"}  # a reason's word in a copy's
 PATH = "store.path"  # target = a folder path the harness asked for (names joined by /), key = the store folder's id
 SLUG = re.compile(r"[^a-z0-9]+")
 PARENT_ASKED = re.compile(r"parentId\s*=\s*\\*'([A-Za-z0-9_-]{10,})")  # the folder a search call names
+FOUND = 100  # results a folder search asks for: Drive's title = matches words, so other names come first (plan 216)
 
 
 def slug(text: str, most: int = 40) -> str:
@@ -264,8 +265,9 @@ def level_words(port: PlanStore, sid: str, names: list[str], level: int, parent:
     """
     from harness.utils.forge import fill  # fill reads this module's held_path: imported here, not above
     name, joined = names[level], "/".join(names)
-    find = fill.keep(port, sid, "search_files", {
-        "query": f"title = '{name}' and mimeType = '{FOLDER_MIME}' and parentId = '{parent}'"})
+    find = fill.keep(port, sid, "search_files", {  # Drive's title = matches words: ask for many (plan 216)
+        "query": f"title = '{name}' and mimeType = '{FOLDER_MIME}' and parentId = '{parent}'", "pageSize": FOUND,
+        "excludeContentSnippets": True})
     make = fill.keep(port, sid, "create_file", {"title": name, "contentMimeType": FOLDER_MIME, "parentId": parent})
     return (f"First find the store's folder {joined}, one level at a time; the harness reads each answer of Drive, "
             f"keeps the folder's id and says the next level. Level {level + 1} of {len(names)}, {name}:\n"
@@ -289,8 +291,9 @@ def asked_names(port: PlanStore) -> set[str]:
 def placed(port: PlanStore, event: Event) -> list[str]:
     """Keep the id of each level of an asked path that a Drive tool's answer shows: a folder whose name is on an asked
     path, whatever its case (Drive's title search ignores case: plan 171), and whose parent (its parentId or parents,
-    else the folder the call names) is the store folder or a folder already kept; it is kept under the asked name, and
-    the first one seen for a name and parent counts.
+    else the folder the call names) is the store folder or a folder already kept; it is kept under the asked name. Of
+    two folders with one name and parent in an answer, the oldest (createdTime) is kept, so every session takes the
+    same one (plan 216); once kept, a name and parent keep their folder.
 
     Args:
         port: the harness ledger.
@@ -309,20 +312,21 @@ def placed(port: PlanStore, event: Event) -> list[str]:
         return []
     named = PARENT_ASKED.search(json.dumps(event.input or {}, ensure_ascii=False))
     known = {root} | {str(r["text"]) for r in port.rows("SELECT text FROM pl_notes WHERE kind = ?", (FOLDER,))}
-    news: dict[tuple[str, str], str] = {}
+    news: dict[tuple[str, str], tuple[str, str]] = {}  # (name, parent): (createdTime, id)
     for entry in folder_entries(event.response):
         shown, parents = str(entry.get("title") or entry.get("name")), entry.get("parents")
         name = wanted.get(shown.lower(), "")  # the asked name, whatever the case Drive shows it in
         parent = str(entry.get("parentId") or (parents[0] if isinstance(parents, list) and parents else "")
                      or (named.group(1) if named else ""))
-        if entry.get("mimeType") == FOLDER_MIME and name and parent in known \
-                and not folder_id(port, name, parent):
-            news.setdefault((name, parent), str(entry["id"]))
+        made = str(entry.get("createdTime") or "~")  # no time: after any time, so the first such one stays
+        if entry.get("mimeType") == FOLDER_MIME and name and parent in known and not folder_id(port, name, parent) \
+                and ((name, parent) not in news or made < news[(name, parent)][0]):
+            news[(name, parent)] = (made, str(entry["id"]))
     at = int(time.time() * 1000)
     if news:
-        port.write(lambda con, rec: [note(con, FOLDER, n, p, i, event.session, at) for (n, p), i in news.items()])
+        port.write(lambda con, rec: [note(con, FOLDER, n, p, i, event.session, at) for (n, p), (_, i) in news.items()])
     return [f"The store's {n} folder is Drive folder {i}." + next_words(port, event.session, n, i)
-            for (n, _), i in news.items()]
+            for (n, _), (_, i) in news.items()]
 
 
 def next_words(port: PlanStore, sid: str, name: str, found: str) -> str:
