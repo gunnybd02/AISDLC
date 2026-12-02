@@ -1,6 +1,7 @@
 ---
 name: refused
 description: A tool call was refused, denied, blocked or asked - what each harness refusal means (plan, shell, git, commit, state, form, stop) and the right next move.
+core: true
 ---
 # Refused
 A refusal names its reason. Do what the reason says; never try another spelling of the same call.

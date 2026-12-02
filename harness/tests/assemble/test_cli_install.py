@@ -52,6 +52,17 @@ class InstallTest(unittest.TestCase):
         self.go()
         self.assertEqual(self.settings(), data)  # again: nothing more
 
+    def test_s1_install_core_skills_install_writes_the_core_skills(self):
+        """s1.install.core-skills: install writes work, refused, store and harness-dev into the user folder's skills,
+        each equal to the release's text; a workflow skill is not written."""
+        self.go()
+        names = sorted(p.parent.name for p in (self.user / "skills").glob("*/SKILL.md"))
+        self.assertEqual(names, ["harness-dev", "refused", "store", "work"])
+        docs = CODE_DIR / "harness" / "mcp" / "skill_docs"
+        for name in names:
+            self.assertEqual((self.user / "skills" / name / "SKILL.md").read_text(encoding="utf-8"),
+                             (docs / name / "SKILL.md").read_text(encoding="utf-8"))
+
     def test_uninstall_takes_out_only_what_install_put_in(self):
         self.go()
         self.assertIn("Removed", uninstall(HOME_DIR, self.user, self.claude_json, use_cli=False))

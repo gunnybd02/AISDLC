@@ -1,6 +1,7 @@
 ---
 name: harness-dev
 description: Develop the harness itself, one workflow in one file - gather context with the folder map, plan, add a rule, detector, action or skill, tests and doctor, commit, pull request, merge, publish a release, update sessions, the install.
+core: true
 ---
 # Harness dev
 The whole way of a change to the harness, from reading to the release. It follows `guide("work", "skills")`; this

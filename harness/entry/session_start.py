@@ -10,6 +10,7 @@ import os
 import re
 import shlex
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 CODE_DIR = Path(__file__).resolve().parent.parent.parent  # the code this entry belongs to (a release, or the work tree)
@@ -58,6 +59,22 @@ def keys_note(payload: str) -> str:
         return ""
 
 
+def skills_note(core_skills: Callable[..., list[str]]) -> str:
+    """Copy the core skills of the release in force to ~/.claude/skills (cli_install.core_skills) and name them; "" when
+    HARNESS_SKILLS_DIR is off (the tests); a failed copy is said: a start is never blocked."""
+    if os.environ.get("HARNESS_SKILLS_DIR", "").strip().lower() == "off":
+        return ""
+    try:
+        user_dir = Path.home() / ".claude"
+        core_skills(CLAUDE_DIR, user_dir, True)
+        names = sorted(p.parent.name for p in (user_dir / "skills").glob("*/SKILL.md")
+                       if "\ncore: true\n" in p.read_text(encoding="utf-8").replace("\r\n", "\n"))
+        return (f"The harness's core skills are Claude Code skills ({', '.join(names)}): load one with the Skill tool "
+                "or /<name>; guide serves every skill." if names else "")
+    except Exception as e:
+        return f"The core skills were not copied: {type(e).__name__}: {e}"
+
+
 def main() -> int:
     """Bring the harness up to date as a session starts and tell the session what runs (on stdout, as hook JSON).
 
@@ -67,9 +84,10 @@ def main() -> int:
     try:
         payload = sys.stdin.read()  # the hook payload: the session and why it starts (startup, resume, clear, compact)
         sys.path.insert(0, str(CODE_DIR))
+        from harness.assemble.engine.cli_install import core_skills
         from harness.assemble.engine.cli_live import session_began, session_update
         session_began(CLAUDE_DIR, payload)  # recorded by the code that runs now, before a newer one is put in force
-        text = f"{session_update(CLAUDE_DIR)} {keys_note(payload)}".strip()
+        text = f"{session_update(CLAUDE_DIR)} {keys_note(payload)} {skills_note(core_skills)}".strip()
     except BaseException as e:
         text = f"The harness was not brought up to date at session start: {type(e).__name__}: {e}"
     out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}

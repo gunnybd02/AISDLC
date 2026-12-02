@@ -1,6 +1,7 @@
 ---
 name: work
 description: Start here in every session - the whole workflow under the harness in one file, gather context, write and present a plan, the approval form, build each step, tests, verify, step_done, commit, push, merge request, close the plan.
+core: true
 ---
 # Work
 Read this first in every session. The harness judges each tool call; work passes only through an approved plan. This

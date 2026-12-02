@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 from harness.utils.contracts import PERMISSIONS_KEY
-from harness.utils.gateway.release import anchor
+from harness.utils.gateway.release import anchor, current, release_dir
+from harness.utils.maint import skillcopy
 
 EVENTS = {"PreToolUse": "*", "PostToolUse": "*", "UserPromptSubmit": None, "Stop": None, "SessionStart": None}
 ENTRY = {"SessionStart": "session_start"}  # the entry of the anchor each event runs (hook when not named)
@@ -345,9 +346,27 @@ def install(home: str | Path, user_dir: str | Path, claude_json: str | Path, pyt
     install_rules(Path(user_dir) / "settings.json", allow_rules(python, boot, Path(user_dir).resolve().parent))
     where = install_server(claude_json, python, boot, use_cli)
     install_server(claude_json, python, boot, use_cli, FALLBACK)
+    core_skills(home, user_dir)
     return (f"Hooks of {', '.join(added) or 'every event (already there)'} run {boot}; the MCP servers '{SERVER}' and "
-            f"'{FALLBACK}' are registered ({where}); its CLI is allowed. New Claude Code sessions run under the harness from their "
-            f"first prompt; its home is {Path(home).resolve()}.")
+            f"'{FALLBACK}' are registered ({where}); its CLI is allowed; the core skills are in {Path(user_dir) / 'skills'}. "
+            f"New Claude Code sessions run under the harness from their first prompt; its home is {Path(home).resolve()}.")
+
+
+def core_skills(home: str | Path, user_dir: str | Path, in_force: bool = False) -> list[str]:
+    """Copy the core skills to the user's Claude Code skills (user_dir/skills); the names written (skillcopy).
+
+    Args:
+        home: the home, the .claude folder of this clone.
+        user_dir: the user's ~/.claude folder.
+        in_force: take the texts from the release in force (a session start, which may just have put a newer one in
+            force) rather than from the code that runs now.
+    """
+    from harness.assemble.engine.build import skill_docs  # build imports this module's siblings
+    docs = skill_docs(home)
+    sha = current(home) if in_force else None
+    if sha and (release_dir(home, sha) / "harness" / "mcp" / "skill_docs").is_dir():
+        docs = release_dir(home, sha) / "harness" / "mcp" / "skill_docs"
+    return skillcopy.sync(docs, Path(user_dir) / "skills")
 
 
 def uninstall(home: str | Path, user_dir: str | Path, claude_json: str | Path, use_cli: bool = True) -> str:
