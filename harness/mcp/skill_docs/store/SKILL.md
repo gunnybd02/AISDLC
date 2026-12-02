@@ -29,7 +29,7 @@ only when that is not set up or fails.
 | Setting | What it is | Where it is set, with no change of code |
 |---|---|---|
 | the pace | typed turns between two turn-end backups, 1 to 100 (default 1: every turn) | `HARNESS_STORE_EVERY` in the environment, for new sessions; `run("ledger", "store_every", {"turns": 5})` for this machine, from now |
-| the harness's own upload | an address of the user's that adds files under their store, and its key | `HARNESS_STORE_UPLOAD_URL` and `HARNESS_STORE_UPLOAD_KEY` in the environment; the user enters them there, never in the chat |
+| the harness's own upload | an address of the user's that adds files under their store (and lists and reads its copies for `report load`), and its key | `HARNESS_STORE_UPLOAD_URL` and `HARNESS_STORE_UPLOAD_KEY` in the environment; the user enters them there, never in the chat |
 
 - A session's first copy is asked at once, so the session is in the store and the sessions index from its first
   reply. A plan's close copy, a copy after a push and a save the user asks for are at once too.
@@ -56,6 +56,10 @@ this once, in the Google account that owns the store (about 5 minutes); no Googl
 |---|---|---|---|
 | `upload.gs` itself | not needed | full Drive | pasted again, a new version |
 | `loader.gs` | read from main, the owner's merges only | full Drive and the external service | arrives by itself |
+
+`upload.gs` also answers two reads behind the same key, for `report load`: `list` (every ledger copy and plan folder
+under the store) and `get` (one copy under the store, its bytes and sha256). They change nothing, and the full Drive
+access the script already has covers them: nothing is pasted or allowed again.
 
 1. At script.google.com: New project. Replace its code with `harness/ggdrive/upload.gs` or `harness/ggdrive/loader.gs`
    (in the AISDLC repository, or under `~/.harness/harness/ggdrive/`), and save.

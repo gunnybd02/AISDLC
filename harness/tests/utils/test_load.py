@@ -10,7 +10,11 @@ from unittest import mock
 from harness.assemble.engine.ports import LedgerPort
 from harness.tests.e2e import copy_tree
 from harness.utils.contracts import Event
-from harness.utils.ledger import fetch, join, store, storeplans
+from harness.tests import tree
+from harness.tests.utils.test_auto import Endpoint
+from harness.utils.ledger import auto, fetch, join, store, storeplans
+from harness.utils.ledger.db import Ledger
+from harness.utils.ledger.export import snapshot
 from harness.utils.report import load
 
 ROOT = "fakestoreroot000000001"
@@ -70,6 +74,58 @@ class LoadTest(unittest.TestCase):
         later = time.time() + 2 * 3600  # an hour on, the listing is old: the store is listed again
         with mock.patch.object(load.time, "time", return_value=later):
             self.assertEqual(load.step(self.port)[1], storeplans.load_call())
+
+    def copy_bytes(self, name, uid):
+        """A real ledger copy (.db.xz) of a session with one pl_logs row, as the store holds it."""
+        root = tree(self, {})
+        ledger = Ledger.open(root / "harness.db")
+        ledger.write(lambda con: con.execute("INSERT INTO pl_logs (uid, body, at) VALUES (?, 'x', 1)", (uid,)))
+        ledger.close()
+        return Path(snapshot(root / "harness.db", root / "out", {"title": f"{name}__x-001__t__stop__c__s1.db",
+                                                                  "session": name})["path"]).read_bytes()
+
+    def test_s2_report_load_script_lists_and_joins_with_no_drive_call(self):
+        """s2.report.load-script: with the store script set, load lists the store and joins the copies the memory
+        lacks itself, a batch per call, naming no Drive call; a script that fails falls back to the Drive calls with
+        the reason."""
+        import base64
+        import hashlib
+        kid, other = "child-stop-2026-12-01-0250-2.db.xz", "session-turn-2026-11-20-0101-1.db.xz"
+        data = {"c2": self.copy_bytes("kid", "k1"), "o1": self.copy_bytes("other", "o1")}
+        listing = [copy(kid, "c2", "fmine"), copy(other, "o1", "fother"),
+                   copy("session-turn-2026-12-02-0441-3.db.xz", "c1", "fmine")]  # the last: this session's own
+        titles = {"c2": kid, "o1": other}
+
+        def reply(body):
+            if body.get("action") == "list":
+                return {"ok": True, "files": listing}
+            raw = data[body["id"]]
+            return {"ok": True, "file": {"id": body["id"], "title": titles[body["id"]]},
+                    "content": base64.b64encode(raw).decode(), "sha256": hashlib.sha256(raw).hexdigest()}
+        endpoint = Endpoint(self)
+        endpoint.reply = reply
+        with mock.patch.dict(os.environ, {auto.URL_ENV: endpoint.url, auto.KEY_ENV: "the-word"}):
+            with mock.patch.object(load, "BATCH", 1):
+                first = load.step(self.port)
+                second = load.step(self.port)
+            third = load.step(self.port)
+        self.assertIn("Loaded through the store script: 1 of the 2 copies the memory lacked", first[0])
+        self.assertIn("1 left: make this load call again", first[0])
+        self.assertIn("none left", second[0])
+        self.assertTrue(third[0].startswith("Loaded: the memory holds every copy the store showed (2 copies; 1 of"))
+        self.assertFalse([x for x in first + second + third if "download_file_content" in x or "search_files" in x])
+        self.assertLessEqual({"c2", "o1"}, set(join.drive_ids(self.port.path)))
+        self.assertEqual([b.get("action") for b in endpoint.got], ["list", "get", "get"])
+
+        endpoint.reply = lambda body: {"ok": False, "error": "boom"}
+        fresh = LedgerPort(copy_tree(self))
+        fresh.write(lambda con, rec: store.note(con, store.FOLDER, "session_01x", "fsessions", "fmine", "s1", 1))
+        with mock.patch.dict(os.environ, {auto.URL_ENV: endpoint.url, auto.KEY_ENV: "the-word"}):
+            said = load.step(fresh)
+        self.assertIn("The store script could not be used", said[0])
+        self.assertIn("boom", said[0])
+        self.assertIn("Step 1, list the store", said[1])
+        self.assertEqual(said[2], storeplans.load_call())
 
     def test_s3_report_load_steps_with_no_store_is_refused(self):
         """s3.report.load-steps: with no store folder set there is nothing to load."""

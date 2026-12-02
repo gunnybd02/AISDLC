@@ -11,8 +11,15 @@
  * parent (as the harness's own folder finds take it, plans 216 and 217), or a new one. It answers in Drive's shape,
  * which the harness keeps as it keeps a model's upload:
  *   {ok: true, file: {id, title, fileSize, parentId}, folders: [{id, title, mimeType, parentId}, ...]}
- * or {ok: false, error}. It only adds ledger copies: it never reads, changes, moves or deletes a backup (the store only
+ * or {ok: false, error}. It only adds ledger copies: it never changes, moves or deletes a backup (the store only
  * grows). One lock is held per upload, so two sessions uploading at once never make two folders of one name.
+ *
+ * Reads, for the harness's report load, behind the same key, changing nothing:
+ *   {key, action: 'list'}      every ledger copy and plan folder under the store folder, in Drive's search shape:
+ *                              {ok: true, files: [{id, title, mimeType, fileSize, parentId}, ...]}
+ *   {key, action: 'get', id}   one ledger copy that lies under the store folder:
+ *                              {ok: true, file: {id, title, mimeType, fileSize, parentId}, sha256, content (base64)}
+ * The loader's Drive access already covers these reads: nothing new is asked of Google.
  *
  * The session list (plan 223): {key, action: 'index', rows: [[name, folder id], ...]} merges the rows into the newest
  * sessions.csv at the store's top, in place, under the same lock (a name's newest address wins; the other rows stay),
@@ -25,6 +32,8 @@
  */
 
 var COPY_NAME = /^(plan|parent|child|session)-[a-z-]+-\d{4}-\d{2}-\d{2}-\d{4}-\d+\.db\.(xz|gz)$/;
+var OLD_NAME = /^[0-9a-f]{8}-[0-9a-f-]{27}__.+\.db\.(gz|xz)$/;  // a copy named the long way, before short names
+var PLAN_FOLDER = /^P\d+-[a-z0-9-]*$/;
 var FOLDER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 var MIMES = ['application/x-xz', 'application/gzip'];
 var DEEPEST = 6;
@@ -59,6 +68,12 @@ function doPost(e) {
   if (!body || body.key !== key) {
     return answer({ok: false, error: 'wrong key'});
   }
+  if (body.action === 'list') {
+    return answer(list(DriveApp.getFolderById(root)));
+  }
+  if (body.action === 'get') {
+    return answer(get(root, body.id));
+  }
   if (body.action === 'index') {
     var wrong = indexProblem(body.rows);
     return wrong ? answer({ok: false, error: wrong}) : locked(function () {
@@ -85,6 +100,82 @@ function doPost(e) {
     return answer({ok: true, folders: folders, file: {id: file.getId(), title: file.getName(),
                                                       fileSize: String(file.getSize()), parentId: parent.getId()}});
   });
+}
+
+/** Every ledger copy and plan folder under the store folder, at most DEEPEST levels down. */
+function list(root) {
+  var files = [];
+  walk(root, 0, files);
+  return {ok: true, files: files};
+}
+
+/** The plan folders and ledger copies of a folder and of the folders under it, into out. */
+function walk(folder, depth, out) {
+  var subs = folder.getFolders();
+  while (subs.hasNext()) {
+    var sub = subs.next();
+    if (PLAN_FOLDER.test(sub.getName())) {
+      out.push({id: sub.getId(), title: sub.getName(), mimeType: FOLDER_MIME, parentId: folder.getId()});
+    }
+    if (depth < DEEPEST) {
+      walk(sub, depth + 1, out);
+    }
+  }
+  var found = folder.getFiles();
+  while (found.hasNext()) {
+    var file = found.next();
+    if (isCopy(file.getName())) {
+      out.push(entry(file, folder.getId()));
+    }
+  }
+}
+
+/** One ledger copy of the store, its bytes in base64 with their sha256; a refusal for any other file. */
+function get(root, id) {
+  if (typeof id !== 'string' || !FOLDER_ID.test(id)) {
+    return {ok: false, error: 'the id is not a Drive id'};
+  }
+  var file;
+  try {
+    file = DriveApp.getFileById(id);
+  } catch (err) {
+    return {ok: false, error: 'no such file'};
+  }
+  var parent = isCopy(file.getName()) ? within(file, root) : '';
+  if (!parent) {
+    return {ok: false, error: 'not a ledger copy of the store'};
+  }
+  var bytes = file.getBlob().getBytes();
+  return {ok: true, file: entry(file, parent), content: Utilities.base64Encode(bytes),
+          sha256: hex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes))};
+}
+
+/** The id of the file's folder when the store folder is above it (at most DEEPEST + 1 levels up); '' otherwise. */
+function within(file, root) {
+  var parents = file.getParents();
+  while (parents.hasNext()) {
+    var first = parents.next();
+    var up = first;
+    for (var depth = 0; up && depth <= DEEPEST + 1; depth++) {
+      if (up.getId() === root) {
+        return first.getId();
+      }
+      var ups = up.getParents();
+      up = ups.hasNext() ? ups.next() : null;
+    }
+  }
+  return '';
+}
+
+/** Whether a name is a ledger copy's: the short name, or the long one from before. */
+function isCopy(name) {
+  return COPY_NAME.test(name) || OLD_NAME.test(name);
+}
+
+/** A file as Drive's search shows it. */
+function entry(file, parentId) {
+  return {id: file.getId(), title: file.getName(), mimeType: file.getMimeType(), fileSize: String(file.getSize()),
+          parentId: parentId};
 }
 
 /** A change of the store under the script's one lock, so two posts at once never cross. */

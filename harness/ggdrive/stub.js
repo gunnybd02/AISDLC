@@ -3,7 +3,7 @@
 //   node stub.js <script> <state.json> <get|post>      the post's body on stdin; the answer's text on stdout
 // state.json is the stand-in's world, read before and written after each run:
 //   props    Script Properties (KEY, STORE_FOLDER, GITHUB_TOKEN)
-//   folders  {id: {name, parent, created}}         files {id: {name, parent, size, mime, content?, updated?}}
+//   folders  {id: {name, parent, created}}         files {id: {name, parent, size, mime, content?, b64?, updated?}}
 //   github   {api: {url: {code, text}}, raw: {url: local file path}}   what GitHub answers
 //   cache    the script cache                      fetches   every address fetched, in order
 //   locks    the script lock's count (0 once let go)
@@ -30,7 +30,10 @@ function fileOf(id) {
     getName: () => f.name,
     getSize: () => f.size,
     getLastUpdated: () => new Date(f.updated || 0),
-    getBlob: () => ({getDataAsString: () => f.content || ''}),
+    getMimeType: () => f.mime,
+    getParents: () => listOf(f.parent && state.folders[f.parent] ? [f.parent] : [], folderOf),
+    getBlob: () => ({getDataAsString: () => f.content || '',
+                     getBytes: () => signed(f.b64 !== undefined ? Buffer.from(f.b64, 'base64') : Buffer.from(f.content || ''))}),
     setContent: (text) => {
       f.content = text;
       f.size = Buffer.byteLength(text);
@@ -46,6 +49,9 @@ function folderOf(id) {
     getId: () => id,
     getName: () => f.name,
     getDateCreated: () => new Date(f.created),
+    getParents: () => listOf(f.parent && state.folders[f.parent] ? [f.parent] : [], folderOf),
+    getFolders: () => listOf(Object.keys(state.folders).filter((k) => state.folders[k].parent === id), folderOf),
+    getFiles: () => listOf(Object.keys(state.files).filter((k) => state.files[k].parent === id), fileOf),
     getFoldersByName: (name) => {
       const ids = Object.keys(state.folders).filter((k) => state.folders[k].parent === id && state.folders[k].name === name);
       let i = 0;
@@ -66,10 +72,16 @@ function folderOf(id) {
       const now = new Date().toISOString();
       state.files[k] = typeof blob === 'string'
         ? {name: blob, parent: id, size: Buffer.byteLength(content), mime: mime, content: content, updated: now}
-        : {name: blob.name, parent: id, size: blob.bytes.length, mime: blob.mime, updated: now};
+        : {name: blob.name, parent: id, size: blob.bytes.length, mime: blob.mime, updated: now,
+           b64: Buffer.from(blob.bytes.map((b) => (b + 256) % 256)).toString('base64')};
       return fileOf(k);
     },
   };
+}
+
+function listOf(ids, of) {  // a Drive iterator over ids
+  let i = 0;
+  return {hasNext: () => i < ids.length, next: () => of(ids[i++])};
 }
 
 function answerOf(url) {
@@ -105,10 +117,14 @@ const sandbox = {
   Utilities: {
     DigestAlgorithm: {SHA_256: 'sha256'},
     base64Decode: (s) => signed(Buffer.from(s, 'base64')),
+    base64Encode: (bytes) => Buffer.from(bytes.map((b) => (b + 256) % 256)).toString('base64'),
     computeDigest: (alg, bytes) => signed(crypto.createHash(alg).update(Buffer.from(bytes.map((b) => (b + 256) % 256))).digest()),
     newBlob: (bytes, mime, name) => ({bytes: bytes, mime: mime, name: name}),
   },
-  DriveApp: {getFolderById: folderOf},
+  DriveApp: {getFolderById: folderOf, getFileById: (id) => {
+    if (!state.files[id]) throw new Error('no file ' + id);
+    return fileOf(id);
+  }},
 };
 
 vm.createContext(sandbox);
