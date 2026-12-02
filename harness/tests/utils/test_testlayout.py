@@ -36,13 +36,22 @@ class LayoutRuleTest(unittest.TestCase):
         self.assertEqual(testlayout.problems(root, ["harness/tests/test_a.py"]),
                          ["harness/tests/test_a.py: a test sits right in tests/<block>/"])
         self.assertEqual(testlayout.problems(root, ["harness/tests/cats/test_a.py"]),
-                         ["harness/tests/cats/test_a.py: cats is no block (hooks, gear, mcp, assemble, utils, nets, e2e)"])
+                         ["harness/tests/cats/test_a.py: cats is no block (hooks, gear, mcp, assemble, utils, nets, e2e, features)"])
 
     def test_nets_and_entries_and_other_paths_are_not_checked(self):
         root = tree(self, HARNESS)
         self.assertEqual(testlayout.problems(root, ["harness/tests/nets/test_x.py", "harness/tests/e2e/test_y.py",
-                                                    "harness/tests/mcp/test_action_registry.py",
+                                                    "harness/tests/features/test_any_name.py",
                                                     "tests/utils/test_z.py", "harness/tests/utils/helper.py"]), [])
+
+    def test_s3_plan_testlayout_features_a_feature_test_has_any_name(self):
+        """s3.plan.testlayout-features: a test in tests/features/ with any name passes; the old named exceptions are
+        gone, so a test in a block folder named for no module is reported."""
+        root = tree(self, HARNESS)
+        self.assertEqual(testlayout.problems(root, ["harness/tests/features/test_fitness.py"]), [])
+        self.assertFalse(hasattr(testlayout, "NAMED"))
+        self.assertEqual(testlayout.problems(root, ["harness/tests/mcp/test_action_registry.py"]),
+                         ["harness/tests/mcp/test_action_registry.py: harness/mcp/ has no module action_registry.py"])
 
     def test_ac5_the_layout_net_reads_the_rule_from_testlayout(self):  # AC5: one owner of the rule
         self.assertIs(net.problems, testlayout.problems)
