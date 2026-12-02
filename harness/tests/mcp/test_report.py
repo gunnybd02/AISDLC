@@ -187,6 +187,31 @@ class ReportTest(unittest.TestCase):
     def test_the_action_refuses_a_folder_that_is_not_one(self):
         self.assertTrue(self.call("report", "mr_cost", into=str(self.folder / "nope")).is_error)
 
+    def test_s2_report_analyze_one_call_gives_the_history_and_the_tool_calls(self):
+        """s2.report.analyze-one-call (plan 227): one report.analyze call answers the history and the tool parts together,
+        writes them as one JSON, and refuses a repo that is no clone."""
+        from harness.tests.e2e import git_repo
+        from harness.utils.git.run import git
+        repo = git_repo(self, {"README.md": "start\n"})
+        git(repo, "checkout", "-q", "-b", "plan/p5-aaa")
+        (repo / "harness" / "utils").mkdir(parents=True)
+        (repo / "harness" / "utils" / "a.py").write_text("A = 1\n", encoding="utf-8")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "Add A")
+        git(repo, "checkout", "-q", "work")
+        git(repo, "merge", "-q", "--no-ff", "plan/p5-aaa", "-m", "Merge pull request #1 of plan 5")
+        self.port.write(lambda con, rec: con.execute("INSERT INTO act_tool_calls (sid, agent, tool, service, at, plan_id, "
+                                                     "uid) VALUES ('s1', '', 'Bash', '', 1764633600000, NULL, 'u1')"))
+        answer = self.call("report", "analyze", repo=str(repo), branch="work", into=str(self.folder), skipPaths=["x/"])
+        self.assertFalse(answer.is_error, answer.text)
+        for part in ("## History of work in", "PRs: 1 (0 skipped); features: 1 (1 with code", "| core | 100% | 100% |",
+                     "## Tool calls", "| Bash |", "All of it as JSON:"):
+            self.assertIn(part, answer.text)
+        kept = json.loads((self.files() / "analyze.json").read_text(encoding="utf-8"))
+        self.assertEqual(kept["history"]["prs"]["count"], 1)
+        self.assertGreaterEqual(kept["tools"]["tools"].get("Bash", 0), 1)  # the fill's rows and the one above
+        self.assertTrue(self.call("report", "analyze", repo=str(self.folder), into=str(self.folder)).is_error)
+
 
 if __name__ == "__main__":
     unittest.main()
