@@ -1,6 +1,6 @@
 ---
 name: report
-description: Write the MR cost page of a time range in one call, run report mr_cost with from and to, read GitHub's merged pull requests or the memory joined from Drive copies, and publish the page to the artifact with get_artifact and publish_files of index.html only; every number of a report (files, commits, PRs per feature, file roles, hotspots, tool calls per session) in one call with report analyze.
+description: Write the MR cost page of a time range in one call, run report mr_cost with from and to, read GitHub's merged pull requests or the memory joined from Drive copies, and publish the page to the artifact with get_artifact and publish_files of index.html only; the children page of a plan; the inputs of report analyze (a full project report is the skill fullreport).
 ---
 # Report
 One call writes the MR cost page: `run("report", "mr_cost", {"from": "2026-11-01", "to": "2026-11-26"})`. It needs no
@@ -50,19 +50,20 @@ cost from the ledger and writes nothing there. A plan with no children is refuse
 The answer gives the totals (children, USD, working minutes) and the publish calls: `slug` and `into` work as for
 `mr_cost`, and the page goes up as `index.html` only.
 
-## Every number of a report in one call (plan 227)
-Write no script of your own to count the history or the calls: one call gives them all.
-1. Load the backups you need by hand: `sessions.resume` by name, or Drive downloads then
-   `run("ledger", "join", {"files": [...]})`. A script way to load the whole store comes in a later plan.
-2. `run("report", "analyze", {"skipPlans": [101, 165], "skipPrs": [33], "skipPaths": ["orch-probe/"]})`.
+## A project report (plans 227, 229)
+The whole way, from loading the Drive store to the published page, is the skill `fullreport`
+(`guide("fullreport", "skills")`): `run("report", "load", {})` until it says every copy is loaded, then
+`run("report", "analyze", {})`, which writes the project page and answers the core results and the publish calls.
+Write no script of your own to count the history or the calls. The inputs of analyze:
 
 | Input | Meaning |
 |---|---|
 | `repo`, `branch` | A clone's folder (default: the harness's own) and the branch whose merges count (default `main`). A shallow clone is deepened first. |
-| `skipPlans`, `skipPrs`, `skipPaths` | Live tests and probes to leave out: plan numbers, PR numbers, path prefixes. |
+| `skipPlans`, `skipPrs`, `skipPaths` | More to leave out: plan numbers, PR numbers, path prefixes. The live tests' files (`orch-probe/`, `.harness/`) and PRs left with no file are left out by themselves. |
 | `sessions` | How many sessions the tool table lists, most calls first (default 20). |
+| `slug`, `into` | As for `mr_cost`. |
 
-The answer: PRs and features (a plan's PRs together; a PR with no plan number is its own), files and commits per PR
+The numbers: PRs and features (a plan's PRs together; a PR with no plan number is its own), files and commits per PR
 and per code feature (median, p90, max), each file role's share (core, wiring, gate, tests, docs, handover), the 10
-most touched files, the median per week; then the tool calls per session, tool and day with the refused and asked
-counts. All of it is written as one JSON: `.harness-export/report/analyze.json` of `into`.
+most touched files, the median per week; the tool calls per session, tool and day with the refused and asked counts;
+the store's copies by kind, loaded, this session's own and missing.
