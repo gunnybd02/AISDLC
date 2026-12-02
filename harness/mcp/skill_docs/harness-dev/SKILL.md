@@ -110,7 +110,10 @@ the pull request's What changed part keeps it. Name the data with `utils/shapes.
 **A skill** (a text for the model)
 1. `harness/mcp/skill_docs/<name>/SKILL.md`, starting with a frontmatter of `name` (the folder's) and
    `description` (one line, in the words someone would search with: `find` ranks by them).
-2. One kind of work per file, whole, top to bottom; 300 lines at most. Write calls as the model makes them; the
+2. A skill every session needs adds `core: true` to its frontmatter: the install and each session start copy it to
+   `~/.claude/skills/<name>/SKILL.md` (`utils/maint/skillcopy.py`), so Claude Code lists it. Keep core skills few;
+   one kind of job stays under `find` and `guide`.
+3. One kind of work per file, whole, top to bottom; 300 lines at most. Write calls as the model makes them; the
    doctor refuses a skill that names an action, a block or a skill that is not there.
 
 **A watcher** (the hook reads a form's answers or a tool's answer after the call): a function in `utils/`, and one
