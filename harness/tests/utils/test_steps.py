@@ -10,6 +10,7 @@ from harness.utils.git.run import git
 from harness.utils.plan.approval import approvals
 from harness.utils.plan.steps import StepError, step_done, step_skip
 from harness.utils.plan.verify import verify
+from harness.tests import tree
 from harness.tests.e2e import copy_tree, git_repo
 
 TEST = "import unittest\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        pass\n"
@@ -242,6 +243,50 @@ class StepsTest(unittest.TestCase):
         write = Event("PostToolUse", "Write", {"file_path": str(self.repo / "a.py")}, "s1", str(self.repo))
         Act(self.port).run(write, {**Places().translate(write), "plan": self.port.approved("s1")}, Verdict("allow"))
         self.assertEqual(self.port.ticket("s1")["phase"], "execute")
+
+    def git_judge(self):
+        from harness.assemble.engine.build import items_of
+        from harness.assemble.engine.wire_mcp import ports_of
+        return ports_of(items_of(self.claude_dir), self.claude_dir)["git_judge"]
+
+    def test_s1_step_pushed_each_step_goes_to_origin_and_a_failed_push_is_said(self):
+        """s1.step.pushed (plan 226): after its commit step_done pushes the plan's branch to origin and keeps the push;
+        a push that fails is said, and the step stays done."""
+        origin = tree(self, {})
+        git(origin, "init", "-q", "--bare")
+        git(self.repo, "remote", "add", "origin", str(origin))
+        self.approve(STEPS)
+        self.write("a.py", "X = 2\n")
+        self.verify()
+        said = step_done(self.port, "s1", "Set A", git_judge=self.git_judge())
+        sha = git(self.repo, "rev-parse", "HEAD").strip()
+        self.assertIn(f"Pushed work ({sha[:12]}) to origin.", said)
+        self.assertEqual(git(origin, "rev-parse", "work").strip(), sha)
+        self.assertEqual([dict(r) for r in self.port.rows("SELECT kind, local_ref, sha FROM pl_git_audit")],
+                         [{"kind": "push", "local_ref": "work", "sha": sha}])
+        git(self.repo, "remote", "set-url", "origin", str(origin) + "-gone")
+        self.write("lib/b.py", "B = 2\n")
+        self.verify()
+        said = step_done(self.port, "s1", "Set B", git_judge=self.git_judge())
+        self.assertIn("Not pushed to origin (exit", said)
+        self.assertIn("Deliver", said)  # the step is done all the same
+        self.assertEqual(self.port.ticket("s1")["phase"], "deliver")
+
+    def test_s1_step_not_pushed_with_no_origin_no_judge_on_main_or_for_a_child(self):
+        """s1.step.not-pushed (plan 226): no push with no origin remote, with no judge, on a protected branch, or for
+        a child's (a lane's) or a parent's plan, whose own flow pushes."""
+        from harness.utils.plan import stepush, tickets
+        self.approve(LIGHT)
+        ticket, plan = tickets.in_force(self.port, "s1")
+        repo = str(self.repo)
+        self.assertEqual(stepush.branch_of(self.port, ticket, plan, repo), "")  # no origin
+        git(self.repo, "remote", "add", "origin", repo)
+        self.assertEqual(stepush.branch_of(self.port, ticket, plan, repo), "work")
+        self.assertEqual(stepush.push(self.port, "s1", ticket, plan, repo, None), "")  # no judge
+        self.assertEqual(stepush.branch_of(self.port, {**ticket, "child": {"lane": {}}}, plan, repo), "")
+        self.assertEqual(stepush.branch_of(self.port, ticket, {**plan, "children": [{"name": "c"}]}, repo), "")
+        git(self.repo, "checkout", "-q", "-b", "main")
+        self.assertEqual(stepush.branch_of(self.port, ticket, plan, repo), "")  # protected
 
 
 class ControlStartTest(StepsTest):

@@ -22,12 +22,13 @@ class StepDone(McpAction):
     summary = ("End the current step: the harness checks what it owes (its behaviours' tests, a green verify of the "
                "current files, no secret, not a protected branch) and commits the step's files with this message")
     args_schema = {"type": "object", "properties": {"message": {"type": "string"}}, "required": ["message"]}
-    needs = ("plans", "session", "commit_judge")
+    needs = ("plans", "session", "commit_judge", "git_judge")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
         """End the current step of the session's plan (utils/plan/steps.step_done): the harness checks and commits
-        it; answer what was done and what comes next."""
-        return step_done(ctx.ports["plans"], session_of(ctx), args["message"], ctx.ports["commit_judge"])
+        it, then pushes the plan's branch (plan 226); answer what was done and what comes next."""
+        return step_done(ctx.ports["plans"], session_of(ctx), args["message"], ctx.ports["commit_judge"],
+                         ctx.ports["git_judge"])
 
 
 class StepSkip(McpAction):

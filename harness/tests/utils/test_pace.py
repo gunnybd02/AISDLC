@@ -86,16 +86,32 @@ class PaceTest(unittest.TestCase):
         self.stored()
         self.assertEqual(pace.due(self.port), [])  # nothing waits
         self.typed()
-        self.commit("abc1234")
-        self.assertEqual(store.unsaved(self.port), ["1 commit(s)", "1 user turn(s)"])  # counted
+        self.assertEqual(store.unsaved(self.port), ["1 user turn(s)"])  # counted
         self.assertEqual((pace.typed_since(self.port), pace.due(self.port), self.held()), (1, [], []))  # not asked yet
         self.typed()
         self.assertEqual((pace.typed_since(self.port), pace.due(self.port)), (2, []))
         self.typed()
-        self.assertEqual(pace.due(self.port), ["1 commit(s)", "3 user turn(s)"])  # the third typed turn: asked
-        self.assertEqual(self.held(), ["1 commit(s)", "3 user turn(s)"])
+        self.assertEqual(pace.due(self.port), ["3 user turn(s)"])  # the third typed turn: asked
+        self.assertEqual(self.held(), ["3 user turn(s)"])
         self.stored()
         self.assertEqual((pace.typed_since(self.port), pace.due(self.port)), (0, []))
+
+    def test_s1_pace_step_at_once_a_commit_or_an_approval_is_backed_up_at_once(self):
+        """s1.pace.step-at-once: with every 5, a commit or a plan's approval since the session's own newest copy holds
+        the turn's end for the backup at once, once for that state; typed turns alone wait for the pace (plan 226)."""
+        pace.keep(self.port, "s1", 5)
+        self.typed()
+        self.stored()
+        self.typed()
+        self.assertEqual((pace.moved(self.port), pace.due(self.port)), (False, []))
+        self.commit("abc1234")  # a step done
+        self.assertEqual((pace.moved(self.port), pace.due(self.port)), (True, ["1 commit(s)", "1 user turn(s)"]))
+        store.asked(self.port, "s1")
+        self.assertEqual(pace.due(self.port), [])  # once for this state
+        self.stored()
+        self.port.write(lambda con, rec: con.execute(
+            "INSERT INTO pl_plan_events (plan_id, n, sid, event, rev, at) VALUES ('pd-x', 1, 's1', 'approved', 1, 9)"))
+        self.assertEqual((pace.moved(self.port), pace.due(self.port)), (True, ["1 plan event(s)"]))
 
     def test_s1_with_the_default_every_turn_is_asked_as_before(self):
         """s1.pace.every-turns: with 1 (the default) the hold is store.owed itself, also for work with no typed
