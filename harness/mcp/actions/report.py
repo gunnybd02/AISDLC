@@ -15,10 +15,11 @@ from harness.utils.git.github import GitHubError, repo_of
 from harness.utils.ledger import costrange, costs
 from harness.utils.ledger.db import LedgerError
 from harness.utils.plan.home import origin_of
+from harness.utils.git.facts import top
 from harness.utils.orchestra import stories
-from harness.utils.report import page
+from harness.utils.report import page, repostats, toolstats
 
-ACTIONS = [("report.mr_cost", "MrCost"), ("report.children", "Children")]
+ACTIONS = [("report.mr_cost", "MrCost"), ("report.children", "Children"), ("report.analyze", "Analyze")]
 NAME = "mr_cost"
 
 
@@ -167,3 +168,49 @@ class Children(McpAction):
         head = (f"{data['title']}: {data['count']} child(ren), ${data['usd']:.4f} at list prices, "
                 f"{data['minutes']} working minute(s).\nPage written to {path}, its data to {path.with_suffix('.json')}.\n")
         return head + publish_calls(path, data["title"], str(args.get("slug") or ""))
+
+
+class Analyze(McpAction):
+    """report.analyze: every number of a report in one call (plan 227): the history and the tool calls."""
+    block, name, effect = "report", "analyze", WRITE
+    summary = ("Every number of a report in one call, with no plan: from main's merges (repo: a clone, else the harness's "
+               "own; branch, default main) the files and commits per PR and per plan, the file roles, the most touched "
+               "files and the median per week; from the ledger and the memory (load the Drive copies first) the tool "
+               "calls per session, tool and day with refused and asked counts. skipPlans, skipPrs and skipPaths leave "
+               "live tests and probes out. A shallow clone is deepened first; one JSON is written into "
+               ".harness-export/report/ of into")
+    args_schema = {"type": "object", "properties": {
+        "repo": {"type": "string"}, "branch": {"type": "string"}, "skipPlans": {"type": "array"},
+        "skipPrs": {"type": "array"}, "skipPaths": {"type": "array"}, "into": {"type": "string"},
+        "sessions": {"type": "integer"}}, "required": []}
+    needs = ("ledger",)
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Read the history (utils/report/repostats.py) and the tool calls (utils/report/toolstats.py), write both as one
+        JSON and answer them as tables. ActionError for a repo that is no clone, an into that is no folder, a skip that
+        is no number, or a history that cannot be read."""
+        port = ctx.ports["ledger"]
+        repo = top(str(args["repo"])) if args.get("repo") else top(str(port.path))
+        if not repo:
+            raise ActionError(f"repo is a clone's folder; {args.get('repo') or port.path} is in no repository")
+        into = Path(str(args.get("into") or os.getcwd()))
+        if not into.is_dir():
+            raise ActionError(f"into is a folder of this session's working folder; {into} is not a folder")
+        try:
+            plans = [int(p) for p in args.get("skipPlans") or []]
+            prs = [int(p) for p in args.get("skipPrs") or []]
+        except (TypeError, ValueError) as e:
+            raise ActionError("skipPlans and skipPrs are lists of numbers") from e
+        branch = str(args.get("branch") or "main")
+        try:
+            history = repostats.analyze(repo, branch, plans, prs, [str(p) for p in args.get("skipPaths") or []])
+        except ValueError as e:
+            raise ActionError(str(e)) from e
+        tools = toolstats.analyze(port, int(args.get("sessions") or toolstats.TOP))
+        folder = into / ".harness-export" / "report"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / "analyze.json"
+        path.write_text(json.dumps({"repo": repo, "branch": branch, "history": history, "tools": tools}, indent=1),
+                        encoding="utf-8")
+        return "\n".join([f"## History of {branch} in {repo}", *repostats.text(history), "", "## Tool calls",
+                          *toolstats.text(tools), "", f"All of it as JSON: {path}"])
