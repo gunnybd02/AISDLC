@@ -9,16 +9,15 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import time
 from typing import Any, Optional
 
 from harness.utils.shapes import PlanStore
+from harness.utils.ledger import passes
 
 TOOL = "__merge_pull_request"  # the GitHub merge tool, whatever its server is named (mcp__github__, mcp__<id>__)
 ALLOW_LABEL, NO_LABEL = "Allow", "Deny"  # the labels of the merge form
 SHA = re.compile(r"^[0-9a-f]{40}$")
 ASKED = re.compile(r"^Merge PR #\d+ of \S+ at [0-9a-f]{12} \[(?P<code>g[0-9a-f]{12})\]\?")
-FREE = "SELECT 1 AS x FROM pl_asks WHERE sid = '' AND key = ? AND used = 0"
 
 
 def target(given: Any) -> Optional[tuple[str, str, int, str]]:
@@ -72,7 +71,7 @@ def held(port: PlanStore, code: str) -> bool:
     Returns:
         True when the user allowed it and no merge has used it yet.
     """
-    return bool(port.rows(FREE, (code,)))
+    return bool(port.rows(passes.FREE, (code,)))
 
 
 def accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
@@ -89,8 +88,7 @@ def accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
     for asked, label in (answers or {}).items():
         found = ASKED.match(str(asked))
         if found and str(label).strip() == ALLOW_LABEL:
-            port.write(lambda con, rec, code=found["code"]: con.execute(
-                "INSERT OR REPLACE INTO pl_asks (sid, key, at, used) VALUES ('', ?, ?, 0)", (code, int(time.time() * 1000))))
+            port.write(lambda con, rec, code=found["code"]: passes.grant(con, code))
             notes.append(f"GATE: the user allows the merge [{found['code']}]: call the merge tool again, once, with the "
                          "same pull request and expectedHeadSha.")
     return notes
@@ -128,5 +126,5 @@ def used(port: PlanStore, event: Any) -> list[str]:
     named = target(event.input) if merged(event) else None
     if named and named[3]:
         code = code_of(*named)
-        port.write(lambda con, rec: con.execute("UPDATE pl_asks SET used = 1 WHERE sid = '' AND key = ?", (code,)))
+        port.write(lambda con, rec: passes.use(con, code))
     return []

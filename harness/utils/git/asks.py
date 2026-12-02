@@ -14,6 +14,7 @@ from pathlib import Path
 
 from harness.utils.contracts import YES
 from harness.utils.shapes import PlanStore
+from harness.utils.ledger import passes
 
 QUESTION = re.compile("^Approve git (?P<command>.+) in (?P<repo>.+) \\[(?P<code>g[0-9a-f]{12})\\]\\?$")
 ACCEPTED = "GATE: the user accepted git {command} [{code}]; run it now with run('git', 'run', ...), once."
@@ -64,8 +65,7 @@ def accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
         m = QUESTION.match(str(q))
         if not m or str(label).strip() != YES:
             continue
-        port.write(lambda con, rec, code=m["code"]: con.execute(
-            "INSERT OR REPLACE INTO pl_asks (sid, key, at, used) VALUES ('', ?, ?, 0)", (code, int(time.time() * 1000))))
+        port.write(lambda con, rec, code=m["code"]: passes.grant(con, code))
         notes.append(ACCEPTED.format(command=m["command"], code=m["code"]))
     return notes
 
@@ -80,10 +80,7 @@ def take(port: PlanStore, code: str) -> bool:
     Returns:
         True when an unused approval was there (it is now used); False otherwise.
     """
-    if not port.rows("SELECT 1 FROM pl_asks WHERE sid = '' AND key = ? AND used = 0", (code,)):
-        return False
-    port.write(lambda con, rec: con.execute("UPDATE pl_asks SET used = 1 WHERE sid = '' AND key = ?", (code,)))
-    return True
+    return bool(port.write(lambda con, rec: passes.take(con, code)))
 
 
 def keep_run(port: PlanStore, repo: str | Path, words: Sequence[str], code: str, reason: str, exit_code: int) -> None:

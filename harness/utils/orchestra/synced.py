@@ -22,6 +22,7 @@ from harness.utils.ledger import layout, store
 from harness.utils.ledger.store import folder_entries
 from harness.utils.plan import tickets
 from harness.utils.shapes import PlanStore, Ticket
+from harness.utils.ledger import passes
 
 if TYPE_CHECKING:
     from harness.utils.ledger.recorder import Recorder
@@ -185,8 +186,7 @@ def waiver_accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
         m = WAIVER.match(str(q))
         if not m or str(label).strip() != OK_LABEL:
             continue
-        port.write(lambda con, rec, code=m["code"]: con.execute(
-            "INSERT OR REPLACE INTO pl_asks (sid, key, at, used) VALUES ('', ?, ?, 0)", (code, int(time.time() * 1000))))
+        port.write(lambda con, rec, code=m["code"]: passes.grant(con, code))
         notes.append(f"GATE: the user allowed plan {m['draft']} to close without the database of {m['name']}.")
     return notes
 
@@ -220,7 +220,7 @@ def synced(port: PlanStore, ticket: Ticket, name: str, now_ms: int = 0) -> Optio
     if stored and stored.get("at", 0) >= handed - SLACK_MS and not (
             waiting and not str(stored.get("title") or "").startswith(STOP_COPY)):
         return None
-    if port.rows("SELECT 1 AS x FROM pl_asks WHERE sid = '' AND key = ?", (code_of(ticket["draft"], name),)):
+    if port.rows(passes.KEPT, (code_of(ticket["draft"], name),)):
         return None
     if stored and stored.get("at", 0) >= handed - SLACK_MS:
         return "its stop copy is not in the store yet"
