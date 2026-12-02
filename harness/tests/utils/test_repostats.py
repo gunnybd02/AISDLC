@@ -83,6 +83,24 @@ class RepoStatsTest(unittest.TestCase):
         self.assertEqual(repostats.stats([]), {"median": 0, "p90": 0, "max": 0})
         self.assertEqual(repostats.stats(list(range(1, 11)))["p90"], 9)
 
+    def test_s4_report_test_filter_live_test_files_never_count_and_an_empty_pr_is_skipped(self):
+        """s4.report.test-filter (plan 229): files under orch-probe/ and .harness/ never count with no skip named; a PR
+        left with no file is skipped and named; the caller's skips add to them; text names what was left out."""
+        self.pr(1, "plan/p5-aaa", {"harness/utils/a.py": "A", ".harness/notes/kid/start.md": "N"})
+        self.pr(2, "orch/p6/kid", {"orch-probe/hello.py": "P", "orch-probe/test_hello_ac.py": "T"})  # a live test only
+        self.pr(3, "plan/p7-ccc", {"harness/utils/c.py": "C"})
+        found = repostats.analyze(str(self.repo), "work")
+        self.assertEqual((found["prs"]["count"], found["prs"]["skipped"], found["features"]["count"]), (2, 1, 2))
+        self.assertEqual(found["skipped"], {"plans": [], "prs": [], "empty": [2], "paths": ["orch-probe/", ".harness/"]})
+        self.assertNotIn(".harness/notes/kid/start.md", [t["file"] for t in found["top"]])
+        self.assertEqual(found["features"]["files"]["max"], 1)
+        mine = repostats.analyze(str(self.repo), "work", skip_plans=[7], skip_prs=[1], skip_paths=["x/"])
+        self.assertEqual(mine["skipped"], {"plans": [7], "prs": [1], "empty": [2],
+                                           "paths": ["orch-probe/", ".harness/", "x/"]})
+        self.assertEqual(mine["prs"]["count"], 0)
+        self.assertIn("Left out: plans 7; PRs #1; PRs with only test files #2; paths orch-probe/, .harness/, x/.",
+                      "\n".join(repostats.text(mine)))
+
 
 if __name__ == "__main__":
     unittest.main()
