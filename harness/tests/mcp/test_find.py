@@ -63,6 +63,23 @@ class FindGuideRunTest(unittest.TestCase):
             with self.subTest(args=args):
                 self.assertTrue(run.call(args).is_error)
 
+    def test_s7_docs_fullreport_find_ranks_it_first_and_it_says_load_analyze_publish_and_tell(self):
+        """s7.docs.fullreport (plan 229): a fresh session found no report skill by itself. find ranks fullreport first
+        for a project report; the skill says the four steps (load until every copy is in, analyze, publish index.html
+        only, tell the user); the report and work skills point to it."""
+        from harness.tests import CODE_DIR
+        lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
+        out = Find(lib, ActionTable()).call({"query": "make a project report", "mode": "skills"}).text
+        self.assertTrue(out.startswith("[skills] fullreport"), out)
+        text = " ".join(lib.get("fullreport").text.split())
+        for part in ("## 1. Load the store", 'run("report", "load", {})', "until it says the memory holds every copy",
+                     "## 2. Analyze", 'run("report", "analyze", {})', "`orch-probe/` and `.harness/`",
+                     "seven core results", "## 3. Publish", "`index.html` only", "`assets/gate.js`",
+                     "## 4. Tell the user", "in the user's language", "This session's own copies"):
+            self.assertIn(part, text)
+        for name in ("report", "work"):
+            self.assertIn('guide("fullreport", "skills")', lib.get(name).text)
+
 
 if __name__ == "__main__":
     unittest.main()

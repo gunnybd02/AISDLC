@@ -204,13 +204,48 @@ class ReportTest(unittest.TestCase):
                                                      "uid) VALUES ('s1', '', 'Bash', '', 1764633600000, NULL, 'u1')"))
         answer = self.call("report", "analyze", repo=str(repo), branch="work", into=str(self.folder), skipPaths=["x/"])
         self.assertFalse(answer.is_error, answer.text)
-        for part in ("## History of work in", "PRs: 1 (0 skipped); features: 1 (1 with code", "| core | 100% | 100% |",
-                     "## Tool calls", "| Bash |", "All of it as JSON:"):
+        for part in ("## Core results (work of", "- PRs merged: 1 (0 left out", "- Features (plans): 1 (1 with code",
+                     "- Tool calls: ", "Left out: paths orch-probe/, .harness/, x/."):  # plan 229: the core results
             self.assertIn(part, answer.text)
-        kept = json.loads((self.files() / "analyze.json").read_text(encoding="utf-8"))
-        self.assertEqual(kept["history"]["prs"]["count"], 1)
-        self.assertGreaterEqual(kept["tools"]["tools"].get("Bash", 0), 1)  # the fill's rows and the one above
+        kept = json.loads((self.files() / "project.json").read_text(encoding="utf-8"))
+        self.assertEqual(kept["parts"]["history"]["prs"]["count"], 1)
+        self.assertGreaterEqual(kept["parts"]["tools"]["tools"].get("Bash", 0), 1)  # the fill's rows and the one above
         self.assertTrue(self.call("report", "analyze", repo=str(self.folder), into=str(self.folder)).is_error)
+
+    def test_s6_report_load_action_names_the_listing_then_refuses_with_no_store(self):
+        """s6.report.load-action (plan 229): run report load answers the load's next calls (here the listing search);
+        with no store folder set it is refused, saying there is no store."""
+        import os
+        from unittest import mock
+        from harness.utils.ledger import store, storeplans
+        with mock.patch.dict(os.environ, {store.ENV: "fakestoreroot000000001"}):
+            answer = self.call("report", "load")
+            self.assertFalse(answer.is_error, answer.text)
+            self.assertIn("Step 1, list the store", answer.text)
+            self.assertIn(storeplans.load_call(), answer.text)
+        with mock.patch.dict(os.environ, {store.ENV: ""}):
+            refused = self.call("report", "load")
+        self.assertTrue(refused.is_error)
+        self.assertIn("no store to load from", refused.text)
+
+    def test_s6_report_analyze_page_writes_the_page_and_answers_core_results_and_publish_calls(self):
+        """s6.report.analyze-page (plan 229): analyze writes project.html (the template, its gate) and project.json, and
+        answers the seven core results, the store line and the publish calls; a slug makes them an update."""
+        from harness.tests.e2e import git_repo
+        repo = git_repo(self, {"README.md": "start\n"})
+        answer = self.call("report", "analyze", repo=str(repo), branch="work", into=str(self.folder))
+        self.assertFalse(answer.is_error, answer.text)
+        html = (self.files() / "project.html").read_text(encoding="utf-8")
+        for part in ("<title>Project report</title>", "assets/gate.js", "<h2>Drive store</h2>"):
+            self.assertIn(part, html)
+        lines = answer.text.splitlines()
+        self.assertEqual(sum(1 for x in lines if x.startswith("- ")), 7)
+        for part in ("- Store: 0 copies", "Store: 0 ledger copies", "Page written to", "project.json",
+                     "mcp__claude-artifacts__publish_files", "tell the user the core results in their language"):
+            self.assertIn(part, answer.text)
+        updated = self.call("report", "analyze", repo=str(repo), branch="work", into=str(self.folder), slug="abc-123")
+        self.assertIn("get_artifact", updated.text)
+        self.assertIn('"slug": "abc-123"', updated.text)
 
 
 if __name__ == "__main__":

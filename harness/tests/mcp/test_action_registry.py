@@ -16,6 +16,7 @@ PINNED = {
     "sessions.close": WRITE, "sessions.rule": WRITE, "sessions.resume": READ,  # plan 212
     "report.mr_cost": WRITE,
     "report.children": WRITE, "report.analyze": WRITE,  # s2.report.analyze-action (plan 227)
+    "report.load": WRITE,  # s6.report.load-action (plan 229)
     "maint.grant": READ, "maint.status": READ,
     "plan.plan_present": WRITE, "plan.plan_status": READ, "plan.plan_revise": WRITE, "plan.plan_show": READ,
     "plan.plan_drop": WRITE,

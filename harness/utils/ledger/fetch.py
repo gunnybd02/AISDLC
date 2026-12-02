@@ -3,7 +3,8 @@ delegated plan the harness names one Drive download_file_content call per child 
 expected (expect); the model makes the call, the hook catches its answer (caught): the file Claude Code saved is joined
 into the memory (utils/ledger/join.py) and deleted, and the model sees one line in place of the answer (the child, the
 copy and the join's line), never the bytes. A download no close expected stays as it is; one the user's secret.expect
-named is the vault's (utils/secret/vault.py). An expected copy is caught once, so a copy is joined once."""
+named is the vault's (utils/secret/vault.py). An expected copy is caught once, so a copy is joined once; one whose join
+took it (or found it joined already) is kept in the memory by its Drive id (join.keep_drive, plan 229)."""
 from __future__ import annotations
 
 import json
@@ -12,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
-from harness.utils.ledger.join import join
+from harness.utils.ledger.join import join, keep_drive, took
 from harness.utils.secret import vault
 
 KEPT = "copies-expected.json"  # in the state folder: {fileId: {child, title, at}}
@@ -134,7 +135,10 @@ def caught(state: str | Path, ledger: str | Path, data: dict[str, Any]) -> Optio
         return vault.shaped(data.get("tool_response"), said)
     files = saved_paths(data.get("tool_response"))
     try:
-        said = "; ".join(join(ledger, [str(f) for f in files])) if files else "no saved file in the answer, not joined"
+        lines = join(ledger, [str(f) for f in files]) if files else []
+        said = "; ".join(lines) or "no saved file in the answer, not joined"
+        if lines and all(took(x) for x in lines):  # plan 229: the memory knows it holds this store copy
+            keep_drive(ledger, file_id, str(entry.get("title") or ""))
         drop(state, file_id)  # caught once
     except Exception as e:  # a failed join only says why, and stays expected so the next download joins (plan 191)
         said = f"not joined ({type(e).__name__}: {str(e)[:200]}); download it again: it is still expected"

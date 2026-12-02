@@ -7,7 +7,8 @@
   the tests and the skill texts;
 - each file has a role (ROLES, the first that matches): handover, tests, docs, gate, wiring, core, other; the old
   paths under .claude/ count as their harness/ ones (the move of PR 148);
-- skips: the plans, PRs and path prefixes the caller names (live tests, probes) leave every count.
+- skips: the plans, PRs and path prefixes the caller names (live tests, probes) leave every count; the files of the live
+  tests (SKIP_ALWAYS) never count, and a PR left with no file after the path skips is skipped and named (plan 229).
 A shallow clone is deepened first (deepen); when that fails, only the merges it holds are counted, and the answer says
 so."""
 from __future__ import annotations
@@ -31,6 +32,7 @@ ROLES = (("handover", (".claude/docs/handover.md", "harness/tests/nets/test_hand
          ("wiring", ("harness/mcp/", "harness/assemble/", "harness/gear/rules/", "harness/hooks/", "harness/entry/")),
          ("core", ("harness/utils/",)))
 NOT_CODE = ("harness/tests/", "harness/mcp/skill_docs/")
+SKIP_ALWAYS = ("orch-probe/", ".harness/")  # the files of the orchestra's live tests: never a feature (plan 229)
 FIELD, RECORD = "\x1f", "\x1e"
 TOP = 10  # the most touched files listed
 
@@ -160,17 +162,21 @@ def analyze(repo: str, branch: str = "main", skip_plans: Iterable[int] = (), ski
         skip_paths: path prefixes left out of every PR's files.
 
     Returns:
-        {note, prs, features, roles, top, weeks}: counts and their median, p90 and max; each role's share of the file
-        touches and of the features; the most touched files; the median files of a code feature per week.
+        {note, prs, features, roles, top, weeks, skipped}: counts and their median, p90 and max; each role's share of
+        the file touches and of the features; the most touched files; the median files of a code feature per week;
+        what was left out: {plans, prs, empty (PRs left with no file), paths}.
 
     Raises:
         ValueError: the history cannot be read.
     """
     note = deepen(repo)
-    rows = prs(repo, branch, skip_paths)
-    kept = [r for r in rows if r["pr"] not in {int(p) for p in skip_prs}
-            and not (r["plan"] and r["plan"] in {int(p) for p in skip_plans})]
-    grouped = features(rows, skip_plans, skip_prs)
+    paths = tuple(dict.fromkeys(SKIP_ALWAYS + tuple(str(p) for p in skip_paths)))
+    rows = prs(repo, branch, paths)
+    plans, named = sorted({int(p) for p in skip_plans}), sorted({int(p) for p in skip_prs})
+    empty = [r["pr"] for r in rows if not r["files"] and r["pr"] not in named]
+    dropped = set(named) | set(empty)
+    kept = [r for r in rows if r["pr"] not in dropped and not (r["plan"] and r["plan"] in plans)]
+    grouped = features(rows, plans, dropped)
     code = [f for f in grouped.values() if is_code(f)]
     touches = Counter(role(p) for f in code for p in f["files"])
     total = sum(touches.values()) or 1
@@ -192,6 +198,7 @@ def analyze(repo: str, branch: str = "main", skip_plans: Iterable[int] = (), ski
                   for name, n in touches.most_common()},
         "top": [{"file": p, "features": n, "share": round(100 * n / (len(code) or 1))} for p, n in files.most_common(TOP)],
         "weeks": {w: statistics.median(v) for w, v in sorted(weeks.items())},
+        "skipped": {"plans": plans, "prs": named, "empty": empty, "paths": list(paths)},
     }
 
 
@@ -211,4 +218,20 @@ def text(found: dict[str, Any]) -> list[str]:
     lines += ["", "| Most touched file | Code features |", "| --- | --- |"]
     lines += [f"| `{t['file']}` | {t['features']} ({t['share']}%) |" for t in found["top"]]
     lines += ["", "Median files per code feature by week: " + ", ".join(f"{w} {m:g}" for w, m in found["weeks"].items())]
-    return lines
+    return lines + skipped_lines(found["skipped"])
+
+
+def skipped_lines(skipped: dict[str, list]) -> list[str]:
+    """What a report left out, as one line.
+
+    Args:
+        skipped: the skipped part analyze gave.
+
+    Returns:
+        One line naming the plans, PRs, PRs left with no file and the paths left out.
+    """
+    parts = [f"plans {', '.join(map(str, skipped['plans']))}" if skipped["plans"] else "",
+             f"PRs {', '.join('#' + str(p) for p in skipped['prs'])}" if skipped["prs"] else "",
+             f"PRs with only test files {', '.join('#' + str(p) for p in skipped['empty'])}" if skipped["empty"] else "",
+             f"paths {', '.join(skipped['paths'])}"]
+    return ["", "Left out: " + "; ".join(p for p in parts if p) + "."]

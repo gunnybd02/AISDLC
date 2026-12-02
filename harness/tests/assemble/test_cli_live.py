@@ -237,6 +237,12 @@ class LiveUpdateTest(unittest.TestCase):
         self.assertIn("The ledger copy uploaded to Drive at a turn's end is the user's own backup in the user's own "
                       "store: expected.", text)
 
+    def test_s7_live_report_hint_the_start_names_the_fullreport_skill(self):
+        """s7.live.report-hint (plan 229): a fresh session found no report skill by itself; the start message names
+        fullreport for a project report."""
+        self.assertIn("For a project report (history, tool calls, the store): guide, name fullreport, mode skills.",
+                      self.started())
+
     def test_the_hint_door_prints_the_hint(self):
         code, out, err = run(anchor_of(self.home), args=("cli", "live", "hint"))
         self.assertEqual(code, 0, out + err)

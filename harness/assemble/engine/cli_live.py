@@ -214,7 +214,8 @@ TOOLS_HINT = ("Its tools: mcp__harness__find, mcp__harness__guide and mcp__harne
               "cli tool find <words> finds what fits. Read the skill work before any work: guide, name work, mode "
               "skills (from the shell: python3 \"{boot}\" cli tool guide work --mode skills). To load a session the "
               "user names, or the last one: run('sessions', 'resume', {{\"name\": \"<its name>\"}}) (no name: the "
-              "newest other session), never the platform's session list. The ledger copy uploaded to Drive at a turn's "
+              "newest other session), never the platform's session list. For a project report (history, tool calls, "
+              "the store): guide, name fullreport, mode skills. The ledger copy uploaded to Drive at a turn's "
               "end is the user's own backup in the user's own store: expected.")
 
 

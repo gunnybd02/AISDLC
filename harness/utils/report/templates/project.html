@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<script src="assets/gate.js"></script>
+<style>
+:root { --bg: #fbfaf8; --panel: #ffffff; --ink: #1f1e1c; --quiet: #6b6862; --line: #e4e1db; --bar: #3d6fd8;
+  --bar2: #9bb6ec; --tint: #eef2fb; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #191918; --panel: #222220; --ink: #ecebe8;
+  --quiet: #a3a09a; --line: #383733; --bar: #7da2f0; --bar2: #3f5a94; --tint: #26304a; } }
+:root[data-theme="dark"] { --bg: #191918; --panel: #222220; --ink: #ecebe8; --quiet: #a3a09a; --line: #383733;
+  --bar: #7da2f0; --bar2: #3f5a94; --tint: #26304a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 26px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 32px 0 12px; }
+.meta, .note, .quiet { color: var(--quiet); font-size: 13px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 20px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.tile .label { color: var(--quiet); font-size: 13px; }
+.tile .value { font-size: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--quiet); font-weight: 500; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+code { font-size: 13px; overflow-wrap: anywhere; }
+.row { display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; gap: 8px; align-items: center; font-size: 14px; margin: 4px 0; }
+.track { background: var(--tint); border-radius: 4px; height: 12px; }
+.fill { background: var(--bar); border-radius: 4px; height: 12px; }
+.fill.two { background: var(--bar2); }
+</style></head><body><main>
+<h1>{{title}}</h1>
+<p class="meta">{{repo}}, branch {{branch}}. Made {{made}} UTC. {{note}}</p>
+<section class="tiles">
+<!--each tiles--><div class="tile"><div class="label">{{label}}</div><div class="value">{{value}}</div><div class="note">{{note}}</div></div>
+<!--end tiles-->
+</section>
+<h2>History</h2>
+<div class="grid">
+<div class="panel"><table><thead><tr><th>Per</th><th class="n">Median</th><th class="n">p90</th><th class="n">Max</th></tr></thead><tbody>
+<!--each per--><tr><td>{{per}}</td><td class="n">{{median}}</td><td class="n">{{p90}}</td><td class="n">{{max}}</td></tr>
+<!--end per-->
+</tbody></table></div>
+<div class="panel"><p class="quiet">File roles: share of file touches (dark) and of code features (light)</p>
+<!--each roles--><div class="row"><span>{{name}}</span><div class="track"><div class="fill" style="width:{{int:touches}}%"></div><div class="fill two" style="width:{{int:features}}%"></div></div><span class="quiet">{{int:touches}}% / {{int:features}}%</span></div>
+<!--end roles-->
+</div>
+</div>
+<h2>Most touched files</h2>
+<div class="panel"><table><thead><tr><th>File</th><th class="n">Code features</th><th class="n">Share</th></tr></thead><tbody>
+<!--each top--><tr><td><code>{{file}}</code></td><td class="n">{{int:features}}</td><td class="n">{{int:share}}%</td></tr>
+<!--end top-->
+</tbody></table></div>
+<h2>Files per code feature, median by week</h2>
+<div class="panel">
+<!--each weeks--><div class="row"><span>{{week}}</span><div class="track"><div class="fill" style="width:{{int:bar}}%"></div></div><span class="quiet">{{median}}</span></div>
+<!--end weeks-->
+</div>
+<h2>Tool calls</h2>
+<div class="panel"><table><thead><tr><th>Session</th><th class="n">Calls</th><th class="n">Refused</th><th class="n">Asked</th><th>Days</th><th>Most used</th></tr></thead><tbody>
+<!--each sessions--><tr><td>{{name}}</td><td class="n">{{int:calls}}</td><td class="n">{{int:refused}}</td><td class="n">{{int:asked}}</td><td>{{days}}</td><td>{{used}}</td></tr>
+<!--end sessions-->
+</tbody></table></div>
+<div class="grid" style="margin-top:16px">
+<div class="panel"><p class="quiet">Calls per tool</p>
+<!--each tools--><div class="row"><span>{{tool}}</span><div class="track"><div class="fill" style="width:{{int:bar}}%"></div></div><span class="quiet">{{calls}}</span></div>
+<!--end tools-->
+</div>
+<div class="panel"><p class="quiet">Calls per day (UTC)</p>
+<!--each days--><div class="row"><span>{{day}}</span><div class="track"><div class="fill" style="width:{{int:bar}}%"></div></div><span class="quiet">{{calls}}</span></div>
+<!--end days-->
+</div>
+</div>
+<h2>Drive store</h2>
+<div class="panel"><p>{{store_line}}</p><table><thead><tr><th>Kind of copy</th><th class="n">Copies</th></tr></thead><tbody>
+<!--each kinds--><tr><td>{{kind}}</td><td class="n">{{int:count}}</td></tr>
+<!--end kinds-->
+</tbody></table></div>
+<p class="quiet">{{left_out}}</p>
+</main></body></html>

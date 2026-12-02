@@ -10,7 +10,9 @@ MEMORY, a database of the same schema beside the ledger, never the ledger itself
 - every ledger numbers its plans from 1: a copy's plan (rec_plans) of a new uid gets a memory id of its own, a held uid
   keeps its id, and every integer plan_id of the copy's rows is read through that map (PLAN_IDS, per source ledger, so
   a later slice whose plan row is not in it maps the same way; plan 179: the second child's plan was a clash);
-- COPIES, a table of the memory only, keeps each joined copy (name, sha256, rows taken, when).
+- COPIES, a table of the memory only, keeps each joined copy (name, sha256, rows taken, when);
+- DRIVE, a table of the memory only, keeps the Drive id and title of each store copy a download put in it (plan 229:
+  report.load names only the copies the memory lacks).
 ledger db_query with memory true reads it, read only, as it reads the ledger."""
 from __future__ import annotations
 
@@ -45,11 +47,13 @@ CREATE_COPIES = (f"CREATE TABLE {COPIES} (name TEXT, sha256 TEXT PRIMARY KEY, ro
                  "at INTEGER)")
 CREATE_PLAN_IDS = (f"CREATE TABLE IF NOT EXISTS {PLAN_IDS} (ledger TEXT, old INTEGER, new INTEGER, "
                    "PRIMARY KEY (ledger, old))")
+DRIVE = "mem_drive"  # the memory's own: the store copies it holds, by Drive id (plan 229)
+CREATE_DRIVE = f"CREATE TABLE IF NOT EXISTS {DRIVE} (file_id TEXT PRIMARY KEY, title TEXT, at INTEGER)"
 
 
 def opened(memory: Path) -> sqlite3.Connection:
-    """The memory, made with the pinned schema, COPIES and PLAN_IDS the first time; an older memory is upgraded first,
-    and a memory made before PLAN_IDS gets it."""
+    """The memory, made with the pinned schema, COPIES, PLAN_IDS and DRIVE the first time; an older memory is upgraded
+    first, and a memory made before PLAN_IDS or DRIVE gets them."""
     fresh = not memory.is_file()
     if not fresh:
         raised(memory)
@@ -59,8 +63,59 @@ def opened(memory: Path) -> sqlite3.Connection:
             con.execute(sql)
         con.execute(CREATE_COPIES)
     con.execute(CREATE_PLAN_IDS)
+    con.execute(CREATE_DRIVE)
     con.commit()
     return con
+
+
+def took(line: str) -> bool:
+    """Whether a join's line says the copy is in the memory: its rows taken now, or joined before.
+
+    Args:
+        line: one line join gave.
+
+    Returns:
+        True for "<name>: N rows taken..." and "<name>: joined already"; False for a refusal or a missing file.
+    """
+    return " rows taken" in line or line.endswith(": joined already")
+
+
+def keep_drive(ledger: str | Path, file_id: str, title: str) -> None:
+    """Keep that a store copy is in the memory, by its Drive id, once.
+
+    Args:
+        ledger: the ledger's file (the memory is beside it).
+        file_id: the copy's Drive id.
+        title: its name in the store.
+    """
+    con = opened(memory_of(ledger))
+    try:
+        con.execute(f"INSERT OR IGNORE INTO {DRIVE} (file_id, title, at) VALUES (?, ?, ?)",
+                    (file_id, title, int(time.time() * 1000)))
+        con.commit()
+    finally:
+        con.close()
+
+
+def drive_ids(ledger: str | Path) -> set[str]:
+    """The Drive ids of the store copies the memory holds, read only.
+
+    Args:
+        ledger: the ledger's file (the memory is beside it).
+
+    Returns:
+        The ids; empty with no memory, or a memory made before DRIVE.
+    """
+    memory = memory_of(ledger)
+    if not memory.is_file():
+        return set()
+    con = sqlite3.connect(f"{memory.resolve().as_uri()}?mode=ro", uri=True, timeout=WAIT)
+    try:
+        return {r[0] for r in con.execute(f"SELECT file_id FROM {DRIVE}")}
+    except sqlite3.OperationalError:
+        return set()
+    finally:
+        con.close()
 
 
 def raised(memory: Path) -> None:
@@ -80,6 +135,9 @@ def raised(memory: Path) -> None:
             ids = work.execute(f"SELECT ledger, old, new FROM {PLAN_IDS}").fetchall() if work.execute(
                 "SELECT 1 FROM sqlite_master WHERE name = ?", (PLAN_IDS,)).fetchone() else []
             work.execute(f"DROP TABLE IF EXISTS {PLAN_IDS}")
+            drive = work.execute(f"SELECT file_id, title, at FROM {DRIVE}").fetchall() if work.execute(
+                "SELECT 1 FROM sqlite_master WHERE name = ?", (DRIVE,)).fetchone() else []
+            work.execute(f"DROP TABLE IF EXISTS {DRIVE}")  # the memory's own, as PLAN_IDS (plan 229)
             if not 0 < version_of(work) < latest():
                 return
             from harness.utils.ledger.upgrade import upgrade
@@ -92,6 +150,8 @@ def raised(memory: Path) -> None:
             work.executemany(f"INSERT INTO {COPIES} VALUES (?, ?, ?, ?, ?)", held)
             work.execute(CREATE_PLAN_IDS)
             work.executemany(f"INSERT INTO {PLAN_IDS} VALUES (?, ?, ?)", ids)
+            work.execute(CREATE_DRIVE)
+            work.executemany(f"INSERT INTO {DRIVE} VALUES (?, ?, ?)", drive)
         except sqlite3.Error:
             return  # not a memory this code can raise: it stays as it is
         finally:

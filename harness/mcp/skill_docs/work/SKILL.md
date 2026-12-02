@@ -224,6 +224,8 @@ stops at the handback; for an older child, give its copy's totals once with `{"c
 (plan and name: names repeat across plans). Prices are the published list prices (plan 120): a cache write of 1 hour
 costs 2 times the input price, of 5 minutes 1.25 times, and a Haiku 5.5 message whose prompt is over 100K tokens is
 priced on its long card.
+A project report (history, tool calls, the store; plan 229) is the skill `fullreport` (`guide("fullreport", "skills")`):
+`run("report", "load", {})` until every store copy is in the memory, then `run("report", "analyze", {})`; no script.
 
 ## Load an old session (resume, plans 212 and 214)
 Only when the user asks to load, resume or continue an old session. When they name it (its app title, the name its row
