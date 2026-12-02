@@ -8,10 +8,12 @@ found (plan.takeover {sid}) refuses with why:
 - a plan with children or lanes, or a child's card plan (not yet: a later plan);
 - this session has a plan in force;
 - the plan's folder is no clone here;
-- origin's branch of the plan is not at the copy's last commit (its base when no step was done), or cannot be read.
+- origin's branch of the plan (the branch its newest push named, else plan/p<N>-<hex>) is not at the copy's last
+  commit (its base when no step was done), or cannot be read.
 present then keeps the old plan's approved revision under its own desk id, waiting for the form, and the work it
 carries in a note (NOTE, key the desk id): the old sid and platform id, the plan's number, base and branch, and the
-ticket's work (CARRIED). Only the user's Approve opens it."""
+ticket's work (CARRIED). Only the user's Approve opens it: then taken (utils/plan/approval.py) puts the clone on the
+old branch, gives the ticket the old number, base and work, and answers the old session's archive call."""
 from __future__ import annotations
 
 import json
@@ -166,3 +168,83 @@ def kept(port: PlanStore, me: str, plan_id: str) -> Optional[dict[str, Any]]:
 def items_of(plan: ApprovedPlan) -> PlanItems:
     """A plan's items without the keys an approval added (RUNTIME)."""
     return {k: v for k, v in plan.items() if k not in RUNTIME}
+
+
+def switch(repo: str, work: dict[str, Any]) -> str:
+    """Put the clone on the old plan's branch: at origin's head when a step was pushed, else made at the plan's base.
+
+    Args:
+        repo: the repository's root.
+        work: the takeover's work (kept).
+
+    Returns:
+        "" when the clone is there; else why not, for the model.
+    """
+    branch, at, base = work["branch"], work.get("head") or "", work.get("base") or ""
+    have = run_git(repo, ["rev-parse", "--verify", "-q", f"refs/heads/{branch}"])[0] == 0
+    moves = [["fetch", "-q", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"] if at
+             else ["fetch", "-q", "origin"],
+             ["switch", "-q", branch] if have else ["switch", "-q", "-c", branch, f"origin/{branch}" if at else base]]
+    if have and at:
+        moves.append(["merge", "-q", "--ff-only", f"origin/{branch}"])
+    for words in moves:
+        code, out = run_git(repo, words)
+        if code != 0:
+            return f"{' '.join(words[:2])} failed ({out.strip()[-200:]})"
+    now = head_of(repo)
+    return "" if now == (at or base) else f"the clone is at {(now or '?')[:12]}, not at {(at or base)[:12]}"
+
+
+def head_of(repo: str) -> str:
+    """The commit the clone stands on; "" for none."""
+    code, out = run_git(repo, ["rev-parse", "-q", "--verify", "HEAD"])
+    return out.strip() if code == 0 else ""
+
+
+def archive_line(platform: str) -> str:
+    """What the model does with the old session once the plan is here: its archive call, or the user archives it."""
+    if not platform:
+        return ("The old session's platform id is not in its copy: ask the user to archive it in the app, so two "
+                "sessions never work one plan.")
+    return ("The user's Approve also archives the old session, so two sessions never work one plan: make this call "
+            f"now: mcp__claude-code-remote__archive_session {json.dumps({'session_id': platform})}")
+
+
+def taken(port: PlanStore, me: str) -> list[str]:
+    """After the form's Approve: when the plan now in force is a takeover's, its old work moves here. The clone goes
+    on the old branch (switch), and the ticket keeps the old number (rootId), base and work (CARRIED), so the branch,
+    the store folder and step_done's head check all match the old session's.
+
+    Args:
+        port: the ledger port.
+        me: this session's id.
+
+    Returns:
+        The notes for the model: where the plan goes on and the old session's archive call; [] when the plan in force
+        is no takeover (branching.made then makes its branch).
+    """
+    ticket = port.ticket(me)
+    plan = tickets.approved_plan(ticket)
+    work = kept(port, me, str(plan.get("plan_id"))) if plan else None
+    if not work or (ticket or {}).get("tookFrom"):
+        return []
+    repo = top(plan.get("root") or "") or ""
+    why = switch(repo, work) if repo else "the plan's folder is no clone here"
+
+    def change(con: sqlite3.Connection, rec: object) -> None:
+        """The ticket carries the old work, in the approval's own ticket."""
+        fresh = tickets.latest(con, me)
+        tickets.save(con, {**fresh, **work["ticket"], "rootId": work["number"],
+                           "plan": {**fresh["plan"], "base": work.get("base")},
+                           "tookFrom": {"sid": work["sid"], "platform": work.get("platform") or ""}})
+    port.write(change)
+    after = port.ticket(me) or {}
+    steps = len(tickets.steps_of(after.get("plan") or {}))
+    where = ("every step is done: push, the pull request, then plan.merge" if after.get("phase") == tickets.DELIVER
+             else f"step {int(after.get('step') or 0) + 1} of {steps} is open")
+    line = (f"Plan {work['number']} is taken over from session {work['sid']}: the clone is on {work['branch']} at "
+            f"{head_of(repo)[:12] or '?'}; {where}." if not why else
+            f"Plan {work['number']} is taken over from session {work['sid']}, but its branch {work['branch']} is not "
+            f"in place: {why}. Put the clone on it at {(work.get('head') or work.get('base') or '?')[:12]} before "
+            "step_done.")
+    return [line, archive_line(str(work.get("platform") or ""))]

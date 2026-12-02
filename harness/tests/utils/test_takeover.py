@@ -106,6 +106,49 @@ class TakeoverTest(unittest.TestCase):
         approvals(self.port, "s9", {q: YES})
         self.refused("this session has plan 1 in force")
 
+    def take(self):
+        """A new machine: the clone made again at the same folder; then the takeover presented and approved."""
+        shutil.rmtree(self.repo)
+        git(self.repo.parent, "clone", "-q", str(self.origin), str(self.repo))
+        for key, value in (("user.name", "t"), ("user.email", "t@t")):
+            git(self.repo, "config", key, value)
+        normal = {**desk.normalize(desk.clean(PLAN)), "root": str(self.repo)}
+        _, _, other = self.port.present(normal, sid="s5")  # another plan first: this ledger's next number is 2
+        approvals(self.port, "s5", {other: YES})
+        desk_id, _, _, _ = takeover.present(self.port, "s9", "old1", takeover.found(self.port, "s9", "old1"))
+        question = [w["question"] for w in self.port.waiting() if w["plan_id"] == desk_id][0]
+        return desk_id, approvals(self.port, "s9", {question: YES})
+
+    def test_s3_takeover_carry_the_next_step_commits_on_the_old_branch(self):
+        """s3.takeover.carry: after the Approve the ticket keeps the old number, step, commits and base; a fresh clone
+        is on the old branch at origin's head; the next step_done commits there and pushes it."""
+        sha = self.old_step()
+        base = takeover.held(self.port, "old1")[0]["plan"]["base"]
+        desk_id, notes = self.take()
+        ticket = self.port.ticket("s9")
+        self.assertEqual((tickets.number(ticket), ticket["plan"]["id"], ticket["step"], ticket["commits"]),
+                         (1, 2, 1, [sha]))
+        self.assertEqual((ticket["plan"]["base"], ticket["tookFrom"]["sid"]), (base, "old1"))
+        self.assertEqual(git(self.repo, "branch", "--show-current").strip(), "work")
+        self.assertEqual(git(self.repo, "rev-parse", "HEAD").strip(), sha)
+        self.assertIn(f"Plan 1 is taken over from session old1: the clone is on work at {sha[:12]}; step 2 of 2 is "
+                      "open.", "\n".join(notes))
+        (self.repo / "lib" / "b.py").write_text("B = 2\n", encoding="utf-8")
+        verify(self.port, UNITTEST, desk_id)
+        said = step_done(self.port, "s9", "Set B", git_judge=judge_of(self.me_dir))
+        self.assertIn("Pushed work", said)
+        self.assertEqual(git(self.origin, "rev-parse", "work").strip(), git(self.repo, "rev-parse", "HEAD").strip())
+        self.assertEqual(self.port.ticket("s9")["phase"], tickets.DELIVER)
+
+    def test_s3_takeover_archive_the_answer_gives_the_old_sessions_archive_call(self):
+        """s3.takeover.archive: the Approve's answer gives the archive call of the old session's platform id; with no
+        platform id it says the user archives it."""
+        self.old_step()
+        _, notes = self.take()
+        self.assertIn('mcp__claude-code-remote__archive_session {"session_id": "session_01OLD"}', "\n".join(notes))
+        self.assertIn("ask the user to archive it in the app", takeover.archive_line(""))
+        self.assertEqual(takeover.taken(self.port, "s9"), [])  # once: the ticket keeps where it came from
+
 
 if __name__ == "__main__":
     unittest.main()
