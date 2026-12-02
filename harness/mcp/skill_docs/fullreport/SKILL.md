@@ -45,7 +45,11 @@ Make the publish calls as the answer gives them, the page as `index.html` only.
 - With `slug` (the artifact of an earlier report, given to analyze, never kept in a file): `get_artifact`, then
   `publish_files` to it. The artifact keeps its own `assets/gate.js`, its password gate.
 - With none: a new artifact. It has no password gate until its own `assets/gate.js` is added.
-- When the session has no artifacts tool of those names, publish the written `project.html` with the Artifact tool.
+- When the session has no artifacts tool of those names, publish the written `project.html` with the Artifact tool
+  (plan 230). Read the page first. Keep the password gate by copying it server side from an artifact that has one
+  (an earlier report, or the MR cost page; find it with the Artifact tool's list, and read its `assets/gate.js` before
+  you copy it): `files: {"assets/gate.js": {"artifact": "<its URL>", "path": "assets/gate.js"}}`. To update the same
+  report later, publish the same file path again. Never keep an artifact's URL in a file.
 
 ## 4. Tell the user
 The seven core results in the user's language, short, as a table; what was left out; the page's link. Say plainly what

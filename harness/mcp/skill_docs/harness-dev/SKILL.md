@@ -29,8 +29,9 @@ The run of a call: Claude Code -> `anchor.py hook` -> `entry/hook.py` -> `assemb
 (JSON to an event) -> translators (facts) -> detectors (findings) -> `gear/decide/arbiter.py` (the verdict, from the
 rule rows) -> the answer. A broken harness exits 2, which blocks the call.
 
-Read `.claude/docs/architecture.md` for the part to change, and `.claude/docs/handover.md` for the open gaps.
-`run("health", "items", {})` lists what each block declares.
+Read `.claude/docs/architecture.md` for the part to change, and what was built with `run("lookback", "built", {})`:
+each merged pull request's own description, newest first (`.claude/docs/handover.md` holds the history up to #411 and
+no longer grows: never add a row to it). `run("health", "items", {})` lists what each block declares.
 
 ## 2. Plan
 As in the `work` skill: present, ask the form, wait for "Approve". Work on a branch, never on `main`: the approval
@@ -97,8 +98,9 @@ docstring with a first line, `Args:`, `Returns:` and `Raises:`. Name the data wi
    ```
    `needs` names ports of `ACTION_PORTS` (`assemble/engine/ports.py`); `run` returns text; `ActionError` says no.
 2. A `write` action needs its row in `gear/rules/actions.json` (`"finding": "action.<block>.<name>"`, verdict
-   `allow`), or it never runs. A `read` action is never judged.
-3. Pin it in `PINNED` of `harness/tests/mcp/test_action_registry.py`. Logic of more than a few lines goes to `utils/`.
+   `allow`), or it never runs. A `read` action is never judged. The doctor checks both sides (plan 230): a write action
+   with no row, or a row naming no write action, is an error. There is no list to pin.
+3. Logic of more than a few lines goes to `utils/`.
 
 **A skill** (a text for the model)
 1. `harness/mcp/skill_docs/<name>/SKILL.md`, starting with a frontmatter of `name` (the folder's) and
@@ -126,8 +128,9 @@ From the repository root: `python3 -m unittest discover -s harness/tests -t .` p
 ## 5. Pull request
 1. Commit each step with `step_done` (the `work` skill).
 2. Push the branch: `git push -u origin <branch>`. Git is free off a protected branch.
-3. Open the pull request on the host (GitHub: the `gh` tool or the web; GitLab: `mr_open`): what changed, the
-   tests, what was not tested.
+3. Open the pull request on the host (GitHub: the `gh` tool or the web; GitLab: `mr_open`): what changed under a
+   `## What changed` heading, the tests, what was not tested. That description is the handover (plan 230):
+   `lookback.built` tells it back; no handover file is edited.
 4. The user merges it, or says so in a form and you merge. Never push to `main`, never force push.
 
 ## 6. Release
