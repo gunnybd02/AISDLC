@@ -1,4 +1,4 @@
-"""The handover tests of plans 212 to 225: the resume mode in the skills, the map and the handover."""
+"""The handover tests of plans 212 to 226: the resume mode in the skills, the map and the handover."""
 import unittest
 
 from harness.tests.nets.test_handover import HANDOVER, read_handover, what_comes_next
@@ -16,7 +16,7 @@ class HandoverResumeTest(unittest.TestCase):
         work = flat(skills / "work" / "SKILL.md")
         for part in ('run("sessions", "resume", {})', 'run("sessions", "rule", {"text": "..."})',
                      "Only when the user asks to load, resume or continue an old session",
-                     "Takeover of the old session's open plan is not built yet"):
+                     "**Takeover** (plan 226): when the brief shows an open plan"):
             with self.subTest(part=part):
                 self.assertIn(part, work)
         store = flat(skills / "store" / "SKILL.md")
@@ -249,8 +249,30 @@ class HandoverResumeTest(unittest.TestCase):
                      "`permissions_` names each Drive method `upload.gs` calls", "two ways to set up"):
             with self.subTest(part=part):
                 self.assertIn(part, row)
-        self.assertIn("plan 225 makes the loader ask full Drive access and gives two ways to set up (row #407). Next: "
-                      "takeover.", " ".join(what_comes_next(text).split()))
+        self.assertIn("plan 225 makes the loader ask full Drive access and gives two ways to set up (row #407);",
+                      " ".join(what_comes_next(text).split()))
+
+    def test_s4_docs_takeover(self):
+        """s4.docs.takeover (plan 226): the work skill, the map and the handover describe the takeover; the store skill
+        says a step is backed up at once."""
+        skills = HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs"
+        work = flat(skills / "work" / "SKILL.md")
+        for part in ('run("plan", "takeover", {"sid": "<its session id>"})', "Then it pushes the plan's branch to origin",
+                     "the answer gives the old session's `archive_session` call: make it",
+                     "A plan with children or lanes is not taken over yet"):
+            with self.subTest(part=part):
+                self.assertIn(part, work)
+        store = flat(skills / "store" / "SKILL.md")
+        self.assertIn("A step done or a plan approved since the session's own newest copy is backed up at once", store)
+        self.assertIn("plan 226 (each step pushed and backed up at once, `plan.takeover`,", flat(HANDOVER.parent / "map.md"))
+        text = read_handover()
+        row = text[text.index("| #408 | Plan 226"):].split("\n")[0]
+        for part in ("push every step, archive the old session, back up at once, no crew yet", "`utils/plan/stepush.py`",
+                     "`pace.moved`", "`plan.takeover {sid}`", "`archive_session` call"):
+            with self.subTest(part=part):
+                self.assertIn(part, row)
+        self.assertIn("plan 226 builds the takeover of an old session's open plan (row #408). Next: its live check with "
+                      "the user", " ".join(what_comes_next(text).split()))
 
 
 if __name__ == "__main__":

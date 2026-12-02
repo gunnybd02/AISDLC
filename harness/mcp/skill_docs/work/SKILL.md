@@ -144,7 +144,8 @@ check out is ignored. Never AskUserQuestion, a plan of its own, a merge or a clo
 4. Red: fix and verify again. A file changed after a green verify needs a new verify.
 5. Green: `run("plan", "step_done", {"message": "<the commit message>"})`. The harness checks what the step owes and
    commits its changed files; the next step opens. Write the message as the author of the change: no AI co-author,
-   footer or tool name, no robot emoji.
+   footer or tool name, no robot emoji. Then it pushes the plan's branch to origin and the turn's end backs the
+   ledger up at once (plan 226), so another session can take the plan over; a failed push is said, the step stays done.
 6. A step that will not be done: `run("plan", "step_skip", {"why": "<one line>"})`, with changed plan files put back.
 7. When an answer ends with a `Store:` line, or the end of a turn is held for the store (`store.unsaved`), the
    ledger's copy is due: `guide("store", "skills")`.
@@ -240,7 +241,13 @@ it, and do not ask the user to say it again. It is as new as that session's last
 in the store yet (the backup's pace, `guide("store", "skills")`).
 `{"sid": "<session id>"}` reads a session the ledger or the memory holds; `{"sid", "turn": n}` gives one turn whole.
 When the user gives a rule for all later work, keep it in their words: `run("sessions", "rule", {"text": "..."})`
-(`{"drop": "<id>"}` ends one). Takeover of the old session's open plan is not built yet.
+(`{"drop": "<id>"}` ends one).
+**Takeover** (plan 226): when the brief shows an open plan and the user asks to carry it on here,
+`run("plan", "takeover", {"sid": "<its session id>"})` checks it and presents it under its own desk id; ask its form
+exactly as given. The user's Approve moves the plan here (its number, branch and finished steps; the clone goes on its
+branch at origin's head), and the answer gives the old session's `archive_session` call: make it. A refusal says why
+(a plan in force here, a newer step on origin than the copy knows...). A plan with children or lanes is not taken
+over yet.
 
 ## 5. Close
 1. A plan in the harness's own repository stays open in Deliver after its last `step_done`: push its branch

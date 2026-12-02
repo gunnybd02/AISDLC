@@ -138,14 +138,20 @@ def ticket_of(cons: Sequence[sqlite3.Connection], sid: str) -> Optional[dict[str
 
 
 def work_lines(ticket: Optional[dict[str, Any]]) -> list[str]:
-    """Its open work, from its newest ticket: the plan in force, its step, and its crew (children and lanes)."""
+    """Its open work, from its newest ticket: the plan in force, its step, how to take it over (plan 226), and its
+    crew (children and lanes)."""
     plan = tickets.approved_plan(ticket)
     if not plan:
         return ["Open work: no plan in force."]
     steps = len(plan.get("steps") or [])
     step = f"step {int(ticket.get('step') or 0) + 1} of {steps}" if steps else "a plan with no steps"
+    crewed = plan.get("children") or ticket.get("crew") or ticket.get("child")
+    move = ("A plan with children or lanes cannot be taken over yet: carry it on with a plan of this session."
+            if crewed else "To carry it on here when the user asks: run('plan', 'takeover', "
+            f"{{\"sid\": \"{ticket.get('sid')}\"}}); the user's Approve in its form moves it here and archives that "
+            "session.")
     out = [f"Open work: plan {plan.get('id')} \"{plan.get('title')}\" ({ticket.get('phase')}, {step}; desk id "
-           f"{plan.get('plan_id')}). Takeover is not built yet: carry it on with a plan of this session."]
+           f"{plan.get('plan_id')}). {move}"]
     for name, entry in sorted((ticket.get("crew") or {}).items()):
         out.append(f"- crew {name}: {entry.get('state')} (session {entry.get('sid')})")
     return out

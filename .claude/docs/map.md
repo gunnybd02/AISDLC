@@ -101,7 +101,8 @@ A plug-in plan adds its block, its rules and its tests, and names in this map wh
    Before it, at the user's word: the resume mode, plan 212 (each turn's reply and the user's rules kept, an old
    session's brief loaded from the store by `sessions.resume`), resume by name, plan 214 (the sessions index
    `sessions.csv` and one folder per session), a load in 5 calls and the index checked after a write, plan 220,
-   then takeover of an old session's open plan.
+   then takeover of an old session's open plan, plan 226 (each step pushed and backed up at once, `plan.takeover`,
+   and the user's Approve moves the plan here; a plan with children or lanes not yet).
 2. **Repositories by URL** (was "Units"), now done. Before its design, done already: `project.json` removed, the plan
    names its repositories, the ready report, protected branches read from the forge (PRs 61 and 62). Its design, a
    proposal for the user to agree on, is `repos-design.md` (plan 159): four steps, each its own plan, all done: a plan

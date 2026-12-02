@@ -11,14 +11,15 @@ from harness.utils.forge import ready
 from harness.utils.forge.protection import forge_off
 from harness.utils.ledger import storeplans
 from harness.utils.orchestra import child, crew
-from harness.utils.plan import desk, home, skills, tickets
+from harness.utils.plan import desk, home, skills, takeover, tickets
 from harness.utils.plan import render, testlayout
 from harness.utils.plan.item_checks import repo_key
 from harness.utils.plan.ship import ShipError, plan_merge
 from harness.utils.shapes import PlanItems, Revision
 
 ACTIONS = [("plan.plan_present", "PlanPresent"), ("plan.plan_revise", "PlanRevise"), ("plan.plan_show", "PlanShow"),
-           ("plan.plan_status", "PlanStatus"), ("plan.plan_drop", "PlanDrop"), ("plan.merge", "PlanMerge")]
+           ("plan.plan_status", "PlanStatus"), ("plan.plan_drop", "PlanDrop"), ("plan.merge", "PlanMerge"),
+           ("plan.takeover", "PlanTakeover")]
 NOT_KEPT = "The plan was not kept: "
 HARNESS_FILES = (".claude/", "harness/")  # the files of the harness home, in either layout (utils/plan/home.py)
 
@@ -316,6 +317,31 @@ class PlanMerge(McpAction):
                               os.getcwd())
         except ShipError as e:
             raise ActionError(str(e)) from e
+
+
+class PlanTakeover(McpAction):
+    """plan.takeover: an old session's open plan presented here for the user's Approve (plan 226)."""
+    block, name, effect = "plan", "takeover", WRITE
+    summary = ("Take over an old session's open plan once sessions.resume loaded it: its approved plan is presented "
+               "here under its desk id for the user's Approve; Approve moves it here (its number, branch and finished "
+               "steps) and archives the old session")
+    args_schema = {"type": "object", "properties": {"sid": {"type": "string"}}, "required": ["sid"]}
+    needs = ("plans", "session")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Check the old session's plan (utils/plan/takeover.found), then present it with the form. ActionError with
+        why for a refusal, or while the skills of the work are unread."""
+        port, sid, old = ctx.ports["plans"], session_of(ctx), str(args.get("sid") or "")
+        try:
+            got = takeover.found(port, sid, old)
+        except takeover.TakeoverError as e:
+            raise ActionError(f"No takeover: {e}") from e
+        root = str(got["plan"].get("root") or "")
+        unread = skills.refusal(port, sid, skills.needed(home.is_harness(root), False), "take a plan over", root)
+        if unread:
+            raise ActionError(f"No takeover: {unread}")
+        plan_id, rev, items, lines = takeover.present(port, sid, old, got)
+        return answer("\n".join([render.head(items, plan_id, rev)] + lines), items, plan_id, rev)
 
 
 class PlanDrop(McpAction):

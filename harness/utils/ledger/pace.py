@@ -14,7 +14,10 @@ The count starts at the newest copy in the session's own folder (home, plan 221)
 one goes to the plan's folder (layout.scope_path), while a session loaded by name is read from its own folder
 (utils/sessions/resume.py). A close copy used to restart the count, so that folder got no copy for hours and a load
 was that old. And once the store holds a close copy newer than the session's own newest (behind), the next turn's end
-asks one session copy at once, even with no new work: the newest state is then where a load reads it."""
+asks one session copy at once, even with no new work: the newest state is then where a load reads it.
+
+A commit or a plan event (a step done, an approval) makes the backup due at once, whatever the pace (plan 226, moved):
+the copy a takeover reads (utils/plan/takeover.py) then knows the newest finished step and approved revision."""
 from __future__ import annotations
 
 import json
@@ -29,6 +32,7 @@ ENV = "HARNESS_STORE_EVERY"  # typed turns between two turn-end backups, for eve
 SET = "store.every"  # pl_notes kind of this machine's own setting: key = the number; the newest row counts
 LEAST, MOST = 1, 100
 TYPED = [name for name, _ in store.COUNTED].index("user turn")  # the place of the typed turns in the store's mark
+AT_ONCE = [[name for name, _ in store.COUNTED].index(n) for n in ("commit", "plan event")]  # plan 226: no waiting
 CLOSE_NAMES = ("plan-", "parent-")  # the Drive names of the copies that go to a plan's folder (layout.short_name)
 CLOSED = "a plan's close copy is in the plan's folder: one more copy keeps this session's own folder current"
 
@@ -144,6 +148,21 @@ def asked_now(port: PlanStore) -> bool:
     return bool(rows) and rows[0]["key"] == json.dumps(store.mark(port))
 
 
+def moved(port: PlanStore) -> bool:
+    """Whether a commit or a plan event (approved, delivered, dropped) was made since the newest copy in the session's
+    own folder (plan 226): that copy is where a takeover reads the plan and its finished steps.
+
+    Args:
+        port: the harness ledger.
+
+    Returns:
+        True when the ledger holds more of either than that copy's mark (all of them count with no such copy).
+    """
+    held = list((home(port) or {}).get("mark") or []) + [0] * len(store.COUNTED)  # an older mark is shorter
+    now = store.mark(port)
+    return any(now[i] > held[i] for i in AT_ONCE)
+
+
 def typed_since(port: PlanStore) -> int:
     """The typed turns since the newest copy the store holds in the session's own folder (home).
 
@@ -166,13 +185,16 @@ def due(port: PlanStore) -> list[str]:
     Returns:
         The words of store.owed with a pace of 1, or while the store holds no copy of this ledger yet, or once the
         typed turns since the newest copy in the session's own folder reach the pace; the unsaved work, or CLOSED
-        when there is none, once after a plan's close copy (behind); [] otherwise.
+        when there is none, once after a plan's close copy (behind); the unsaved work once after a commit or a plan
+        event (moved), whatever the pace; [] otherwise.
     """
     words, turns = store.owed(port), every(port)
     if store.saved(port) is None:
         return words
     if behind(port) and not asked_now(port):  # the newest state is only in a plan's folder: one session copy, at once
         return store.unsaved(port) or [CLOSED]
+    if words and moved(port) and not asked_now(port):  # a step or an approval: in the store at once (plan 226)
+        return words
     if not words or turns <= 1:
         return words
     return words if typed_since(port) >= turns else []

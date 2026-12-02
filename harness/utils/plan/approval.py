@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from harness.utils.contracts import YES
 from harness.utils.orchestra import card, crew
-from harness.utils.plan import branching
+from harness.utils.plan import branching, takeover
 from harness.utils.shapes import PlanStore
 
 APPROVED = "GATE: the user approved plan {plan} rev {rev} in the form. You may edit its files: {files}."
@@ -38,7 +38,8 @@ def approvals(port: PlanStore, session: str, answers: dict[str, str]) -> list[st
             port.approve(session, waiting)
             notes.append(APPROVED.format(plan=waiting["plan_id"], rev=waiting["rev"],
                                          files=", ".join(card.with_card_files(waiting["items"])["files"])))
-            notes += branching.made(port, session)  # plan 192: on main or a detached HEAD, the plan's branch
+            # plan 226: a takeover's Approve moves the old work here; else plan 192: on main, the plan's branch
+            notes += takeover.taken(port, session) or branching.made(port, session)
         else:
             port.feedback(waiting["plan_id"], waiting["rev"], session, label.strip()[:300])
             notes.append(REFINE.format(plan=waiting["plan_id"], rev=waiting["rev"], label=label.strip()[:300]))

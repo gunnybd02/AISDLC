@@ -32,10 +32,10 @@ from harness.utils.git.facts import blob, head, new_repo, top
 from harness.utils.git.run import GitError, git
 from harness.utils.plan.files import allows, matches
 from harness.utils.plan.grants import test_missing
-from harness.utils.plan import branching, tickets
+from harness.utils.plan import branching, stepush, tickets
 from harness.utils.plan.tickets import EXECUTE, steps_of
 from harness.utils.plan.verify import dirty
-from harness.utils.shapes import ApprovedPlan, CommitJudge, PlanBehaviour, PlanStore, Step, Ticket
+from harness.utils.shapes import ApprovedPlan, CommitJudge, GitJudge, PlanBehaviour, PlanStore, Step, Ticket
 
 LONGEST_MESSAGE = 2000
 NO_PLAN = "no plan in force in this session: present one, and the user approves it in the form"
@@ -125,8 +125,10 @@ def owed(port: PlanStore, plan: ApprovedPlan, n: int, files: Sequence[str]) -> l
     return out
 
 
-def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional[CommitJudge] = None) -> str:
-    """Commit the current step of the session's plan (or adopt the commits git.commit made) and open the next.
+def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional[CommitJudge] = None,
+              git_judge: Optional[GitJudge] = None) -> str:
+    """Commit the current step of the session's plan (or adopt the commits git.commit made) and open the next; then
+    push the plan's branch (stepush, plan 226).
 
     Args:
         port: the harness ledger (plans, tickets, audit rows).
@@ -134,9 +136,11 @@ def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional
         message: the step's commit message.
         judge: judge(repo, files, message) -> the verdict of the rules on the commit; None judges nothing (tests of
             the steps alone).
+        git_judge: judge(repo, words) -> the rules' verdict on the push; None pushes nothing.
 
     Returns:
-        The text for the model: what was committed or adopted, and which step is open or that the plan is delivered.
+        The text for the model: what was committed or adopted, which step is open or that the plan is delivered, and
+        the push.
 
     Raises:
         StepError: a refusal of the list above, with its code.
@@ -165,13 +169,15 @@ def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional
     changed_files = dirty(plan)
     if not changed_files and noted:  # the step's commits were made by git.commit: adopt them once proven
         after = adopt(port, sid, ticket, plan, repo, n, noted, False)
-        return done_text(after, n, steps, f"Adopted {', '.join(s[:12] for s in noted)}.")
+        said = done_text(after, n, steps, f"Adopted {', '.join(s[:12] for s in noted)}.")
+        return stepush.after_step(said, port, sid, after, plan, repo, git_judge)
     questions = [] if changed_files else asked_commits(repo, plan, ticket)
     if questions:  # plan 203: a question's commit holds the step's files and nothing changed after it
         after = adopt(port, sid, ticket, plan, repo, n, questions, fixing, questions)
         line = (f"Adopted {', '.join(s[:12] for s in questions)} (the commit of your question, which holds the step's "
                 "files).")
-        return f"{line} The fix is done; the ticket is in Deliver." if fixing else done_text(after, n, steps, line)
+        said = f"{line} The fix is done; the ticket is in Deliver." if fixing else done_text(after, n, steps, line)
+        return stepush.after_step(said, port, sid, after, plan, repo, git_judge)
     if not changed_files:
         raise StepError("step-nothing-to-commit: no changed file the plan allows (give the step up with step_skip)")
     mine = steps[n].get("files", []) + steps[n].get("tests", [])
@@ -199,9 +205,9 @@ def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional
     if upkeep:
         upkeep()  # the ledger's upkeep runs after a commit; it never raises and is once a day in effect
     head_line = f"Committed {sha[:12]} ({', '.join(changed_files)})."
-    if fixing:
-        return f"{head_line} The fix is committed; the ticket is in Deliver."
-    return done_text(after, n, steps, head_line)
+    said = f"{head_line} The fix is committed; the ticket is in Deliver." if fixing else done_text(after, n, steps,
+                                                                                                    head_line)
+    return stepush.after_step(said, port, sid, after, plan, repo, git_judge)
 
 
 def done_text(after: Ticket, n: int, steps: list[Step], head_line: str) -> str:
