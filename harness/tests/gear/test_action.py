@@ -5,7 +5,7 @@ from harness.gear.decide.arbiter import Decide
 from harness.gear.translate.action import Actions
 from harness.utils.contracts import Event
 from harness.tests import CODE_DIR
-from harness.tests.mcp.test_action_registry import PINNED
+from harness.tests.mcp.test_action_registry import entries
 
 
 JUDGE = Decide.load(CODE_DIR)
@@ -23,7 +23,7 @@ class WriteActionTest(unittest.TestCase):
         self.assertEqual(kinds("plan", "plan_present", tool="Bash"), [])
 
     def test_each_write_action_of_the_server_has_its_rule(self):
-        writes = [name for name, effect in PINNED.items() if effect == "write"]
+        writes = [f"{b}.{n}" for b, n, cls in entries() if cls.effect == "write"]  # read from the actions (plan 230)
         for name in writes:
             with self.subTest(action=name):
                 self.assertEqual(JUDGE.codes[f"action.{name}"]["verdict"], "allow")
