@@ -1,4 +1,4 @@
-"""Auto (plan 219): the harness's own upload of a ledger copy, tried before the model is asked. The harness holds no
+"""Auto: the harness's own upload of a ledger copy, tried before the model is asked. The harness holds no
 login to Google Drive; it can only post the copy to an address the user set up over their own store (a small endpoint
 of theirs that adds files under the store folder: the Google Apps Script of harness/ggdrive, plans 222 and 223, whose
 loader.gs the user deploys once in their own Google account as the store skill says; it runs upload.gs from the
@@ -133,7 +133,7 @@ def send(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def index_call(rows: list[tuple[str, str]]) -> tuple[str, list[tuple[str, str]]]:
-    """Send this session's rows of the session list to the script, or read the list with no rows (plan 223): the script
+    """Send this session's rows of the session list to the script, or read the list with no rows: the script
     merges them into the one sessions.csv at the store's top, in place, under its lock.
 
     Args:

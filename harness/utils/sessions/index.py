@@ -1,4 +1,4 @@
-"""Index (plan 214): sessions.csv, the store's table of sessions, two columns, as the user asked:
+"""Index: sessions.csv, the store's table of sessions, two columns, as the user asked:
 
   session,address
   AHN,https://drive.google.com/drive/folders/<the session's own folder>
@@ -16,13 +16,13 @@ download (fetch reads it: caught), then the create call of the merged index (a f
 write no row: a child's row is its parent's to write.
 
 Two sessions that read the same index and each add a new one leave the newest without the other's rows, and Drive
-gives no lock. So each session keeps its own rows (plan 220): from WAIT_MS after its own write it looks once at the
+gives no lock. So each session keeps its own rows: from WAIT_MS after its own write it looks once at the
 newest index (check: one search, said with the next Drive answer; a turn's end is held for it only from HOLD_MS on);
 an index of another session it has not read is read, and move then adds the rows that index lacks. A row this ledger
 wrote is not written again while its name is still in the index: when another session of the same title took the name,
 the newest keeps it, and the two never write in turns.
 
-With the harness's own upload set up (plan 223), the moves but the title are made by the harness with the upload
+With the harness's own upload set up, the moves but the title are made by the harness with the upload
 script, which keeps one sessions.csv in place (utils/sessions/indexsync.py): seen, owed and held let it step first,
 and say to the model only what is left."""
 from __future__ import annotations
@@ -46,7 +46,7 @@ LINK = "https://drive.google.com/drive/folders/{}"
 FOLDER_ID = re.compile(r"/folders/([A-Za-z0-9_-]{10,})|^([A-Za-z0-9_-]{10,})$")
 READ, SAID, ASKED = "sessions.index_read", "sessions.index_said", "sessions.index_asked"
 FRESH_MS = 10 * 60 * 1000  # an index search older than this is made again before a write
-WAIT_MS = 2 * 60 * 1000  # after its own write a session checks the newest index once, this much later (plan 220)
+WAIT_MS = 2 * 60 * 1000  # after its own write a session checks the newest index once, this much later
 HOLD_MS = 30 * 60 * 1000  # the check is said with a Drive answer; only this long after the write does it hold a turn
 WROTE = "written:"  # the key of the newest-search note a write leaves (written): written:<the new file's id>
 TOOLS = ("__search_files", "__download_file_content", "__create_file", "__get_session")
@@ -137,7 +137,7 @@ def rows_of(port: PlanStore, file_id: str = "") -> Optional[list[tuple[str, str]
 
 def search_call() -> str:
     """The one Drive search of the newest sessions.csv in the store: CSV files only, up to 10, as Drive's title =
-    matches words and a newer folder holding the word would come first (plan 216); storeplans keeps the exact name."""
+    matches words and a newer folder holding the word would come first; storeplans keeps the exact name."""
     query = {"query": f"title = '{NAME}' and mimeType = 'text/csv' and '{store.folder()}' in ancestors",
              "orderBy": "modifiedTime desc", "pageSize": 10, "excludeContentSnippets": True}
     return f"search_files {json.dumps(query)}"
@@ -171,7 +171,7 @@ def own_rows(port: PlanStore) -> set[tuple[str, str]]:
 
 
 def check(port: PlanStore) -> tuple[str, str, Any]:
-    """The look at the newest index a session owes after its own write (plan 220): another session may have added an
+    """The look at the newest index a session owes after its own write: another session may have added an
     index at the same time, without this session's rows.
 
     Args:
@@ -196,7 +196,7 @@ def check(port: PlanStore) -> tuple[str, str, Any]:
 
 def owed_rows(port: PlanStore, sid: str) -> list[tuple[str, str]]:
     """The rows this session owes the newest index read here: its name absent, or held with another address this
-    ledger never wrote (plan 220); the script merges only these (plan 223)."""
+    ledger never wrote; the script merges only these."""
     have, wrote = dict(rows_of(port) or []), own_rows(port)
     return [r for r in wanted(port, sid) if have.get(r[0]) != r[1] and not (r[0] in have and r in wrote)]
 
@@ -287,7 +287,7 @@ def held(port: PlanStore, sid: str) -> str:
 def written(port: PlanStore, event: Any) -> None:
     """After the create call of a sessions.csv: keep its rows as read, under the new file's id, and the new file as the
     newest index shown (storeplans.NEWEST, target index), so read_move takes it at once and no older search that showed
-    none hides it (plan 215)."""
+    none hides it."""
     given = event.input if isinstance(event.input, dict) else {}
     found = store.FILE_ID.search(json.dumps(event.response) if not isinstance(event.response, str) else event.response)
     if given.get("title") != NAME or not found:

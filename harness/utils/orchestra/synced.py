@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 COPY = re.compile(r"^child-[a-z-]+-(?P<stamp>\d{4}-\d\d-\d\d-\d{4})-(?P<n>\d+)\.db\.(?:xz|gz)$")  # layout.short_name
 SLACK_MS = 60 * 1000  # a copy's name says the minute: one minute of slack against the handback
-STOP_WAIT_MS = 10 * 60 * 1000  # after a stop order, how long the close waits for the stop copy (plan 179)
+STOP_WAIT_MS = 10 * 60 * 1000  # after a stop order, how long the close waits for the stop copy
 STOP_COPY = "child-stop-"  # the name of the copy a child exports at its stop order (layout.short_name)
 WAIVER = re.compile(r"^Close plan (?P<draft>pd-[a-z0-9-]+) without the database of (?P<name>[a-z0-9-]+) "
                     r"\[(?P<code>w[0-9a-f]{12})\]\?$")
@@ -240,7 +240,7 @@ def missing(port: PlanStore, ticket: Ticket) -> list[tuple[str, str]]:
     out = []
     for card in ticket["plan"].get("children", []):
         entry = (ticket.get("crew") or {}).get(card["name"], {})
-        if entry.get("state") in ENDED_HERE and "~" not in str(entry.get("sid") or ""):  # a lane has no copy (plan 195)
+        if entry.get("state") in ENDED_HERE and "~" not in str(entry.get("sid") or ""):  # a lane has no copy
             why = synced(port, ticket, card["name"])
             if why:
                 out.append((card["name"], why))

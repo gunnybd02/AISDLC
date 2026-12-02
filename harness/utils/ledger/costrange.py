@@ -8,7 +8,7 @@ Drive copies (docs/12-ledger.md). It asks no model: it reads rows and adds numbe
 - A child's cost is its whole platform record (childcost.record), with its tool calls as costs.report gives (its
   handback's or kept copy's); with no record, the handback's or copy's usage as costs.report gives. It is spread over
   the time the child worked: from each running, rejected or answered row of its story to the next row (worked): its
-  handback or question at GitHub's time when the doorbell heard it (plan 126), else the parent's check; cut at
+  handback or question at GitHub's time when the doorbell heard it, else the parent's check; cut at
   midnight UTC and at the range's ends (shares). Each day and the range take their part, and the parts of all time add
   up to the whole. A child with no working time counts whole on the day its story began.
 - A plan's own cost lands on the same row as in costs.report: its last MR that is not a child's.

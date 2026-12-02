@@ -1,6 +1,6 @@
-"""Repostats (plan 227): the history numbers of a report in one pass over main's merges, the same way every time:
+"""Repostats: the history numbers of a report in one pass over main's merges, the same way every time:
 - a PR is a merge on main's first-parent line whose message says "Merge pull request #N", or "(pull request #N)" as a
-  child's merge by the orchestra says it (plan 228); its files are the merge
+  child's merge by the orchestra says it; its files are the merge
   against its first parent, its commits those of the merged branch that main did not hold yet;
 - a feature is a plan: the PRs that name one plan number (plan/pN-, harness/pN- or orch/pN/ in the branch, Plan N, of
   plan N or [pN] in the message); a PR with none is a feature of its own; a code feature touches a file under harness/ outside
@@ -8,7 +8,7 @@
 - each file has a role (ROLES, the first that matches): handover, tests, docs, gate, wiring, core, other; the old
   paths under .claude/ count as their harness/ ones (the move of PR 148);
 - skips: the plans, PRs and path prefixes the caller names (live tests, probes) leave every count; the files of the live
-  tests (SKIP_ALWAYS) never count, and a PR left with no file after the path skips is skipped and named (plan 229).
+  tests (SKIP_ALWAYS) never count, and a PR left with no file after the path skips is skipped and named.
 A shallow clone is deepened first (deepen); when that fails, only the merges it holds are counted, and the answer says
 so."""
 from __future__ import annotations
@@ -32,7 +32,7 @@ ROLES = (("handover", (".claude/docs/handover.md", "harness/tests/nets/test_hand
          ("wiring", ("harness/mcp/", "harness/assemble/", "harness/gear/rules/", "harness/hooks/", "harness/entry/")),
          ("core", ("harness/utils/",)))
 NOT_CODE = ("harness/tests/", "harness/mcp/skill_docs/")
-SKIP_ALWAYS = ("orch-probe/", ".harness/")  # the files of the orchestra's live tests: never a feature (plan 229)
+SKIP_ALWAYS = ("orch-probe/", ".harness/")  # the files of the orchestra's live tests: never a feature
 FIELD, RECORD = "\x1f", "\x1e"
 TOP = 10  # the most touched files listed
 

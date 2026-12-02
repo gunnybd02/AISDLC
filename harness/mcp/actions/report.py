@@ -1,6 +1,6 @@
 """report: the pages the harness writes from its own data, with no model. mr_cost is the one call for the MR cost page of a
 time range: it reads the rows (utils/ledger/costrange.py), fills the template (utils/report/page.py), writes the page and
-its data, and answers the totals and the calls that publish it. A project report is two (plan 229): load names the Drive
+its data, and answers the totals and the calls that publish it. A project report is two: load names the Drive
 calls that bring the store's copies into the memory (utils/report/load.py); analyze writes the project page and its data
 (utils/report/project.py) and answers the core results and the publish calls."""
 from __future__ import annotations
@@ -174,7 +174,7 @@ class Children(McpAction):
 
 
 class Load(McpAction):
-    """report.load: the store's ledger copies into the memory, the first step of a project report (plan 229)."""
+    """report.load: the store's ledger copies into the memory, the first step of a project report."""
     block, name, effect = "report", "load", WRITE
     summary = ("Load the Drive store's ledger copies into the memory, the first step of a project report, with no plan: "
                "each answer names the next Google Drive calls, first the listing search (the hook names each next page), "
@@ -192,7 +192,7 @@ class Load(McpAction):
 
 
 class Analyze(McpAction):
-    """report.analyze: a project report in one call (plans 227, 229): the page, its data and the core results."""
+    """report.analyze: a project report in one call: the page, its data and the core results."""
     block, name, effect = "report", "analyze", WRITE
     summary = ("A project report in one call, with no plan, after report load: from main's merges (repo: a clone, else "
                "the harness's own; branch, default main) the files and commits per PR and per plan, the file roles, the "

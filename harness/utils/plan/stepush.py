@@ -1,4 +1,4 @@
-"""Stepush (plan 226): after step_done's commit the plan's branch goes to origin at once, so each finished step is on
+"""Stepush: after step_done's commit the plan's branch goes to origin at once, so each finished step is on
 GitHub, and a new session can take the plan over (utils/plan/takeover.py) with nothing lost when this machine goes.
 It is judged like a push typed in the shell (judge) and kept in pl_git_audit as git.push keeps one. No push:
 - with no judge (a test of the steps alone);

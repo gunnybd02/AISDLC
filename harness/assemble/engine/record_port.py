@@ -166,14 +166,14 @@ class RecordPort(LedgerCore):
             load = activity.skill_seen(event, self.skill_names()) if event.session else None
             if load:
                 activity.skill_load(con, event.session, *load, agent=event.agent)
-            lanecost.read(con, event)  # plan 195: a bound lane's tokens, from its own transcript
+            lanecost.read(con, event)  # a bound lane's tokens, from its own transcript
             if event.kind == "Stop" and event.session and verdict.decision not in CLAUDE_DECISION:
                 activity.turn_close(con, event.session)
         self.recorded(f"{event.kind} {event.tool or ''}".strip(), change)
         transcript = event.input.get("transcript_path") if isinstance(event.input, dict) else None
         if event.kind == "Stop" and event.session and transcript:  # the tokens of the turn, from the transcript
             self.recorded("usage", lambda con, rec: usage.read_new(con, event.session, transcript))
-            self.recorded("reply", lambda con, rec: replies.read(con, event.session, transcript))  # plan 212
+            self.recorded("reply", lambda con, rec: replies.read(con, event.session, transcript))
 
     def annotate(self, session: Optional[Callable[[], str]], given: dict[str, Any]) -> str:
         """Keep one judgment of the model (activity.annotate).

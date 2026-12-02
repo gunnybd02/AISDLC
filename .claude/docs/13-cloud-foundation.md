@@ -20,7 +20,8 @@ purpose, and what is still open. Checked on 2026-11-17 by reading the code and r
 | Block declaration files only declare (`ITEMS`, `ACTIONS` literals) | Yes | the loader, in the doctor |
 | Every file sits where the layout list allows | Yes | layout net |
 | No bridge modules | Yes | bridges net |
-| At most 400 lines of Python, 300 of Markdown | Yes | size net |
+| At most 400 lines of Python code (docstrings not counted) and 700 in all, 300 of Markdown | Yes | size net |
+| No history in code: plan-number notes in the source only go down | Yes | history net (its budget) |
 | Verdict words only in the arbiter and contracts | Yes | verdict net |
 | No `project.json` (`system.md`, decided 2026-11-18): the plan names its repos, the repository its protection | Yes: no code reads one; the file itself goes once a release without readers is in force | `tests/nets/test_nets.py` NoConfigTest |
 | Entries thin; a broken harness still answers | Yes: an entry imports only the standard library at load and catches everything | entry net |

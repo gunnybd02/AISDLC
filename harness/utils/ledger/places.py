@@ -30,7 +30,7 @@ LAST = "project"  # the old name of a project nothing named (layout.project_of w
 
 def repo_name(root: str | Path) -> str:
     """A repository's name: the last part of its origin's URL without .git, so a clone in a folder named otherwise (the
-    cloud's home ~/.harness is AISDLC) keeps its repository's name (plan 214); the folder's name with no origin.
+    cloud's home ~/.harness is AISDLC) keeps its repository's name; the folder's name with no origin.
 
     Args:
         root: the repository's top folder.
@@ -76,7 +76,7 @@ def project(repo: str = "") -> str:
 
 def keep_working(port: PlanStore, sid: str, folder: str) -> None:
     """Keep the working folder a hook saw for a session (store.working), when it is a folder and not kept yet. A folder
-    inside the one kept does not replace it (plan 150): a cd into a subfolder, such as harness/, must not move where the
+    inside the one kept does not replace it: a cd into a subfolder, such as harness/, must not move where the
     session's copies and ticket files are written; a folder outside it still does.
 
     Args:

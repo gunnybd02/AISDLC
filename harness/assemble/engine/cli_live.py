@@ -3,7 +3,7 @@ code, runs its own doctor (every check of a start: loader, names, argument types
 it in force only with the user's word: a one-use pass of exactly that sha, given by the answer Allow to the
 form question 'Allow publishing harness release <sha>?' (a session cannot answer a form; utils/git/asks.py
 keeps the pass).
-turn_update does the same at a turn's start, at most once in 10 minutes and silently unless main moved (plan 192).
+turn_update does the same at a turn's start, at most once in 10 minutes and silently unless main moved.
 update brings the newest main of the harness's own clone into a running session: it pins the code that runs now when
 no release is in force, fast-forwards the clone (utils/git/pull.py: clean, on main, nothing untracked under harness/)
 and puts it in force when its doctor is clean, with no form: main changes only by a pull request the user allowed, so
@@ -157,12 +157,12 @@ def after_merge(home: str | Path, event: Any) -> list[str]:
     return [f"After the merge, main {before[:12]} -> {after[:12]}. {text}"]
 
 
-TURN_EVERY = 10 * 60 * 1000  # ms between two turn checks of main (plan 192)
+TURN_EVERY = 10 * 60 * 1000  # ms between two turn checks of main
 TURN_MARK = "live-turn-check"  # in the state folder: the time of the last turn check, in ms
 
 
 def turn_update(home: str | Path, now: Optional[int] = None) -> list[str]:
-    """At a turn's start (plan 192): at most once each TURN_EVERY, bring the newest main into the clone and put it in
+    """At a turn's start: at most once each TURN_EVERY, bring the newest main into the clone and put it in
     force when its doctor is clean, as a session's start does, so a fix merged while a session runs reaches it. Only a
     clone with a release in force, on main and clean, moves; it never raises and says nothing unless main moved.
 

@@ -177,7 +177,7 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
     found = filled(port, text)
     if found is not None:  # the kept call stands in for the short one: the gate judges it, the tool gets it
         text = json.dumps({**json.loads(text), "tool_input": found[1]}, ensure_ascii=False)
-    event = lanes.routed(port, hook_io.read(text))  # a lane's call is the lane's (plan 195)
+    event = lanes.routed(port, hook_io.read(text))  # a lane's call is the lane's
     sent = fill.complete(port, found[1])[0] if found is not None else {}  # the folder id and the file content
     outcome = build_runner(claude_dir, items, port.approved(event.session)).run(event, waive)
     verdict = replace(outcome.verdict, reason=with_hint(outcome.verdict.reason, claude_dir))
@@ -185,14 +185,14 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
         why = fill.problem(port, event.session, event.tool, event.input)
         verdict = replace(verdict, reason=f"{verdict.reason} {why}".strip()) if why else verdict
     out = hook_io.write(event, verdict, outcome.notes)
-    stamped = lanes.stamp(event) if found is None else None  # a lane's caller rides in its run call (plan 195)
+    stamped = lanes.stamp(event) if found is None else None  # a lane's caller rides in its run call
     if found is not None and event.kind == "PreToolUse":
         out = hook_io.with_input(out, verdict, sent)
     elif stamped is not None:
         out = hook_io.with_input(out, verdict, stamped)
     elif found is not None and event.kind == "PostToolUse":
         fill.used(port, found[0])  # it ran: the tag is not filled again
-    if load and shown is not None:  # a load's own download: its next step, or the brief, in the answer (plan 220)
+    if load and shown is not None:  # a load's own download: its next step, or the brief, in the answer
         shown = follow.after(port, event.session, shown)
     return out if shown is None else hook_io.with_mcp_output(out, shown)
 

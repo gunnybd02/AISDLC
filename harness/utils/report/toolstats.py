@@ -1,4 +1,4 @@
-"""Toolstats (plan 227): the tool calls of the sessions the ledger and the memory hold, in one read: per session (named by
+"""Toolstats: the tool calls of the sessions the ledger and the memory hold, in one read: per session (named by
 its title note when one is kept), per tool and per day, with how many of its judged calls the gate refused and how
 many it asked about (the gate span's decision). A row held by both (a copy of this ledger joined into the memory)
 counts once, by its uid; a table a memory made before it lacks is read as empty."""

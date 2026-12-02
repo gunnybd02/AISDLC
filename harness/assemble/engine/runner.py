@@ -169,10 +169,10 @@ class Act:
                 event.tool.startswith(HARNESS_TOOLS) or facts.get("harness_cli"))):
             self.port.touch_session(lanes.parent_of(event.session))  # the server's caller is the parent, never a lane
         if event.kind == "PreToolUse" and event.tool == "Agent" and not refused(verdict):
-            notes += lanes.launched(self.port, event)  # plan 195: the parent's Agent call of a lane's brief
+            notes += lanes.launched(self.port, event)  # the parent's Agent call of a lane's brief
         if event.kind == "UserPromptSubmit" and event.session:
             from harness.assemble.engine.cli_live import turn_update  # cli_live imports build, which imports this
-            notes += turn_update(Path(self.port.path).parent.parent)  # plan 192: merged main at a turn's start
+            notes += turn_update(Path(self.port.path).parent.parent)  # merged main at a turn's start
             text = str(event.input.get("prompt") or "")
             waiting = self.port.prompt(event.session, text)
             if waiting:
@@ -204,12 +204,12 @@ class Act:
             notes += backlog.tidy_accepts(self.port, facts.get("answers") or {})  # a tidy form the user ticked
             notes += synced.waiver_accepts(self.port, facts.get("answers") or {})  # a child closed without its copy
             notes += synced.seen(self.port, event)  # a Drive answer shows copies of this session's orchestra run
-            notes += storeplans.seen(self.port, event)  # a store search shows plan folders and copies (plan 188)
+            notes += storeplans.seen(self.port, event)  # a store search shows plan folders and copies
             notes += delivery(self.port, event.session, facts.get("git_commit"), facts.get("plan"))
             notes += store.uploaded(self.port, event)  # a Drive tool answered with a copy of the ledger
             notes += layout.placed(self.port, event)  # a Drive tool showed a folder of the project tree the harness asked for
-            notes += index.seen(self.port, event)  # the sessions index's next move, once (plan 214)
-            notes += follow.seen(self.port, event)  # a load's next move after a store search, once (plan 220)
+            notes += index.seen(self.port, event)  # the sessions index's next move, once
+            notes += follow.seen(self.port, event)  # a load's next move after a store search, once
             notes += register.ticket_seen(self.port, event)  # a child's ticket, checked now and not kept
             notes += draft.watch_seen(self.port, event)  # the parent watches a child's draft pull request
             notes += doorbell.rung(self.port, event)  # a GitHub notification read: the doorbell reads the CI result

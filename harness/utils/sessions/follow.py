@@ -1,4 +1,4 @@
-"""Follow (plan 220): after one sessions.resume call the hook names each next step of the load itself, so the model
+"""Follow: after one sessions.resume call the hook names each next step of the load itself, so the model
 makes one harness call and then only the Drive calls: 5 tool calls for a load by name, where plan 214 took 9 (a resume
 call before each Drive call, only to ask what comes next).
 

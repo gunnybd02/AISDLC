@@ -2,7 +2,7 @@
 it; the store's old db and tickets folders take no new file:
 
   store/<project>/sessions/<platform id>/      every copy of one session but its plans' close copies (session-...);
-                                               its address in the sessions index (plan 214)
+                                               its address in the sessions index
   store/<project>/P<plan>-<title>/             a normal plan's close copy (plan-...), an orchestra parent's (parent-...)
   store/<project>/P<plan>-<title>/<child>/     a child's ticket.csv and its copies (child-...)
 
@@ -32,7 +32,7 @@ PATH = "store.path"  # target = a folder path the harness asked for (names joine
 SLUG = re.compile(r"[^a-z0-9]+")
 PARENT_ASKED = re.compile(r"parentId\s*=\s*\\*'([A-Za-z0-9_-]{10,})")  # the folder a search call names
 CHOSE = " Drive showed {count} folders named {name}: the harness kept the oldest, this one; choose none, make none."
-FOUND = 100  # results a folder search asks for: Drive's title = matches words, so other names come first (plan 216)
+FOUND = 100  # results a folder search asks for: Drive's title = matches words, so other names come first
 
 
 def slug(text: str, most: int = 40) -> str:
@@ -266,7 +266,7 @@ def level_words(port: PlanStore, sid: str, names: list[str], level: int, parent:
     """
     from harness.utils.forge import fill  # fill reads this module's held_path: imported here, not above
     name, joined = names[level], "/".join(names)
-    find = fill.keep(port, sid, "search_files", {  # unsorted, Drive's title = matches words, 5 a page (plan 216);
+    find = fill.keep(port, sid, "search_files", {  # unsorted, Drive's title = matches words, 5 a page;
         "query": f"title = '{name}' and mimeType = '{FOLDER_MIME}' and parentId = '{parent}'", "pageSize": FOUND,
         "orderBy": "modifiedTime asc", "excludeContentSnippets": True})  # sorted: the exact name only, oldest first
     make = fill.keep(port, sid, "create_file", {"title": name, "contentMimeType": FOLDER_MIME, "parentId": parent})
@@ -297,7 +297,7 @@ def placed(port: PlanStore, event: Event) -> list[str]:
     path, whatever its case (Drive's title search ignores case: plan 171), and whose parent (its parentId or parents,
     else the folder the call names) is the store folder or a folder already kept; it is kept under the asked name. Of
     two folders with one name and parent in an answer, the oldest (createdTime) is kept, so every session takes the
-    same one (plan 216); once kept, a name and parent keep their folder.
+    same one; once kept, a name and parent keep their folder.
 
     Args:
         port: the harness ledger.
@@ -317,7 +317,7 @@ def placed(port: PlanStore, event: Event) -> list[str]:
     named = PARENT_ASKED.search(json.dumps(event.input or {}, ensure_ascii=False))
     known = {root} | {str(r["text"]) for r in port.rows("SELECT text FROM pl_notes WHERE kind = ?", (FOLDER,))}
     news: dict[tuple[str, str], tuple[str, str]] = {}  # (name, parent): (createdTime, id)
-    count: dict[tuple[str, str], int] = {}  # how many folders of one name and parent the answer shows (plan 218)
+    count: dict[tuple[str, str], int] = {}  # how many folders of one name and parent the answer shows
     for entry in folder_entries(event.response):
         shown, parents = str(entry.get("title") or entry.get("name")), entry.get("parents")
         name = wanted.get(shown.lower(), "")  # the asked name, whatever the case Drive shows it in

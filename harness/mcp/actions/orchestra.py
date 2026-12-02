@@ -126,7 +126,7 @@ class Spawn(McpAction):
         paths or an open session to adopt, or the draft cannot be opened."""
         sid = session_of(ctx)
         own = in_force(ctx.ports["plans"], sid)
-        if other := mode.refusal(own, "spawn"):  # plan 195: a plan in mode own starts lanes, not sessions
+        if other := mode.refusal(own, "spawn"):  # a plan in mode own starts lanes, not sessions
             raise ActionError(other)
         limits = run_limits(own, ctx.ports["limits"]())
         plan, draft, card = room(ctx.ports["plans"], sid, args["name"], limits["children"])
@@ -299,7 +299,7 @@ def unread_skills(port: PlanStore, sid: str) -> str:
         The refusal naming each guide call; "" for a session that is no child, or when every skill is loaded.
     """
     role = child.role_of(port.ticket(sid))
-    if role is None or role.get("lane"):  # a lane's brief is its guide (plan 195)
+    if role is None or role.get("lane"):  # a lane's brief is its guide
         return ""
     repo = (role.get("unit") or {}).get("repo") or ""
     folder = (home.clone_of(repo) if repo else None) or top(os.getcwd())
@@ -332,7 +332,7 @@ class Take(McpAction):
 
             def first(repo: str) -> Optional[dict[str, Any]]:
                 return register.on_issue(port, sid, ctx.ports["github"])
-            root = lanes.folder_of(port, sid) or os.getcwd()  # a lane works in its own clone (plan 195)
+            root = lanes.folder_of(port, sid) or os.getcwd()  # a lane works in its own clone
             return (line + "\n" if line else "") + work.take(port, sid, root, first)
         return answered(CHILD_ERRORS + (register.RegisterError,), go)
 

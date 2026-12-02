@@ -9,7 +9,7 @@ names (P1-<title>). The hook reads each answer of the Drive tool search_files wh
 - each ledger copy it shows (a .db.xz or .db.gz whose short name starts plan-, parent-, child- or session-): a row of kind
   COPY (target its title, key its Drive id, text its parent's id);
 - for a search of the whole store newest first (store_wide), one row of kind NEWEST per answer, its copies in order as
-  text: sessions.resume reads which copy is newest, and whether the search is fresh (plan 212);
+  text: sessions.resume reads which copy is newest, and whether the search is fresh;
 - for the load listing (load_call, plan 229: every ledger copy of the store, page by page), one row of kind PAGE_NOTE per
   answer (text: its next page token, its copies and their bytes, whether it is a first page); the hook's line names the
   next page's call, or says the listing is done, and listing reads the newest listing whole.
@@ -31,17 +31,17 @@ from harness.utils.ledger.recorder import Recorder
 from harness.utils.shapes import PlanStore
 
 PLAN_FOLDER, COPY = "store.plan_folder", "store.copy"
-SEARCHED = "store.folder_searched"  # a plan folder whose copies a search showed newest first (plan 192)
+SEARCHED = "store.folder_searched"  # a plan folder whose copies a search showed newest first
 NEWEST = "store.newest_search"  # a newest-first search: target store, a folder id or index; its files in order (212, 214)
 INDEX_NAME = "sessions.csv"  # the sessions index at the store's top (utils/sessions/index.py, plan 214)
 IN_PARENTS = re.compile(r"'([^']+)' in parents")
 FOLDER_TITLE = re.compile(r"^P(\d+)-[a-z0-9-]*$")
 COPY_TITLE = re.compile(r"^(plan|parent|child|session)-[a-z-]+-\d{4}-\d{2}-\d{2}-\d{4}-\d+\.db\.(xz|gz)$")
-OLD = "store.old_copy"  # a copy named the long way, from before short names (plan 230): only a load reads it
+OLD = "store.old_copy"  # a copy named the long way, from before short names: only a load reads it
 OLD_TITLE = re.compile(r"^[0-9a-f]{8}-[0-9a-f-]{27}__.+\.db\.(gz|xz)$")
 SEARCH = "search_files"  # the Drive tool's search (mcp__<server>__search_files)
-SHOWN = 20  # folders the named search asks for, newest first: 100 made an answer too big for the hook (plan 189)
-PAGE_NOTE = "store.load_page"  # one answer of the load listing (plan 229)
+SHOWN = 20  # folders the named search asks for, newest first: 100 made an answer too big for the hook
+PAGE_NOTE = "store.load_page"  # one answer of the load listing
 LOAD_PAGE = 50  # copies a page of the load listing asks for: half of what was too big in plan 189
 LOAD_MARK = "title contains '.db.xz'"  # the words that make a store search the load listing
 FRESH_MS = 60 * 60 * 1000  # a listing older than this is listed again
@@ -90,7 +90,7 @@ def seen(port: PlanStore, event: Any) -> list[str]:
     folder = newest_first(event)
     if folder:
         found.append((SEARCHED, folder, folder, ""))
-    target = newest_target(event)  # plans 212 and 214: resume reads which copies (or index) are newest, and when
+    target = newest_target(event)  # resume reads which copies (or index) are newest, and when
     shown = ([{"id": str(e.get("id") or ""), "title": INDEX_NAME, "parent": str(e.get("parentId") or "")}
               for e in store.folder_entries(event.response) if str(e.get("title") or e.get("name") or "") == INDEX_NAME]
              if target == "index" else
@@ -339,7 +339,7 @@ def copies(port: PlanStore, old: bool = False) -> list[dict[str, str]]:
 
 def own_folders(port: PlanStore) -> set[str]:
     """The Drive ids of the store folders this ledger found or made for itself (store.FOLDER notes: text is the id),
-    its own plan folders among them; a plan folder not in it was another session's (plan 192).
+    its own plan folders among them; a plan folder not in it was another session's.
 
     Args:
         port: the ledger port.

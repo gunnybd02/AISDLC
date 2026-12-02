@@ -1,4 +1,4 @@
-"""Resume (plan 212): sessions.resume loads an old session's context from the store, so the user need not say it again.
+"""Resume: sessions.resume loads an old session's context from the store, so the user need not say it again.
 The harness cannot call Drive; each call answers the next move:
 1. no store-wide newest-first search read in the last FRESH_MS: the one search to make (search_call); the hook keeps
    the copies it shows, in order (storeplans.NEWEST);
@@ -9,7 +9,7 @@ The harness cannot call Drive; each call answers the next move:
 Every copy keeps that set whole (export.RESUME_SET), so one download is enough. With sid, the brief of that session
 when the ledger or the memory holds it; with turn, that turn's words and reply whole.
 
-With name (plan 214), no store-wide search: the newest sessions index (sessions.csv: its search and download, read by
+With name, no store-wide search: the newest sessions index (sessions.csv: its search and download, read by
 the hook) names the session's folder; one newest-first search of that folder; the download of its newest copy; the
 brief. Four Drive calls at most; an unknown name answers the names the index holds.
 
@@ -33,7 +33,7 @@ from harness.utils.shapes import PlanStore
 FRESH_MS = 10 * 60 * 1000  # a search read longer ago is searched again: the store may hold a newer copy
 SHOWN = 10  # copies the search asks for, newest first
 TURNS, CUT = 10, 2000  # turns the brief gives by default (at most export.WINDOW), and the characters of each text
-MOVE, BRIEF, END = "move", "brief", "end"  # the kinds of an answer (plan 220)
+MOVE, BRIEF, END = "move", "brief", "end"  # the kinds of an answer
 CHILD = "resume"  # the name an expected copy of a load is kept under (fetch.expect): follow.asked reads it
 
 
@@ -138,7 +138,7 @@ def ticket_of(cons: Sequence[sqlite3.Connection], sid: str) -> Optional[dict[str
 
 
 def work_lines(ticket: Optional[dict[str, Any]]) -> list[str]:
-    """Its open work, from its newest ticket: the plan in force, its step, how to take it over (plan 226), and its
+    """Its open work, from its newest ticket: the plan in force, its step, how to take it over, and its
     crew (children and lanes)."""
     plan = tickets.approved_plan(ticket)
     if not plan:
@@ -201,7 +201,7 @@ def whole_turn(cons: Sequence[sqlite3.Connection], sid: str, n: int) -> str:
 
 
 def again(name: str = "") -> str:
-    """The closing words of every move (plan 220): the harness names the next call itself (follow.py), and the model
+    """The closing words of every move: the harness names the next call itself (follow.py), and the model
     calls sessions.resume again only when it names none.
 
     Args:

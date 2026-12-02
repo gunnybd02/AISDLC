@@ -1,4 +1,4 @@
-"""orchestra.lane (plan 195): the parent's door to a lane, beside spawn. A plan in mode orchestra own runs each card as a
+"""orchestra.lane: the parent's door to a lane, beside spawn. A plan in mode orchestra own runs each card as a
 subagent of this session (utils/orchestra/lanes.py): lane opens the card's draft pull request (as spawn does), makes the
 lane's own clone at <work>/lanes/p<plan>-<name>, writes the lane's ticket and its crew entry (running from now, counted
 against the plan's lanes at once), and answers the Agent call to make: a short call whose prompt is a fill tag; the

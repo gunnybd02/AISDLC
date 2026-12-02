@@ -1,4 +1,4 @@
-"""Storestats (plan 229): the store part of a report, from what the hook kept of the store's answers and what the memory
+"""Storestats: the store part of a report, from what the hook kept of the store's answers and what the memory
 holds: the ledger copies by kind (session, plan, parent, child), how many the memory holds, how many are this session's
 own (its ledger holds their rows), how many are still missing, the folders they sit in, the bytes and copies of the
 newest listing, and the copies per day of their names (a copy's name holds its UTC day)."""
@@ -14,7 +14,7 @@ from harness.utils.shapes import PlanStore
 
 KINDS = ("session", "plan", "parent", "child")
 DAY = re.compile(r"-(\d{4}-\d{2}-\d{2})-\d{4}-\d+\.db\.")  # the UTC day in a copy's short name
-OLD_DAY = re.compile(r"__(\d{4})(\d{2})(\d{2})T\d{6}Z__")  # the UTC day in a copy named the long way (plan 230)
+OLD_DAY = re.compile(r"__(\d{4})(\d{2})(\d{2})T\d{6}Z__")  # the UTC day in a copy named the long way
 
 
 def day_of(title: str) -> str:

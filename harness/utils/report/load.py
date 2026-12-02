@@ -1,4 +1,4 @@
-"""Load (plan 229): the store's ledger copies come into the memory with only the Drive calls the harness names. Harness
+"""Load: the store's ledger copies come into the memory with only the Drive calls the harness names. Harness
 code cannot call Drive, so each answer names the next calls, and the hook does the rest:
 1. no fresh listing of the store (storeplans.listing, read within FRESH_MS): the first page of the listing search; the
    hook keeps each page's copies and names the next page's call (storeplans.seen), until it says the listing is done;

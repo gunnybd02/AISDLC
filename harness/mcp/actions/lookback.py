@@ -47,7 +47,7 @@ class Plan(McpAction):
         number, desk = which(args)
         port = ctx.ports["ledger"]
         found = story.find(port.path, plan=number or None, desk=desk)
-        if found:  # by number, also another session's plan of it in the store (plan 192)
+        if found:  # by number, also another session's plan of it in the store
             return "\n".join([story.tell(port.path, found)] + (story.others(port, number) if number else []))
         if desk:
             return f"Plan {desk} is in neither this ledger nor the memory: ask by its number to have its copy named."
@@ -127,7 +127,7 @@ class Trace(McpAction):
 
 
 class Built(McpAction):
-    """lookback.built: what was built, PR by PR, from GitHub's merged pull requests (plan 230)."""
+    """lookback.built: what was built, PR by PR, from GitHub's merged pull requests."""
     block, name, effect = "lookback", "built", READ
     summary = ("What was built, PR by PR, newest first, from GitHub's merged pull requests in one call: number, day, "
                "plan, title and the What changed part of each description (the handover from #412 on; handover.md "

@@ -196,7 +196,7 @@ def plan_lines(ledger: str | Path, f: Found) -> list[str]:
 
 def card_end(r: Reader, f: Found) -> str:
     """The end of a child's card plan, which never gets a delivered event: whose it is, when it handed back and when
-    it took its stop order, from its ticket (plan 189); "" when the plan is no child's card plan."""
+    it took its stop order, from its ticket; "" when the plan is no child's card plan."""
     rows = r.rows("SELECT body FROM pl_tickets WHERE sid = ? AND json_extract(body, '$.child.name') IS NOT NULL "
                   "ORDER BY at DESC LIMIT 1", (f.sid,))
     if not rows:
@@ -277,7 +277,7 @@ def copy_number(title: str) -> int:
 def folder_answer(port: PlanStore, number: int, fid: str, title: str) -> str:
     """What to do for one plan folder of the store: its close copy (named and expected); else, until its copies were
     searched newest first, that search (plan 192: copies kept from a search with no order may lack the close copy);
-    else its newest copy (plan 191); else that it holds no copy.
+    else its newest copy; else that it holds no copy.
 
     Args:
         port: the ledger port (its path, and the store's kept folders, copies and searches).

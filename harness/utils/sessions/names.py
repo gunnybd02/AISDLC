@@ -1,4 +1,4 @@
-"""Names (plan 214): a session's platform id, its app title and its own Drive folder's name, for the sessions index
+"""Names: a session's platform id, its app title and its own Drive folder's name, for the sessions index
 (utils/sessions/index.py) and its copies' folder (utils/ledger/layout.py).
 
 - The platform id comes from the environment: CLAUDE_CODE_REMOTE_SESSION_ID holds cse_<id> for the session session_<id>;

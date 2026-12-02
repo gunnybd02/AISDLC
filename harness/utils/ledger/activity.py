@@ -107,7 +107,7 @@ def prompt(con: sqlite3.Connection, sid: str, n: int, text: str) -> None:
 
 def from_others(text: str) -> bool:
     """Whether a prompt is not the user's own words: a system notification, a message another session sent, a
-    subagent's report or the host's worker-restart notice (plan 213).
+    subagent's report or the host's worker-restart notice.
 
     Args:
         text: the prompt as the hook got it.

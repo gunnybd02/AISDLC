@@ -35,7 +35,7 @@ PLANS = "rec_plans"
 LEDGER_NOTE = "store.ledger"  # utils/ledger/store.LEDGER: the note that names a copy's source ledger (slices keep it)
 
 
-WAIT = 60  # seconds a join waits for another join's write lock on the memory (plan 191)
+WAIT = 60  # seconds a join waits for another join's write lock on the memory
 
 
 def memory_of(ledger: str | Path) -> Path:
@@ -47,7 +47,7 @@ CREATE_COPIES = (f"CREATE TABLE {COPIES} (name TEXT, sha256 TEXT PRIMARY KEY, ro
                  "at INTEGER)")
 CREATE_PLAN_IDS = (f"CREATE TABLE IF NOT EXISTS {PLAN_IDS} (ledger TEXT, old INTEGER, new INTEGER, "
                    "PRIMARY KEY (ledger, old))")
-DRIVE = "mem_drive"  # the memory's own: the store copies it holds, by Drive id (plan 229)
+DRIVE = "mem_drive"  # the memory's own: the store copies it holds, by Drive id
 CREATE_DRIVE = f"CREATE TABLE IF NOT EXISTS {DRIVE} (file_id TEXT PRIMARY KEY, title TEXT, at INTEGER)"
 
 
@@ -137,7 +137,7 @@ def raised(memory: Path) -> None:
             work.execute(f"DROP TABLE IF EXISTS {PLAN_IDS}")
             drive = work.execute(f"SELECT file_id, title, at FROM {DRIVE}").fetchall() if work.execute(
                 "SELECT 1 FROM sqlite_master WHERE name = ?", (DRIVE,)).fetchone() else []
-            work.execute(f"DROP TABLE IF EXISTS {DRIVE}")  # the memory's own, as PLAN_IDS (plan 229)
+            work.execute(f"DROP TABLE IF EXISTS {DRIVE}")  # the memory's own, as PLAN_IDS
             if not 0 < version_of(work) < latest():
                 return
             from harness.utils.ledger.upgrade import upgrade
@@ -333,7 +333,7 @@ def one(con: sqlite3.Connection, path: Path, folder: Path) -> str:
         return f"{path.name}: refused, its schema is not the harness's (export it with the release in force)"
     con.execute("ATTACH DATABASE ? AS copy", (str(source),))
     try:
-        # The write lock first (plan 191): a join that read first and wrote later could hold a read lock while another
+        # The write lock first: a join that read first and wrote later could hold a read lock while another
         # waited to write, and SQLite then refuses one at once (database is locked); now joins at once take turns.
         con.execute("BEGIN IMMEDIATE")
         if con.execute(f"SELECT 1 FROM {COPIES} WHERE sha256 = ?", (sha,)).fetchone():

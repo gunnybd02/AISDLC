@@ -1,4 +1,4 @@
-"""Indexsync (plan 223): with the harness's own upload set up (utils/ledger/auto.py), the session list's moves are done by
+"""Indexsync: with the harness's own upload set up (utils/ledger/auto.py), the session list's moves are done by
 the harness with the upload script, not by the model. The script keeps one sessions.csv at the store's top and changes it
 in place under its lock (harness/ggdrive/upload.gs), so no new file is added and two sessions writing at once lose no
 row.
