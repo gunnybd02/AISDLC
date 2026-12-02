@@ -75,15 +75,7 @@ def seen(port: PlanStore, event: Any) -> list[str]:
     """
     if not under_store(event):
         return []
-    found, size = [], 0
-    for e in store.folder_entries(event.response):
-        title, fid = str(e.get("title") or e.get("name") or ""), str(e.get("id") or "")
-        parent = str(e.get("parentId") or "")
-        if FOLDER_TITLE.match(title) and e.get("mimeType") == store.FOLDER_MIME:
-            found.append((PLAN_FOLDER, title, fid, parent))
-        elif COPY_TITLE.match(title) or OLD_TITLE.match(title):
-            found.append((COPY if COPY_TITLE.match(title) else OLD, title, fid, parent))
-            size += int(str(e.get("fileSize") or 0)) if str(e.get("fileSize") or 0).isdigit() else 0
+    found, size = found_in(store.folder_entries(event.response))
     page = load_page(event, sum(1 for f in found if f[0] in (COPY, OLD)), size)
     if page:
         found.append((PAGE_NOTE, "load", str(getattr(event, "call", "") or uuid.uuid4().hex), json.dumps(page)))
@@ -98,18 +90,37 @@ def seen(port: PlanStore, event: Any) -> list[str]:
     if target and (shown or target == "index"):  # an index search that shows none says the store holds none yet
         found.append((NEWEST, target, str(getattr(event, "call", "") or uuid.uuid4().hex), json.dumps(shown)))
 
-    def write(con: sqlite3.Connection, rec: Any) -> list[tuple[str, str, str, str]]:
-        new = []
-        for kind, title, fid, parent in found:
-            if not con.execute("SELECT 1 FROM pl_notes WHERE kind = ? AND key = ?", (kind, fid)).fetchone():
-                store.note(con, kind, title, fid, parent, getattr(event, "session", ""), int(time.time() * 1000))
-                new.append((kind, title, fid, parent))
-        return new
-    new = port.write(write) if found else []
+    new = keep(port, found, getattr(event, "session", ""))
     folders, copies = sum(1 for n in new if n[0] == PLAN_FOLDER), sum(1 for n in new if n[0] == COPY)
     lines = [f"The store shows plan folders up to P{floor_of(port)}: a plan approved here takes a higher number "
              f"({folders} plan folders and {copies} ledger copies kept)."] if folders + copies else []
     return lines + (page_words(port) if page else [])
+
+
+def found_in(entries: list[dict[str, Any]]) -> tuple[list[tuple[str, str, str, str]], int]:
+    """The plan folders and ledger copies Drive entries show, as (kind, title, id, parent), and the copies' bytes."""
+    found, size = [], 0
+    for e in entries:
+        title, fid = str(e.get("title") or e.get("name") or ""), str(e.get("id") or "")
+        parent = str(e.get("parentId") or "")
+        if FOLDER_TITLE.match(title) and e.get("mimeType") == store.FOLDER_MIME:
+            found.append((PLAN_FOLDER, title, fid, parent))
+        elif COPY_TITLE.match(title) or OLD_TITLE.match(title):
+            found.append((COPY if COPY_TITLE.match(title) else OLD, title, fid, parent))
+            size += int(str(e.get("fileSize") or 0)) if str(e.get("fileSize") or 0).isdigit() else 0
+    return found, size
+
+
+def keep(port: PlanStore, found: list[tuple[str, str, str, str]], sid: str) -> list[tuple[str, str, str, str]]:
+    """Keep each (kind, title, id, parent) row not kept yet, once each; the rows that are new."""
+    def write(con: sqlite3.Connection, rec: Any) -> list[tuple[str, str, str, str]]:
+        new = []
+        for kind, title, fid, parent in found:
+            if not con.execute("SELECT 1 FROM pl_notes WHERE kind = ? AND key = ?", (kind, fid)).fetchone():
+                store.note(con, kind, title, fid, parent, sid, int(time.time() * 1000))
+                new.append((kind, title, fid, parent))
+        return new
+    return port.write(write) if found else []
 
 
 def load_call(token: str = "") -> str:
