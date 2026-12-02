@@ -12,20 +12,12 @@ from typing import TYPE_CHECKING, Optional, Protocol
 
 from harness.utils.contracts import (RULE_ACTIONS, Detector, Event, Finding, Port, Translator, Verdict, refused,
                                      waived)
-from harness.utils.git.asks import accepts
-from harness.utils.ledger import childcost, layout, store, storeplans
+from harness.assemble.engine import watchers
+from harness.utils.ledger import store
 from harness.utils.plan import stop
 from harness.utils.plan.files import allows, relative
-from harness.utils.plan.approval import approvals
-from harness.utils.plan.closing import close_answers, delivery
-from harness.utils.plan.life import accepts as drop_accepts
-from harness.utils.plan.ship import mr_accepts
-from harness.utils.forge import merges, sessions
-from harness.utils.gateway.release import accepts as release_accepts
-from harness.utils.orchestra import backlog, child, crew, doorbell, draft, lanes, orders, register, synced
-from harness.utils.orchestra.cleanup import removal_accepts
+from harness.utils.orchestra import child, lanes
 from harness.utils.plan.request import FORM_ONLY
-from harness.utils.sessions import follow, index, registry
 from harness.utils.shapes import Facts
 
 BOUND = ("GATE: this session is the child {name} of the delegated plan {plan}: call run('orchestra', 'take') first; "
@@ -182,37 +174,9 @@ class Act:
                 role = self.port.write(lambda con, rec: child.bind(con, event.session, text))
                 if role:
                     notes.append(BOUND.format(name=role["name"], plan=role["plan"]))
-            notes += doorbell.rung(self.port, event)  # a CI result woke a parent: the doorbell reads it
-            notes += orders.arrived(self.port, event)  # an order in a child's prompt
+            notes += watchers.run(watchers.PROMPT, self.port, event, facts)  # the prompt's watchers
         if event.kind == "PostToolUse":
-            notes += approvals(self.port, event.session, facts.get("answers") or {})
-            notes += accepts(self.port, facts.get("answers") or {})
-            notes += close_answers(self.port, event.session, facts.get("answers") or {})
-            notes += drop_accepts(self.port, facts.get("answers") or {})
-            notes += mr_accepts(self.port, facts.get("answers") or {})
-            notes += merges.accepts(self.port, facts.get("answers") or {})  # the user allows one merge
-            notes += merges.used(self.port, event)  # a merge ran: its pass is used
-            notes += sessions.accepts(self.port, facts.get("answers") or {})  # the user allows one costly session
-            notes += sessions.used(self.port, event)  # a session opened: its pass is used
-            notes += childcost.keep(self.port, event)  # a child's whole session as the platform records it
-            notes += registry.keep(self.port, event)  # the platform's answers about sessions: the registry
-            notes += crew.autostart(self.port, event)  # the child spawn's call opened runs from the answer
-            notes += orders.sent_seen(self.port, event)  # a parent sent a child its signed order
-            notes += orders.arrived(self.port, event)  # a child read its notifications: an order may be in them
-            notes += release_accepts(self.port, facts.get("answers") or {})
-            notes += removal_accepts(self.port, facts.get("answers") or {})  # a remove checklist the user ticked
-            notes += backlog.tidy_accepts(self.port, facts.get("answers") or {})  # a tidy form the user ticked
-            notes += synced.waiver_accepts(self.port, facts.get("answers") or {})  # a child closed without its copy
-            notes += synced.seen(self.port, event)  # a Drive answer shows copies of this session's orchestra run
-            notes += storeplans.seen(self.port, event)  # a store search shows plan folders and copies
-            notes += delivery(self.port, event.session, facts.get("git_commit"), facts.get("plan"))
-            notes += store.uploaded(self.port, event)  # a Drive tool answered with a copy of the ledger
-            notes += layout.placed(self.port, event)  # a Drive tool showed a folder of the project tree the harness asked for
-            notes += index.seen(self.port, event)  # the sessions index's next move, once
-            notes += follow.seen(self.port, event)  # a load's next move after a store search, once
-            notes += register.ticket_seen(self.port, event)  # a child's ticket, checked now and not kept
-            notes += draft.watch_seen(self.port, event)  # the parent watches a child's draft pull request
-            notes += doorbell.rung(self.port, event)  # a GitHub notification read: the doorbell reads the CI result
+            notes += watchers.run(watchers.AFTER, self.port, event, facts)  # the watchers, in their order
             from harness.assemble.engine.cli_live import after_merge  # cli_live imports build, which imports this
             notes += after_merge(Path(self.port.path).parent.parent, event)  # the harness's main merged: put it in force
             plan = facts.get("plan")
