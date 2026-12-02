@@ -19,7 +19,7 @@ PINNED = {
     "maint.grant": READ, "maint.status": READ,
     "plan.plan_present": WRITE, "plan.plan_status": READ, "plan.plan_revise": WRITE, "plan.plan_show": READ,
     "plan.plan_drop": WRITE,
-    "plan.merge": WRITE,
+    "plan.merge": WRITE, "plan.takeover": WRITE,  # s2.takeover.action (plan 226)
     "plan.step_done": WRITE, "plan.step_skip": WRITE, "plan.plan_close": READ, "plan.test_add": WRITE,
     "plan.undo": WRITE,
     "verify.run": WRITE,
