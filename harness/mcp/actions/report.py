@@ -1,6 +1,8 @@
 """report: the pages the harness writes from its own data, with no model. mr_cost is the one call for the MR cost page of a
 time range: it reads the rows (utils/ledger/costrange.py), fills the template (utils/report/page.py), writes the page and
-its data, and answers the totals and the calls that publish it."""
+its data, and answers the totals and the calls that publish it. A project report is two (plan 229): load names the Drive
+calls that bring the store's copies into the memory (utils/report/load.py); analyze writes the project page and its data
+(utils/report/project.py) and answers the core results and the publish calls."""
 from __future__ import annotations
 
 import json
@@ -17,9 +19,10 @@ from harness.utils.ledger.db import LedgerError
 from harness.utils.plan.home import origin_of
 from harness.utils.git.facts import top
 from harness.utils.orchestra import stories
-from harness.utils.report import page, repostats, toolstats
+from harness.utils.report import load, page, project, repostats, storestats, toolstats
 
-ACTIONS = [("report.mr_cost", "MrCost"), ("report.children", "Children"), ("report.analyze", "Analyze")]
+ACTIONS = [("report.mr_cost", "MrCost"), ("report.children", "Children"), ("report.analyze", "Analyze"),
+           ("report.load", "Load")]
 NAME = "mr_cost"
 
 
@@ -170,25 +173,45 @@ class Children(McpAction):
         return head + publish_calls(path, data["title"], str(args.get("slug") or ""))
 
 
-class Analyze(McpAction):
-    """report.analyze: every number of a report in one call (plan 227): the history and the tool calls."""
-    block, name, effect = "report", "analyze", WRITE
-    summary = ("Every number of a report in one call, with no plan: from main's merges (repo: a clone, else the harness's "
-               "own; branch, default main) the files and commits per PR and per plan, the file roles, the most touched "
-               "files and the median per week; from the ledger and the memory (load the Drive copies first) the tool "
-               "calls per session, tool and day with refused and asked counts. skipPlans, skipPrs and skipPaths leave "
-               "live tests and probes out. A shallow clone is deepened first; one JSON is written into "
-               ".harness-export/report/ of into")
-    args_schema = {"type": "object", "properties": {
-        "repo": {"type": "string"}, "branch": {"type": "string"}, "skipPlans": {"type": "array"},
-        "skipPrs": {"type": "array"}, "skipPaths": {"type": "array"}, "into": {"type": "string"},
-        "sessions": {"type": "integer"}}, "required": []}
+class Load(McpAction):
+    """report.load: the store's ledger copies into the memory, the first step of a project report (plan 229)."""
+    block, name, effect = "report", "load", WRITE
+    summary = ("Load the Drive store's ledger copies into the memory, the first step of a project report, with no plan: "
+               "each answer names the next Google Drive calls, first the listing search (the hook names each next page), "
+               "then up to 25 downloads of the copies the memory lacks (the hook joins each); call it again until it says "
+               "every copy is loaded. This session's own copies are left out: its ledger holds their rows")
+    args_schema = {"type": "object", "properties": {}, "required": []}
     needs = ("ledger",)
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Read the history (utils/report/repostats.py) and the tool calls (utils/report/toolstats.py), write both as one
-        JSON and answer them as tables. ActionError for a repo that is no clone, an into that is no folder, a skip that
-        is no number, or a history that cannot be read."""
+        """The next calls of the load (utils/report/load.py). ActionError when the store's folder is not set."""
+        try:
+            return "\n".join(load.step(ctx.ports["ledger"]))
+        except load.LoadError as e:
+            raise ActionError(str(e)) from e
+
+
+class Analyze(McpAction):
+    """report.analyze: a project report in one call (plans 227, 229): the page, its data and the core results."""
+    block, name, effect = "report", "analyze", WRITE
+    summary = ("A project report in one call, with no plan, after report load: from main's merges (repo: a clone, else "
+               "the harness's own; branch, default main) the files and commits per PR and per plan, the file roles, the "
+               "most touched files and the median per week; from the ledger and the memory the tool calls per session, "
+               "tool and day with refused and asked counts; the store's copies. Live test files and PRs left with none "
+               "are left out by themselves; skipPlans, skipPrs and skipPaths leave more out. Writes the page "
+               "project.html and its data beside it into .harness-export/report/ of into and answers the core results "
+               "and the publish calls (slug: the artifact to update)")
+    args_schema = {"type": "object", "properties": {
+        "repo": {"type": "string"}, "branch": {"type": "string"}, "skipPlans": {"type": "array"},
+        "skipPrs": {"type": "array"}, "skipPaths": {"type": "array"}, "into": {"type": "string"},
+        "sessions": {"type": "integer"}, "slug": {"type": "string"}}, "required": []}
+    needs = ("ledger",)
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Read the history (utils/report/repostats.py), the tool calls (utils/report/toolstats.py) and the store
+        (utils/report/storestats.py), write the project page and its data (utils/report/project.py) and answer the
+        core results, what was left out and the publish calls. ActionError for a repo that is no clone, an into that is
+        no folder, a skip that is no number, or a history that cannot be read."""
         port = ctx.ports["ledger"]
         repo = top(str(args["repo"])) if args.get("repo") else top(str(port.path))
         if not repo:
@@ -207,10 +230,18 @@ class Analyze(McpAction):
         except ValueError as e:
             raise ActionError(str(e)) from e
         tools = toolstats.analyze(port, int(args.get("sessions") or toolstats.TOP))
-        folder = into / ".harness-export" / "report"
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / "analyze.json"
-        path.write_text(json.dumps({"repo": repo, "branch": branch, "history": history, "tools": tools}, indent=1),
-                        encoding="utf-8")
-        return "\n".join([f"## History of {branch} in {repo}", *repostats.text(history), "", "## Tool calls",
-                          *toolstats.text(tools), "", f"All of it as JSON: {path}"])
+        store = storestats.analyze(port)
+        made = time.strftime("%Y-%m-%d %H:%M", time.gmtime())
+        data = project.collect(repo, branch, made, history, tools, store)
+        try:
+            path = page.write("project", data, into)
+        except page.PageError as e:
+            raise ActionError(str(e)) from e
+        return "\n".join(
+            [f"## Core results ({branch} of {repo}, {made} UTC)"]
+            + [f"- {t['label']}: {t['value']} ({t['note']})" for t in data["tiles"]]
+            + ([f"Note: {history['note']}."] if history["note"] else [])
+            + ["", data["left_out"], data["store_line"],
+               f"Page written to {path}, its data (every number, the parts whole) to {path.with_suffix('.json')}.",
+               publish_calls(path, project.TITLE, str(args.get("slug") or "")),
+               "Then tell the user the core results in their language, and give the page's link."])
