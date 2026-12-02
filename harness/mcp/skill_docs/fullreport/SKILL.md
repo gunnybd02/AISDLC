@@ -8,6 +8,12 @@ nothing by hand, keep no scratch file: the numbers come from `report analyze`, t
 
 ## 1. Load the store
 `run("report", "load", {})`. Each answer names the next calls: make them exactly as given.
+
+With the harness's own upload set up (the store skill), the store script does the work: the first call lists the store
+and joins up to 25 copies itself, with no Drive call by you. Call it again while it says copies are left. When the
+script cannot list or read, the answer starts with why and goes on with the Drive calls below.
+
+Without the script:
 1. The first answer is one Google Drive `search_files` call: the listing of every ledger copy under the store, 50 a page.
    The hook keeps each page, and its line after the answer names the next page's call: make it, page after page, until
    the line says the listing is done.
@@ -24,8 +30,7 @@ nothing by hand, keep no scratch file: the numbers come from `report analyze`, t
 | A listing older than an hour | Read again from its first page. |
 | No store folder set | Refused: there is no store to load from. |
 
-A new session's memory starts empty, so it loads every copy of the store, 25 a message. A Google script that loads them
-all in one call is a later plan.
+A new session's memory starts empty, so it loads every copy of the store, 25 a call.
 
 ## 2. Analyze
 `run("report", "analyze", {})`. It reads main's merges (a shallow clone is deepened first), the ledger with the memory,
