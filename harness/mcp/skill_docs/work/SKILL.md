@@ -1,6 +1,7 @@
 ---
 name: work
 description: Start here in every session - the whole workflow under the harness in one file, gather context, write and present a plan, the approval form, build each step, tests, verify, step_done, commit, push, merge request, close the plan.
+core: true
 ---
 # Work
 Read this first in every session. The harness judges each tool call; work passes only through an approved plan. This
@@ -12,6 +13,11 @@ is the whole way, from the request to the closed plan.
 | `find(query, mode?)` | the skills and tool blocks that fit some words |
 | `guide(name, mode)` | read a skill (`mode: "skills"`) or the actions of a block (`mode: "mcp"`) |
 | `run(block, action, args)` | run one action |
+
+Four skills are core: `work`, `refused`, `store` and `harness-dev`. Claude Code lists them in every session (the
+install and each session start copy them from the release into `~/.claude/skills`; a copy edited by hand is
+written over). Load one with the Skill tool or `/work`; that counts as read, as `guide` does. The other skills
+(one kind of job each) are found with `find` and read with `guide`.
 
 With the MCP server they are `mcp__harness__find`, `mcp__harness__guide`, `mcp__harness__run`. Without it, the same
 from the shell (`<core>` is the path the session-start message names):

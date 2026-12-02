@@ -35,7 +35,7 @@ def git_repo(test, files):
 
 def run(script, stdin="", args=(), env=None, cwd=None):
     """Run an entry script with the given stdin (environment changes, folder); return (exit code, stdout, stderr)."""
-    full = {**os.environ, **(env or {})}
+    full = {**os.environ, "HARNESS_SKILLS_DIR": "off", **(env or {})}  # never write the real ~/.claude/skills
     p = subprocess.run([sys.executable, str(script), *args], input=stdin.encode("utf-8"), capture_output=True,
                        timeout=60, env=full, cwd=cwd)
     return p.returncode, p.stdout.decode("utf-8"), p.stderr.decode("utf-8", "replace")

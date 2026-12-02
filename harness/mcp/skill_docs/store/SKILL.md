@@ -1,6 +1,7 @@
 ---
 name: store
 description: Keep the session's ledger database safe on Google Drive - when to export and upload a copy (after a push, when a plan closes, when the end of a turn is held), run ledger export and the Drive tool create_file, store_status, which session and when a copy is from, never change or trash a stored file.
+core: true
 ---
 # Store
 A cloud machine's ledger is lost with the machine. Whole copies of it go to the user's Google Drive folder, the

@@ -1,5 +1,6 @@
 """Skills: the library of skills, one folder each with a SKILL.md that starts with a frontmatter of name and
-description; the name is the folder's. Claude Code does not list it; find and guide serve it. A skill names what it
+description; the name is the folder's. find and guide serve it; a core one (core: true) is also
+copied to the user's Claude Code skills (utils/maint/skillcopy.py), which Claude Code lists. A skill names what it
 uses as the model calls it: run("block", "action", ...), guide("block", "mcp"), guide("skill", "skills"); stale() names
 each that is not there, so a skill does not outlive the thing it teaches."""
 from __future__ import annotations
