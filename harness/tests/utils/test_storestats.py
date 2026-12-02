@@ -38,7 +38,7 @@ class StoreStatsTest(unittest.TestCase):
                                              json.dumps({"files": files}), call="q1"))
         join.keep_drive(self.port.path, "c2", "c2")
         found = storestats.analyze(self.port)
-        self.assertEqual(found["kinds"], {"session": 2, "plan": 1, "parent": 0, "child": 1})
+        self.assertEqual(found["kinds"], {"session": 2, "plan": 1, "parent": 0, "child": 1, "old": 0})
         self.assertEqual((found["copies"], found["loaded"], found["own"], found["missing"], found["folders"]),
                          (4, 1, 1, 2, 4))
         self.assertEqual((found["listed"], found["bytes"], found["first"], found["last"]), (4, 3500, "2026-11-30",
@@ -47,6 +47,20 @@ class StoreStatsTest(unittest.TestCase):
         self.assertEqual(storestats.text(found), [
             "Store: 4 ledger copies (2 session, 1 plan, 1 child) in 4 folders, 0.0 MB listed, 2026-11-30 to 2026-12-02; "
             "in the memory 1, this session's own 1, missing 2."])
+
+    def test_s3_store_old_copies_are_counted_with_their_day(self):
+        """s3.store.old-copies (plan 230): a copy named the long way (before short names) is counted as old, its day
+        read from its long name, and is missing until it is loaded."""
+        old = copy("330e9430-888c-5a3d-888b-9df46a0b1e0c__9f6eee-064__20261121T094559Z__plan-close__c300e36__s3f1.db.gz",
+                   "o1", "fdb", 2598522)
+        with mock.patch.dict(os.environ, {store.ENV: ROOT}):
+            args = json.loads(storeplans.load_call().split(" ", 1)[1])
+            storeplans.seen(self.port, Event("PostToolUse", "mcp__Google_Drive__search_files", args, "s1", "/w",
+                                             json.dumps({"files": [old]}), call="q1"))
+        found = storestats.analyze(self.port)
+        self.assertEqual((found["copies"], found["kinds"]["old"], found["missing"], found["first"]),
+                         (1, 1, 1, "2026-11-21"))
+        self.assertIn("(1 old)", storestats.text(found)[0])
 
 
 if __name__ == "__main__":

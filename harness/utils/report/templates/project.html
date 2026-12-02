@@ -30,6 +30,8 @@ code { font-size: 13px; overflow-wrap: anywhere; }
 .track { background: var(--tint); border-radius: 4px; height: 12px; }
 .fill { background: var(--bar); border-radius: 4px; height: 12px; }
 .fill.two { background: var(--bar2); }
+.bars { display: grid; gap: 3px; }
+.bars .track, .bars .fill { height: 8px; }
 </style></head><body><main>
 <h1>{{title}}</h1>
 <p class="meta">{{repo}}, branch {{branch}}. Made {{made}} UTC. {{note}}</p>
@@ -44,7 +46,7 @@ code { font-size: 13px; overflow-wrap: anywhere; }
 <!--end per-->
 </tbody></table></div>
 <div class="panel"><p class="quiet">File roles: share of file touches (dark) and of code features (light)</p>
-<!--each roles--><div class="row"><span>{{name}}</span><div class="track"><div class="fill" style="width:{{int:touches}}%"></div><div class="fill two" style="width:{{int:features}}%"></div></div><span class="quiet">{{int:touches}}% / {{int:features}}%</span></div>
+<!--each roles--><div class="row"><span>{{name}}</span><div class="bars"><div class="track"><div class="fill" style="width:{{int:touches}}%"></div></div><div class="track"><div class="fill two" style="width:{{int:features}}%"></div></div></div><span class="quiet">{{int:touches}}% / {{int:features}}%</span></div>
 <!--end roles-->
 </div>
 </div>

@@ -4,7 +4,8 @@ code cannot call Drive, so each answer names the next calls, and the hook does t
    hook keeps each page's copies and names the next page's call (storeplans.seen), until it says the listing is done;
 2. listed: up to BATCH downloads of the copies the memory lacks (join.drive_ids), each expected (fetch.expect), so the
    hook joins each download into the memory and keeps its Drive id; this session's own session and plan copies are
-   left out, its ledger holds their rows; a child's copy is always loaded, it is another ledger's;
+   left out, its ledger holds their rows; a child's copy is always loaded, it is another ledger's, and so is a copy
+   named the long way from before short names (plan 230: the join takes each row once);
 3. none left: done, with the counts, and analyze named.
 A copy whose join failed keeps no Drive id, so the next call names it again."""
 from __future__ import annotations
@@ -73,7 +74,7 @@ def step(port: PlanStore) -> list[str]:
     listed = storeplans.listing(port, int(time.time() * 1000) - storeplans.FRESH_MS)
     if listed is None or listed["next"]:
         return search_words(listed["next"] if listed else "")
-    kept, have, own = storeplans.copies(port), join.drive_ids(port.path), own_copies(port)
+    kept, have, own = storeplans.copies(port, old=True), join.drive_ids(port.path), own_copies(port)
     left = [c for c in kept if c["id"] not in have and c["id"] not in own]
     if not left:
         return [f"Loaded: the memory holds every copy the store showed ({len(kept) - len(own)} copies; {len(own)} of "

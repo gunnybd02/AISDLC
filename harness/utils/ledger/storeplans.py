@@ -37,6 +37,8 @@ INDEX_NAME = "sessions.csv"  # the sessions index at the store's top (utils/sess
 IN_PARENTS = re.compile(r"'([^']+)' in parents")
 FOLDER_TITLE = re.compile(r"^P(\d+)-[a-z0-9-]*$")
 COPY_TITLE = re.compile(r"^(plan|parent|child|session)-[a-z-]+-\d{4}-\d{2}-\d{2}-\d{4}-\d+\.db\.(xz|gz)$")
+OLD = "store.old_copy"  # a copy named the long way, from before short names (plan 230): only a load reads it
+OLD_TITLE = re.compile(r"^[0-9a-f]{8}-[0-9a-f-]{27}__.+\.db\.(gz|xz)$")
 SEARCH = "search_files"  # the Drive tool's search (mcp__<server>__search_files)
 SHOWN = 20  # folders the named search asks for, newest first: 100 made an answer too big for the hook (plan 189)
 PAGE_NOTE = "store.load_page"  # one answer of the load listing (plan 229)
@@ -79,10 +81,10 @@ def seen(port: PlanStore, event: Any) -> list[str]:
         parent = str(e.get("parentId") or "")
         if FOLDER_TITLE.match(title) and e.get("mimeType") == store.FOLDER_MIME:
             found.append((PLAN_FOLDER, title, fid, parent))
-        elif COPY_TITLE.match(title):
-            found.append((COPY, title, fid, parent))
+        elif COPY_TITLE.match(title) or OLD_TITLE.match(title):
+            found.append((COPY if COPY_TITLE.match(title) else OLD, title, fid, parent))
             size += int(str(e.get("fileSize") or 0)) if str(e.get("fileSize") or 0).isdigit() else 0
-    page = load_page(event, sum(1 for f in found if f[0] == COPY), size)
+    page = load_page(event, sum(1 for f in found if f[0] in (COPY, OLD)), size)
     if page:
         found.append((PAGE_NOTE, "load", str(getattr(event, "call", "") or uuid.uuid4().hex), json.dumps(page)))
     folder = newest_first(event)
@@ -326,10 +328,13 @@ def search_call() -> str:
     return f"search_files {json.dumps({'query': query, 'orderBy': 'modifiedTime desc', 'pageSize': SHOWN, 'excludeContentSnippets': True})}"
 
 
-def copies(port: PlanStore) -> list[dict[str, str]]:
-    """The ledger copies kept from the store's answers: [{id, title, parent}], oldest kept first."""
+def copies(port: PlanStore, old: bool = False) -> list[dict[str, str]]:
+    """The ledger copies kept from the store's answers: [{id, title, parent}], oldest kept first; with old, the copies
+    named the long way (OLD, plan 230) too, after the others."""
+    kinds = (COPY, OLD) if old else (COPY, COPY)
     return [{"id": r["key"], "title": r["target"], "parent": r["text"]}
-            for r in port.rows("SELECT key, target, text FROM pl_notes WHERE kind = ? ORDER BY at, rowid", (COPY,))]
+            for r in port.rows("SELECT key, target, text FROM pl_notes WHERE kind IN (?, ?) "
+                               "ORDER BY kind = ?, at, rowid", (*kinds, OLD))]
 
 
 def own_folders(port: PlanStore) -> set[str]:
