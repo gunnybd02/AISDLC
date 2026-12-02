@@ -18,7 +18,7 @@ harness/            the code (a release is a copy of it)
   assemble/         engine/ (connects the blocks) and pipelines/ (which gears run)
   utils/            shared code with no policy: contracts, ledger/, plan/, shell/, git/, gateway/, maint/
   nets/             the rules of the tree, run by the doctor
-  tests/            tests/<block>/test_<module>.py, plus nets/ and e2e/
+  tests/            tests/<block>/test_<module>.py, plus nets/, e2e/ and features/ (a feature across blocks)
 .claude/            the home
   settings.json     the hooks of this repository (call the anchor)
   project/          the behaviour registry
@@ -55,7 +55,9 @@ the other modes it asks the user. The hook (`entry/hook.py`, standard library on
 shapes of `utils/ledger/mask.py` for the trace while the guards are off; `tests/utils/test_grant.py` keeps them equal.
 
 ## 3. Build
-Write the test first: `harness/tests/<block>/test_<module>.py`, named after the module it tests.
+Write the test first: `harness/tests/<block>/test_<module>.py`, named after the module it tests; a feature that spans
+blocks is tested whole in `harness/tests/features/test_<feature>.py`. Test what the code does, not the sentences of a
+doc (the `doctext` net).
 
 Every function says what it takes and gives (the `hints` net): a type hint on each parameter and return, and a
 docstring. One line is the default; add `Args:`, `Returns:` and `Raises:` only when a parameter, the result or an error
@@ -110,6 +112,13 @@ the pull request's What changed part keeps it. Name the data with `utils/shapes.
 2. One kind of work per file, whole, top to bottom; 300 lines at most. Write calls as the model makes them; the
    doctor refuses a skill that names an action, a block or a skill that is not there.
 
+**A watcher** (the hook reads a form's answers or a tool's answer after the call): a function in `utils/`, and one
+row `(function, shape)` in `assemble/engine/watchers.py` (`PROMPT` or `AFTER`, in the order they run); never a line
+in the runner.
+
+**A one-use pass** (the user's Allow to one form, used by one run): `utils/ledger/passes.py` (`grant`, `free`,
+`take`, `use`), never its SQL again. A query two modules need gets one owner (the `sql` net).
+
 **Other**: a shell door for the user is in `assemble/engine/cli_wire.py` and its `cli_*.py` files; code two blocks
 share goes to `utils/`, with no policy in it.
 
@@ -124,6 +133,8 @@ From the repository root: `python3 -m unittest discover -s harness/tests -t .` p
 | `imports` | `hooks`, `gear`, `mcp` import only themselves and `utils`; `utils` imports no block; `assemble` connects; `entry` imports only `assemble`, inside `main()` |
 | `size` | a `.py` file has at most 400 lines of code (docstrings not counted) and 700 in all, a `.md` file at most 300 |
 | `history` | plan-number notes in the source stay at or under the net's budget, which only goes down |
+| `sql` | SQL texts written in two or more source files stay at or under the net's budget, which only goes down |
+| `doctext` | tests that check the wording of a doc or skill stay at or under the net's budget, which only goes down |
 | `verdict` | the verdict words appear only in `gear/decide/arbiter.py` and `utils/contracts.py` |
 | `bridges`, `entry` | no file only passes names on; an entry script imports only the standard library at load time |
 | `hints` | every parameter and return has a type hint; every function and method a docstring |
