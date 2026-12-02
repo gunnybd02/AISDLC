@@ -1,18 +1,27 @@
 ---
 name: lookback
-description: Look back at what was done - a plan's story, why a line of code is here (trace a commit to its plan), a plan's notes and reviews, what a plan cost; reads the ledger and the memory, and names the Drive copy of a plan in neither.
+description: Look back at what was done - what was built PR by PR (the handover, from merged pull requests), a plan's story, why a line of code is here (trace a commit to its plan), a plan's notes and reviews, what a plan cost; reads the ledger, the memory and GitHub, and names the Drive copy of a plan in neither.
 ---
 # Look-back
 The ledger records every step of every plan by itself. Look-back reads it back in plain answers, with no SQL, no plan
-and no form (`lookback-design.md`, plan 187; built in plan 188). Its four actions only read: each answer is short text
+and no form (`lookback-design.md`, plan 187; built in plan 188). Its actions only read: each answer is short text
 and says where its facts came from (the ledger, the memory, the clone's history, GitHub).
 
 | Question | Call |
 |---|---|
+| What was built? | `run("lookback", "built", {"since": 412})`, or `{"last": 10}`, or `{"repo": "owner/name"}` |
 | What did plan N do? | `run("lookback", "plan", {"plan": 185})`, or `{"id": "pd-mx2n7y3m-cb7058"}` |
 | Why is this code here? | `run("lookback", "trace", {"sha": "f46f4c9"})`, or `{"path": "harness/x.py", "line": 12}` |
 | What did we learn? | `run("lookback", "notes", {"plan": 186})` |
 | What did it cost? | `run("lookback", "cost", {"plan": 186})` |
+
+## built: what was built, PR by PR (plan 230)
+The handover. GitHub's merged pull requests, newest first, in one call: each one's number, the day it merged, its plan
+(from its branch, else its title), its title and the part of its description under `## What changed` (else its first
+lines). `since` is the lowest PR number told, `last` how many (20 by default), `repo` an owner/name or a URL (the
+harness's own by default). `.claude/docs/handover.md` holds the history up to #411 and no longer grows; from #412 on,
+each pull request's own description is the record, so write it with a `## What changed` part. A GitHub that cannot be
+read is said in the answer.
 
 ## A plan's name
 Each session's ledger numbers its plans from 1, so a number is that ledger's. A plan's desk id

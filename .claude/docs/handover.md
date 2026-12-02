@@ -1,5 +1,9 @@
 # Handover: where the harness stands, and what comes next
 
+**Frozen at #411 (plan 230).** This file no longer grows and no feature edits it. What was built from #412 on is each
+merged pull request's own description: `run("lookback", "built", {"since": 412})` tells them, newest first, in one call
+(number, day, plan, title and the What changed part). The rows below stay as the history up to #411.
+
 Written at the end of a long session (it ran out of machine time) for the session that continues the work. A new
 session cannot read the old chat; it reads this file. The frame of every plan is `docs/map.md`. Details not here are in `docs/architecture.md`,
 `docs/live-test.md`, `docs/migration-map.md`, and, slowly, in the old chat (session `session_01EXL6xY5uGx26YMuQyXbhjh`).

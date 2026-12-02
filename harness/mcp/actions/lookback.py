@@ -6,19 +6,22 @@ hook joins that download into the memory.
 - plan {plan | id}: one plan's story (utils/ledger/story.py).
 - trace {sha | path, line, repo?}: a commit, or the commit of a file's line, led to its plan (utils/ledger/trace.py).
 - notes {plan | id}: a plan's notes by kind and its reviews (utils/ledger/plannotes.py).
-- cost {plan | id}: a plan's cost at list prices, parent and children (utils/ledger/plancost.py)."""
+- cost {plan | id}: a plan's cost at list prices, parent and children (utils/ledger/plancost.py).
+- built {since?, last?, repo?}: what was built, PR by PR, from GitHub's merged pull requests (utils/git/built.py,
+  plan 230): the record that handover.md was before #412."""
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
 from harness.utils.contracts import READ, ActionContext, ActionError, McpAction
-from harness.utils.git.github import repo_of
+from harness.utils.git import built
+from harness.utils.git.github import GitHubError, repo_of
 from harness.utils.ledger import plancost, plannotes, story, trace
 from harness.utils.plan import home
 
 ACTIONS = [("lookback.plan", "Plan"), ("lookback.trace", "Trace"), ("lookback.notes", "Notes"),
-           ("lookback.cost", "Cost")]
+           ("lookback.cost", "Cost"), ("lookback.built", "Built")]
 PLAN = {"type": "integer", "description": "a plan number (as its store folder P<n>- and branches name it)"}
 DESK = {"type": "string", "description": "a desk id, pd-<time>-<6 hex>: one plan of any session"}
 
@@ -121,3 +124,38 @@ class Trace(McpAction):
         origin = home.origin_of(clone)
         return trace.trace(ledger, clone, sha=sha, path=path, line=line if path else 0, github=ctx.ports["github"],
                            slug=repo_of(origin) if origin else "")
+
+
+class Built(McpAction):
+    """lookback.built: what was built, PR by PR, from GitHub's merged pull requests (plan 230)."""
+    block, name, effect = "lookback", "built", READ
+    summary = ("What was built, PR by PR, newest first, from GitHub's merged pull requests in one call: number, day, "
+               "plan, title and the What changed part of each description (the handover from #412 on; handover.md "
+               "holds the older ones). since: the lowest PR number; last: how many (default 20); repo: owner/name or a "
+               "URL, else the harness's own")
+    args_schema = {"type": "object", "properties": {
+        "since": {"type": "integer"}, "last": {"type": "integer"},
+        "repo": {"type": "string", "description": "owner/name or the repository's URL; the harness by default"}},
+        "required": []}
+    needs = ("ledger", "github")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """The merged pull requests told, or why GitHub could not be read (said, not raised). ActionError for a repo
+        that names no GitHub repository, or a since or last that is no number."""
+        given = str(args.get("repo") or "").strip()
+        try:
+            since, last = int(args.get("since") or 0), int(args.get("last") or built.LAST)
+        except (TypeError, ValueError) as e:
+            raise ActionError("since and last are numbers: a PR number and a count") from e
+        try:
+            slug = given if given and "://" not in given else repo_of(
+                given or home.origin_of(clone_for(ctx.ports["ledger"].path, "")) or "")
+        except GitHubError as e:
+            raise ActionError(f"repo is owner/name or a GitHub URL: {e}") from e
+        if slug.count("/") != 1:
+            raise ActionError(f"repo is owner/name or a GitHub URL; {given} names none")
+        try:
+            return "\n".join(built.built(ctx.ports["github"], slug, since, last))
+        except GitHubError as e:
+            return f"GitHub could not be read for {slug} ({e}): what was built before #{built.FROZEN + 1} is in " \
+                   ".claude/docs/handover.md."

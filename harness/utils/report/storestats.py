@@ -14,6 +14,14 @@ from harness.utils.shapes import PlanStore
 
 KINDS = ("session", "plan", "parent", "child")
 DAY = re.compile(r"-(\d{4}-\d{2}-\d{2})-\d{4}-\d+\.db\.")  # the UTC day in a copy's short name
+OLD_DAY = re.compile(r"__(\d{4})(\d{2})(\d{2})T\d{6}Z__")  # the UTC day in a copy named the long way (plan 230)
+
+
+def day_of(title: str) -> str:
+    """The UTC day a copy's name holds, short or long way: 2026-12-02; "" for none."""
+    if m := DAY.search(title):
+        return m.group(1)
+    return "-".join(m.groups()) if (m := OLD_DAY.search(title)) else ""
 
 
 def analyze(port: PlanStore) -> dict[str, Any]:
@@ -24,15 +32,17 @@ def analyze(port: PlanStore) -> dict[str, Any]:
 
     Returns:
         {copies, kinds, loaded, own, missing, folders, listed, bytes, first, last, days}: kinds counts each kind of
-        KINDS; listed and bytes are the newest listing's (0 with none); first and last are days ("" with no copy);
-        days is {day: copies} in order.
+        KINDS and "old", the copies named the long way; listed and bytes are the newest listing's (0 with none); first
+        and last are days ("" with no copy); days is {day: copies} in order.
     """
-    kept = storeplans.copies(port)
+    kept = storeplans.copies(port, old=True)
     have, own = join.drive_ids(port.path), own_copies(port)
     listed = storeplans.listing(port, 0) or {"files": 0, "bytes": 0}
-    days = Counter(m.group(1) for c in kept if (m := DAY.search(c["title"])))
+    days = Counter(d for c in kept if (d := day_of(c["title"])))
     loaded = sum(1 for c in kept if c["id"] in have)
-    return {"copies": len(kept), "kinds": {k: sum(1 for c in kept if c["title"].startswith(k + "-")) for k in KINDS},
+    kinds = {k: sum(1 for c in kept if c["title"].startswith(k + "-")) for k in KINDS}
+    kinds["old"] = len(kept) - sum(kinds.values())
+    return {"copies": len(kept), "kinds": kinds,
             "loaded": loaded, "own": len(own),
             "missing": sum(1 for c in kept if c["id"] not in have and c["id"] not in own),
             "folders": len({c["parent"] for c in kept}), "listed": int(listed["files"]), "bytes": int(listed["bytes"]),

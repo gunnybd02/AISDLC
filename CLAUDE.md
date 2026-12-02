@@ -34,6 +34,7 @@ plans, guards, proves and remembers, so the user can trust what was done.
 ## Where to look
 
 - `.claude/docs/map.md`: the four parts (Sessions, Plan, DB, MCP server) and what comes next.
-- `.claude/docs/handover.md`: what was built, PR by PR.
+- What was built, PR by PR: `run('lookback', 'built', {})` reads each merged pull request's own description (newest
+  first). `.claude/docs/handover.md` holds the history up to #411 and no longer grows: never add a row to it.
 - `.claude/docs/13-cloud-foundation.md`: the structure rules and how they are kept.
 - The user's specs (03, 04, 05, 12, 13) are the source of truth.

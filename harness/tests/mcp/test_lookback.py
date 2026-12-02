@@ -20,6 +20,28 @@ class LookbackPlanTest(StoryBase):
         with self.assertRaisesRegex(ActionError, "name the plan"):
             lookback.Plan().run(self.ctx(), {})
 
+    def test_s2_lookback_built_action_answers_in_one_read_call_and_says_an_unreadable_github(self):
+        """s2.lookback.built-action (plan 230): run lookback built is a read action that answers the merged PRs in one
+        call; a GitHub that cannot be read is said, not raised; a repo that is no GitHub one and a since that is no
+        number are refused."""
+        from harness.tests.utils.test_built import FakeGitHub, pr
+        from harness.utils.git.github import GitHubError
+
+        def broken(*args):
+            raise GitHubError("gh answered 502")
+        self.assertEqual(lookback.Built.effect, READ)
+        ctx = ActionContext({"ledger": self.port, "github": FakeGitHub([pr(411)])})
+        answer = lookback.Built().run(ctx, {"repo": "o/r", "since": 400})
+        self.assertIn("### #411 (2026-12-02, plan 229): Project report", answer)
+        url = lookback.Built().run(ctx, {"repo": "https://github.com/o/r.git"})
+        self.assertIn("What was built in o/r", url)
+        said = lookback.Built().run(ActionContext({"ledger": self.port, "github": broken}), {"repo": "o/r"})
+        self.assertIn("GitHub could not be read for o/r (gh answered 502)", said)
+        with self.assertRaisesRegex(ActionError, "repo is owner/name or a GitHub URL"):
+            lookback.Built().run(ctx, {"repo": "https://gitlab.com/o/r"})
+        with self.assertRaisesRegex(ActionError, "since and last are numbers"):
+            lookback.Built().run(ctx, {"repo": "o/r", "since": "x"})
+
 
 if __name__ == "__main__":
     unittest.main()

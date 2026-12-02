@@ -1,6 +1,7 @@
 """The doctor door harness/entry/doctor.py calls: every problem of the tree, and the report of them."""
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path
@@ -10,8 +11,10 @@ from harness.assemble.engine.build import CLAUDE_DIR, build_runner, code_of, ite
 from harness.assemble.engine.loader import Loader
 from harness.assemble.engine.pipeline import PipelineBook
 from harness.assemble.engine.ports import SERVER_PORTS
-from harness.utils.contracts import EFFECTS, McpAction
+from harness.utils.contracts import EFFECTS, WRITE, McpAction
 from harness.utils.ledger.db import compare_real
+
+ACTION_CODE = "action."  # the code of a write action's allow row: action.<block>.<name> (gear/rules/actions.json)
 
 
 def doctor(claude_dir: str | Path = CLAUDE_DIR) -> list[str]:
@@ -56,8 +59,9 @@ def pipelines(claude_dir: Path) -> list[str]:
 
 
 def built(claude_dir: Path) -> list[str]:
-    """What fails when the tree is put together: a ref that does not load, the build, the skill library (a skill
-    that does not read, or names an action, a block or a skill that is not there).
+    """What fails when the tree is put together: a ref that does not load, an action file, a write action and its
+    allow row (rule_problems), the build, the skill library (a skill that does not read, or names an action, a block
+    or a skill that is not there).
 
     Args:
         claude_dir: the home, the .claude folder.
@@ -65,7 +69,7 @@ def built(claude_dir: Path) -> list[str]:
     Returns:
         One line per problem; the build is tried only when every ref and action file loads.
     """
-    out, items, actions = [], items_of(claude_dir), []
+    out, items, actions, every = [], items_of(claude_dir), [], []
     for item in items.values():
         try:
             Loader.resolve(item)
@@ -76,8 +80,11 @@ def built(claude_dir: Path) -> list[str]:
             entries = Loader.actions(action_file)
             out += [f"actions {action_file.module}: {p}" for p in action_problems(entries)]
             actions += [f"{block}.{name}" for block, name, _ in entries]
+            every += entries
         except Exception as e:
             out.append(f"actions {action_file.module} do not load ({type(e).__name__}: {e})")
+    if not out:
+        out += rule_problems(code_of(claude_dir), every)
     if out:
         return out
     try:
@@ -142,6 +149,32 @@ def report(problems: list[str]) -> str:
         "ERROR <problem>" lines and "<n> errors".
     """
     return "\n".join([f"ERROR {p}" for p in problems] + [f"{len(problems)} errors"])
+
+
+def rule_problems(code_dir: Path, entries: list[tuple[str, str, Any]], rules_dir: Path | None = None) -> list[str]:
+    """What is wrong between the actions and their rule rows (plan 230, in place of a pinned list): a write action with
+    no row of its code is only ever asked, and a row for an action that is not a write one (gone, renamed, or made a
+    read by mistake) is stale. What a row decides stays the gate's own (the arbiter's): this only checks that each side
+    has the other.
+
+    Args:
+        code_dir: the code's root.
+        entries: (block, name, class) of every action (Loader.actions).
+        rules_dir: the rules folder; None for the tree's own (harness/gear/rules), its files read as data.
+
+    Returns:
+        One line per problem; a rules file that does not read is the build's to report.
+    """
+    codes = set()
+    for path in sorted(Path(rules_dir or Path(code_dir) / "harness" / "gear" / "rules").glob("*.json")):
+        try:
+            codes |= {str(r.get("code") or "") for r in json.loads(path.read_text(encoding="utf-8")).get("rules", [])}
+        except (OSError, ValueError, AttributeError):
+            continue
+    writes = {f"{b}.{n}" for b, n, cls in entries if getattr(cls, "effect", "") == WRITE}
+    rows = {c[len(ACTION_CODE):] for c in codes if c.startswith(ACTION_CODE)}
+    return ([f"write action {a} has no allow row {ACTION_CODE}{a} in gear/rules" for a in sorted(writes - rows)]
+            + [f"rule {ACTION_CODE}{a} names no write action" for a in sorted(rows - writes)])
 
 
 def action_problems(entries: list[tuple[str, str, Any]]) -> list[str]:

@@ -226,7 +226,8 @@ A block is only the prefix of an action's name. Each file of `mcp/actions/` hold
 tree. Each class is a `McpAction` (`utils/contracts.py`): `block`, `name`, `summary`, `args_schema` (a JSON schema),
 `needs` and `effect` (`read` or `write`); it gets an `ActionContext` and raises `ActionError`. The ports are
 `ACTION_PORTS` and `SERVER_PORTS` (`engine/ports.py`, built in `engine/wire_mcp.py`); the doctor checks each action
-against its entry, its effect and its ports, and `harness/tests/mcp/test_action_registry.py` pins the list.
+against its entry, its effect and its ports, and each write action against its rule row (`checks.rule_problems`, plan
+230: a write action with no row, or a row naming no write action, is an error; no pinned list is kept by hand).
 
 `run` (`mcp/tools/run.py`): an unknown action, arguments that do not fit `args_schema`, or a port the server lacks is an
 error before anything runs; the action gets only the ports in `needs`. A `write` is judged first: the judge port runs

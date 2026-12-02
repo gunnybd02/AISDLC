@@ -77,6 +77,20 @@ class LoadTest(unittest.TestCase):
             with self.assertRaisesRegex(load.LoadError, "no store to load from"):
                 load.step(self.port)
 
+    def test_s3_store_old_copies_a_load_page_keeps_them_apart_and_load_names_their_downloads(self):
+        """s3.store.old-copies (plan 230): 9 copies named the long way were never loaded. A load page keeps them as old
+        copies (counted in the listing, apart from the short-named ones other code reads), and load names their
+        downloads after the others."""
+        name = "330e9430-888c-5a3d-888b-9df46a0b1e0c__9f6eee-064__20261121T094559Z__plan-close__c300e36__s3f1.db.gz"
+        new = copy("child-stop-2026-12-01-0250-2.db.xz", "c2", "fkid")
+        said = self.page("q1", [copy(name, "o1", "fdb"), new])
+        self.assertIn("Store listing done: 2 copies in 1 page(s).", "\n".join(said))
+        self.assertEqual([c["id"] for c in storeplans.copies(self.port)], ["c2"])
+        self.assertEqual([c["id"] for c in storeplans.copies(self.port, old=True)], ["c2", "o1"])
+        downloads = load.step(self.port)[1:]
+        self.assertEqual(downloads, ['download_file_content {"fileId": "c2"} (child-stop-2026-12-01-0250-2.db.xz)',
+                                     f'download_file_content {{"fileId": "o1"}} ({name})'])
+
 
 if __name__ == "__main__":
     unittest.main()

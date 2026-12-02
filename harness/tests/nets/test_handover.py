@@ -265,5 +265,25 @@ class HandoverTest(unittest.TestCase):
         for part in ("more report tools, each one data function beside its owner and one template",):
             self.assertIn(part, section)
 
+    def test_s4_docs_handover_frozen_the_last_row_is_411_and_the_docs_name_lookback_built(self):
+        """s4.docs.handover-frozen (plan 230): handover.md was edited in 88% of features. It stops at #411: its top says
+        so and names lookback.built; no row comes after #411; CLAUDE.md and the harness-dev and lookback skills name
+        lookback.built, and no skill asks for a pinned list."""
+        import re
+        from harness.mcp.skills.library import Skills
+        text = read_handover()
+        rows = [int(n) for n in re.findall(r"^\| #(\d+) \|", text, re.M)]
+        self.assertEqual(max(rows), 411)
+        top = " ".join(text[:text.index("## The model the user works by")].split())
+        self.assertIn("**Frozen at #411 (plan 230).** This file no longer grows", top)
+        self.assertIn('run("lookback", "built", {"since": 412})', top)
+        self.assertIn("run('lookback', 'built', {})", (CODE_DIR / "CLAUDE.md").read_text(encoding="utf-8"))
+        lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
+        for name in ("harness-dev", "lookback"):
+            self.assertIn('run("lookback", "built"', lib.get(name).text)
+        for skill in lib.all():
+            self.assertNotIn("PINNED", skill.text, skill.name)
+
+
 if __name__ == "__main__":
     unittest.main()

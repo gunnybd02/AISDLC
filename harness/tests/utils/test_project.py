@@ -62,6 +62,14 @@ class ProjectTest(unittest.TestCase):
         self.assertIn("<h2>Drive store</h2>", empty)
         self.assertNotIn("{{", empty)
 
+    def test_s3_report_role_bars_each_bar_of_a_role_row_in_its_own_track(self):
+        """s3.report.role-bars (plan 230): the second bar of a role row spilled below its row on the live page; each
+        bar now sits in its own track, the two stacked in one row."""
+        html = page.render("project", project.collect("/r", "main", "now", HISTORY, TOOLS, STORE))
+        self.assertIn('<span>core</span><div class="bars"><div class="track"><div class="fill" style="width:30%"></div>'
+                      '</div><div class="track"><div class="fill two" style="width:90%"></div></div></div>', html)
+        self.assertNotIn('style="width:30%"></div><div class="fill two"', html)
+
 
 if __name__ == "__main__":
     unittest.main()
