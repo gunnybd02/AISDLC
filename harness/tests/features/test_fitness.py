@@ -81,7 +81,7 @@ class FitnessTest(unittest.TestCase):
         data = json.loads(floor.read_text(encoding="utf-8"))
         floor.write_text(json.dumps({**data, "detectors": data["detectors"] + ["fit"]}, indent=2), encoding="utf-8")
         row = {"finding": "fit.flagged", "verdict": "refuse", "why": "The fitness test refuses fit-me.",
-               "test": "harness/tests/assemble/test_fitness.py#test_a_new_detector_touches_at_most_four_files"}
+               "test": "harness/tests/features/test_fitness.py#test_a_new_detector_touches_at_most_four_files"}
         (home / "harness/gear/rules/fit.json").write_text(json.dumps({"rules": [row]}), encoding="utf-8")
         touched = changed(before, snapshot(home))
         self.assertLessEqual(len(touched), 4, touched)

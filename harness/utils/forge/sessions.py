@@ -13,10 +13,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import time
 from typing import Any
 
 from harness.utils.shapes import PlanStore
+from harness.utils.ledger import passes
 
 TOOL = "__create_session"  # the cloud tool that opens a session, whatever its server is named
 DEFAULT_MODEL = "claude-sonnet-5-5"  # the model every session opens on unless the user allows another
@@ -115,8 +115,7 @@ def keep_pass(port: PlanStore, code: str) -> None:
         port: the ledger port.
         code: the call's code (call_code).
     """
-    port.write(lambda con, rec: con.execute("INSERT OR REPLACE INTO pl_asks (sid, key, at, used) VALUES ('', ?, ?, 0)",
-                                            (code, int(time.time() * 1000))))
+    port.write(lambda con, rec: passes.grant(con, code))
 
 
 def plan_pass(port: PlanStore, given: Any) -> str:
@@ -154,5 +153,5 @@ def used(port: PlanStore, event: Any) -> list[str]:
     if not OPENED.search(text or ""):
         return []
     code = call_code(event.input)
-    port.write(lambda con, rec: con.execute("UPDATE pl_asks SET used = 1 WHERE sid = '' AND key = ?", (code,)))
+    port.write(lambda con, rec: passes.use(con, code))
     return []

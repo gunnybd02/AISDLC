@@ -14,6 +14,7 @@ from typing import Optional
 
 from harness.utils.git.asks import take
 from harness.utils.shapes import PlanStore, Revision
+from harness.utils.ledger import passes
 
 DEAD_AFTER = 6 * 3600 * 1000  # a session the hook has not seen for 6 hours no longer runs
 ALLOW_LABEL, NO_LABEL = "Allow", "Deny"
@@ -153,7 +154,6 @@ def accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
         m = DROP_RE.match(str(q))
         if m and str(label).strip() == ALLOW_LABEL:
             key = "plans-drop:" + ",".join(sorted(x.strip() for x in m["plans"].split(",")))
-            port.write(lambda con, rec, key=key: con.execute(
-                "INSERT OR REPLACE INTO pl_asks (sid, key, at, used) VALUES ('', ?, ?, 0)", (key, int(time.time() * 1000))))
+            port.write(lambda con, rec, key=key: passes.grant(con, key))
             notes.append(ACCEPTED.format(plans=m["plans"]))
     return notes

@@ -9,12 +9,12 @@ import os
 import re
 import shutil
 import tempfile
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Optional
 
 from harness.utils.shapes import PlanStore
+from harness.utils.ledger import passes
 
 CODE = ("harness",)
 
@@ -258,8 +258,6 @@ def accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
     for q, label in (answers or {}).items():
         m = QUESTION.match(str(q))
         if m and str(label).strip() == ALLOW_LABEL:
-            port.write(lambda con, rec, sha=m["sha"]: con.execute(
-                "INSERT OR REPLACE INTO pl_asks (sid, key, at, used) VALUES ('', ?, ?, 0)",
-                (f"live-publish:{sha}", int(time.time() * 1000))))
+            port.write(lambda con, rec, sha=m["sha"]: passes.grant(con, f"live-publish:{sha}"))
             notes.append(f"GATE: the user allows publishing release {m['sha']}; run live publish again, once.")
     return notes

@@ -35,6 +35,7 @@ from harness.utils.plan.stop import is_code
 from harness.utils.plan import tickets
 from harness.utils.plan.tickets import DELIVER
 from harness.utils.shapes import ApprovedPlan, CommitJudge, GitJudge, PlanStore, Ticket
+from harness.utils.ledger import passes
 
 ALLOW_LABEL, NO_LABEL = "Allow", "Deny"
 MR_HEAD = "Open MR"
@@ -352,8 +353,7 @@ def mr_accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
     for q, label in (answers or {}).items():
         m = MR_RE.match(str(q))
         if m and str(label).strip() == ALLOW_LABEL:
-            port.write(lambda con, rec, code=m["code"]: con.execute(
-                "INSERT OR REPLACE INTO pl_asks (sid, key, at, used) VALUES ('', ?, ?, 0)", (code, int(time.time() * 1000))))
+            port.write(lambda con, rec, code=m["code"]: passes.grant(con, code))
             notes.append(f"GATE: the user confirms the merge request [{m['code']}]; run mr_open again, once.")
     return notes
 

@@ -20,6 +20,7 @@ from harness.utils.orchestra.review import ReviewError, child_of, set_entry
 from harness.utils.plan import tickets
 from harness.utils.sessions import cloud, registry
 from harness.utils.shapes import PlanStore, Ticket
+from harness.utils.ledger import passes
 
 if TYPE_CHECKING:
     from harness.utils.ledger.recorder import Recorder
@@ -124,9 +125,7 @@ def removal_accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
         picked = [n.strip() for n in str(label).split(",")]
         names = [] if KEEP in picked else [n for n in picked if re.match(r"^[a-z0-9][a-z0-9-]{0,39}$", n)]
         for name in names:
-            port.write(lambda con, rec, key=f"{m['code']}:{name}": con.execute(
-                "INSERT OR REPLACE INTO pl_asks (sid, key, at, used) VALUES ('', ?, ?, 0)",
-                (key, int(time.time() * 1000))))
+            port.write(lambda con, rec, key=f"{m['code']}:{name}": passes.grant(con, key))
         notes.append(f"GATE: the user ticked {', '.join(names) or 'no child'} to remove [{m['code']}]; run "
                      "run('orchestra', 'remove', {}) again, once.")
     return notes
@@ -160,10 +159,10 @@ def remove(port: PlanStore, sid: str, folder: str = "") -> str:
 
     def take(con: sqlite3.Connection, rec: Recorder) -> tuple[list[str], list[str]]:
         ticked = [n for n, k in keys.items()
-                  if con.execute("SELECT 1 FROM pl_asks WHERE sid = '' AND key = ? AND used = 0", (k,)).fetchone()]
+                  if passes.free(con, k)]
         ready = [n for n in ticked if not waiting.get(n)]
         for n in ready:
-            con.execute("UPDATE pl_asks SET used = 1 WHERE sid = '' AND key = ?", (keys[n],))
+            passes.use(con, keys[n])
         return ticked, ready
     ticked, ready = port.write(take)
     if ticked and not ready:

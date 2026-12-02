@@ -2,10 +2,9 @@
 answers one form, and closes only the groups the user ticked; a plan open here, a person's issue, a pull request, a
 draft touched in the last day and a ready pull request are left alone."""
 import calendar
-import inspect
 import unittest
 
-from harness.assemble.engine import runner
+from harness.assemble.engine import watchers
 from harness.utils.orchestra import backlog
 from harness.tests.utils.test_review import Scenario
 
@@ -75,7 +74,7 @@ class BacklogTest(Scenario):
         self.assertNotIn("Closed", backlog.run(self.port, "s1", hub, ["o/r"], NOW))  # a tick is used once
         self.assertEqual(len(hub.closed), 2)
         self.assertIn("name the repositories", backlog.run(self.port, "s1", hub, ["not a slug"], NOW))
-        self.assertIn("backlog.tidy_accepts", inspect.getsource(runner))  # the hook keeps the ticks
+        self.assertIn((backlog.tidy_accepts, watchers.ANSWERS), watchers.AFTER)  # the hook keeps the ticks
 
 
 if __name__ == "__main__":

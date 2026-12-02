@@ -16,12 +16,15 @@ purpose, and what is still open. Checked on 2026-11-17 by reading the code and r
 | A broken harness blocks only a tool call (PreToolUse, or no event name); every other event goes on with the failure on stderr | Yes; an answer to a form it could not keep is told to the model | `entry/hook.py`, `tests/e2e/test_hook.py` |
 | A gear that raises becomes a verdict, never a crash | Yes: `gear.fault` refuses before a tool call, `gear.fault_after` allows after it; another gear's refusal still stands | `assemble/engine/runner.py`, `gear/rules/base.json` |
 | A pipeline stands alone: no `extends`; the engine puts the floor (base) under a plan's pipelines, which only add gears. A repo of the plan names its pipeline (`repos.<name>.pipeline`, shown in form 1); a plan runs the floor plus the pipelines of its services | Yes | `assemble/engine/pipeline.py` refuses `extends`; `select.py` adds the floor; the doctor reads every pipeline file and names unknown gears; a repo naming a pipeline with no file is refused when the runner is built |
-| Adding a detector takes at most four files and never the runner or the arbiter; an action takes one | Yes, proven through a copied tree's own hook and MCP server | `tests/assemble/test_fitness.py` |
+| Adding a detector takes at most four files and never the runner or the arbiter; an action takes one | Yes, proven through a copied tree's own hook and MCP server | `tests/features/test_fitness.py` |
 | Block declaration files only declare (`ITEMS`, `ACTIONS` literals) | Yes | the loader, in the doctor |
 | Every file sits where the layout list allows | Yes | layout net |
 | No bridge modules | Yes | bridges net |
 | At most 400 lines of Python code (docstrings not counted) and 700 in all, 300 of Markdown | Yes | size net |
 | No history in code: plan-number notes in the source only go down | Yes | history net (its budget) |
+| One owner per query: SQL texts copied across files only go down (the one-use pass has `utils/ledger/passes.py`) | Yes | sql net (its budget) |
+| Tests check behaviour, not doc wording: tests that check a doc's sentences only go down | Yes | doctext net (its budget) |
+| The hook's watchers are declared once, in their order; the runner calls none by hand | Yes | `assemble/engine/watchers.py`, `tests/assemble/test_watchers.py` |
 | Verdict words only in the arbiter and contracts | Yes | verdict net |
 | No `project.json` (`system.md`, decided 2026-11-18): the plan names its repos, the repository its protection | Yes: no code reads one; the file itself goes once a release without readers is in force | `tests/nets/test_nets.py` NoConfigTest |
 | Entries thin; a broken harness still answers | Yes: an entry imports only the standard library at load and catches everything | entry net |

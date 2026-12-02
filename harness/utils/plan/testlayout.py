@@ -1,15 +1,14 @@
 """The layout of the harness tests, with one owner: a test sits in harness/tests/<block>/ and is named after a module of
 that block, tests/<block>/test_<module>.py tests harness/<block>/**/<module>.py. tests/nets/ tests the nets, tests/e2e/
-runs the entries. The layout net (tests/nets/test_tests_layout.py) checks the files on disk with problems(); plan_present
-and plan_revise check a plan's card tests with it (mcp/actions/plan.py, layout_check)."""
+runs the entries, tests/features/ holds the test of a feature that spans blocks, named for the feature. The layout net
+(tests/nets/test_tests_layout.py) checks the files on disk with problems(); plan_present and plan_revise check a plan's
+card tests with it (mcp/actions/plan.py, layout_check)."""
 from pathlib import Path
 from typing import Iterable
 
 TESTS = "harness/tests/"
 BLOCKS = ("hooks", "gear", "mcp", "assemble", "utils")
-OTHERS = ("nets", "e2e")
-NAMED = {"mcp/test_action_registry.py",  # the registry pin, by the name docs/mcp.md gives it
-         "assemble/test_fitness.py"}  # the cost of adding a gear or an action (spec 13 section 6)
+OTHERS = ("nets", "e2e", "features")  # features: a test of a feature that spans blocks, named for the feature
 
 
 def problems(root: str | Path, tests: Iterable[str], planned: Iterable[str] = ()) -> list[str]:
@@ -41,7 +40,7 @@ def problems(root: str | Path, tests: Iterable[str], planned: Iterable[str] = ()
             out.append(f"{path}: a test sits right in tests/<block>/")
             continue
         folder, module = parts[0], name[len("test_"):-len(".py")]
-        if folder in OTHERS or rel in NAMED:
+        if folder in OTHERS:
             continue
         if folder not in BLOCKS:
             out.append(f"{path}: {folder} is no block ({', '.join(BLOCKS + OTHERS)})")

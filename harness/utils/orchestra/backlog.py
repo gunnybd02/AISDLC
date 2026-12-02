@@ -20,6 +20,7 @@ from harness.utils.orchestra import tidy
 from harness.utils.orchestra.issues import ISSUE_OPEN
 from harness.utils.plan import tickets
 from harness.utils.shapes import PlanStore
+from harness.utils.ledger import passes
 
 QUESTION = re.compile(r"^Close the old harness issues and drafts of (?P<repos>[^\[\]]+) \[(?P<code>t[0-9a-f]{12})\]\?$")
 TITLE = re.compile(r"^\[p(?P<plan>\d+)\] (?P<name>[a-z0-9][a-z0-9-]{0,39}): ")
@@ -136,8 +137,7 @@ def tidy_accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
         chosen = [] if KEEP in picked else [g for g, words in GROUPS.items()
                                              if any(p.startswith(words + " (") for p in picked)]
         for group in chosen:
-            port.write(lambda con, rec, key=f"{m['code']}:{group}": con.execute(
-                "INSERT OR REPLACE INTO pl_asks (sid, key, at, used) VALUES ('', ?, ?, 0)", (key, int(time.time() * 1000))))
+            port.write(lambda con, rec, key=f"{m['code']}:{group}": passes.grant(con, key))
         notes.append(f"GATE: the user ticked {', '.join(GROUPS[g] for g in chosen) or 'nothing'} to close "
                      f"[{m['code']}]; run('orchestra', 'tidy', {{repos}}) again, once.")
     return notes
@@ -165,11 +165,7 @@ def run(port: PlanStore, sid: str, github: Callable[..., Any], repos: list[str],
         code, groups = row["key"], json.loads(row["text"] or "{}")
 
         def take(con: Any, rec: Any) -> list[str]:
-            ticked = [g for g in GROUPS if con.execute("SELECT 1 FROM pl_asks WHERE sid = '' AND key = ? AND used = 0",
-                                                       (f"{code}:{g}",)).fetchone()]
-            for g in ticked:
-                con.execute("UPDATE pl_asks SET used = 1 WHERE sid = '' AND key = ?", (f"{code}:{g}",))
-            return ticked
+            return [g for g in GROUPS if passes.take(con, f"{code}:{g}")]
         ticked = port.write(take)
         if ticked:
             lines = []

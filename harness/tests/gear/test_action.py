@@ -5,7 +5,7 @@ from harness.gear.decide.arbiter import Decide
 from harness.gear.translate.action import Actions
 from harness.utils.contracts import Event
 from harness.tests import CODE_DIR
-from harness.tests.mcp.test_action_registry import entries
+from harness.tests.features.test_action_registry import entries
 
 
 JUDGE = Decide.load(CODE_DIR)
