@@ -108,15 +108,18 @@ def done(kept: list[dict[str, str]], own: set[str]) -> str:
 
 
 def scripted(port: PlanStore) -> list[str]:
-    """Steps 1 and 2 through the user's store script: list when no fresh listing is kept, then read and join up to
-    BATCH copies the memory lacks.
+    """Steps 1 and 2 through the user's store script: when no fresh listing is kept, list and stop (a listing takes up
+    to minutes); else read and join up to BATCH copies the memory lacks.
 
     Raises:
         storescript.ScriptError: the script could not list, or read none of the copies it was asked for.
     """
     listed = storeplans.listing(port, int(time.time() * 1000) - storeplans.FRESH_MS)
     if listed is None or listed["next"]:
-        storescript.listing(port, "")
+        shown, new = storescript.listing(port, "")
+        left = len(missing(port)[1])
+        return [f"Listed through the store script: {shown} copies ({new} not known before), {left} the memory lacks. "
+                + ("Make this load call again: it reads them." if left else "Make this load call again.")]
     kept, left, own = missing(port)
     if not left:
         return [done(kept, own)]

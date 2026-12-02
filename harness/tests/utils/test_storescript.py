@@ -115,5 +115,32 @@ class StoreScriptTest(unittest.TestCase):
         self.assertEqual(storescript.fetch(self.port, [{"id": "fileaaaa000001", "title": COPY_A}], budget_s=-1), [])
 
 
+class SlowListTest(unittest.TestCase):
+    def test_s1_storescript_slow_list_waits_longer_than_an_upload(self):
+        """s1.storescript.slow-list: a script that answers its listing after longer than an upload may wait is still
+        read; an upload keeps its own, shorter wait and gives up."""
+        import inspect
+        import time
+        from harness.tests.utils.test_auto import ROOT as STORE
+        port = LedgerPort(tree(self, {}))
+        port.touch_session("s1")
+        endpoint = Endpoint(self)
+
+        def late(body):
+            time.sleep(1.0)
+            return {"ok": True, "files": [{"id": "fileaaaa000001", "title": COPY_A, "mimeType": "application/x-xz",
+                                           "fileSize": "10", "parentId": "planfolder00001"}]}
+        endpoint.reply = late
+        self.assertEqual(inspect.signature(auto.send).parameters["timeout"].default, auto.TIMEOUT)
+        self.assertGreater(storescript.LIST_WAIT, 104)  # the real store took 104 s
+        self.assertGreater(storescript.COPY_WAIT, auto.TIMEOUT)
+        with mock.patch.dict(os.environ, {store.ENV: STORE, auto.URL_ENV: endpoint.url, auto.KEY_ENV: "the-word"}):
+            with mock.patch.object(storescript, "LIST_WAIT", 5):
+                self.assertEqual(storescript.listing(port, "s1"), (1, 1))
+            with mock.patch.object(auto, "post", return_value=b'{"ok": true}') as post:
+                auto.send({"name": "x"})  # an upload: its own, shorter wait
+            self.assertEqual(post.call_args.args[3], auto.TIMEOUT)
+
+
 if __name__ == "__main__":
     unittest.main()

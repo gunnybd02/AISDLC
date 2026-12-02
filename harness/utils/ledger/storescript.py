@@ -16,6 +16,8 @@ from harness.utils.ledger.join import join, keep_drive, took
 from harness.utils.shapes import PlanStore
 
 COPY_MOST = 64 << 20  # bytes of one copy's answer that are read: a copy in base64 and its JSON
+LIST_WAIT = 300  # seconds a store listing may take: 505 copies under 133 plan folders took 104 s
+COPY_WAIT = 120  # seconds one copy read may take
 
 
 class ScriptError(Exception):
@@ -37,7 +39,7 @@ def listing(port: PlanStore, sid: str) -> tuple[int, int]:
         ScriptError: the script did not answer a listing.
     """
     try:
-        answer = auto.send({"action": "list"})
+        answer = auto.send({"action": "list"}, timeout=LIST_WAIT)
     except auto.AutoError as e:
         raise ScriptError(str(e)) from e
     files = answer.get("files")
@@ -69,7 +71,7 @@ def fetch(port: PlanStore, items: list[dict[str, str]], budget_s: float = 60.0) 
             break
         title = item.get("title", "")
         try:
-            answer = auto.send({"action": "get", "id": item["id"]}, COPY_MOST)
+            answer = auto.send({"action": "get", "id": item["id"]}, COPY_MOST, timeout=COPY_WAIT)
             data = base64.b64decode(str(answer.get("content") or ""), validate=True)
         except (auto.AutoError, ValueError) as e:
             lines.append(f"{title}: not read ({e})")
