@@ -9,7 +9,10 @@ names (P1-<title>). The hook reads each answer of the Drive tool search_files wh
 - each ledger copy it shows (a .db.xz or .db.gz whose short name starts plan-, parent-, child- or session-): a row of kind
   COPY (target its title, key its Drive id, text its parent's id);
 - for a search of the whole store newest first (store_wide), one row of kind NEWEST per answer, its copies in order as
-  text: sessions.resume reads which copy is newest, and whether the search is fresh (plan 212).
+  text: sessions.resume reads which copy is newest, and whether the search is fresh (plan 212);
+- for the load listing (load_call, plan 229: every ledger copy of the store, page by page), one row of kind PAGE_NOTE per
+  answer (text: its next page token, its copies and their bytes, whether it is a first page); the hook's line names the
+  next page's call, or says the listing is done, and listing reads the newest listing whole.
 A plan the form approves takes the next number after the highest the ledger or the store holds (carry_on, called by
 utils/plan/opening.py), so numbers carry on from the store; a child's grant plan keeps the ledger's own count. The desk
 id (pd-<time>-<random>) stays the key that never clashes: two sessions planning at once may still take one number.
@@ -36,6 +39,10 @@ FOLDER_TITLE = re.compile(r"^P(\d+)-[a-z0-9-]*$")
 COPY_TITLE = re.compile(r"^(plan|parent|child|session)-[a-z-]+-\d{4}-\d{2}-\d{2}-\d{4}-\d+\.db\.(xz|gz)$")
 SEARCH = "search_files"  # the Drive tool's search (mcp__<server>__search_files)
 SHOWN = 20  # folders the named search asks for, newest first: 100 made an answer too big for the hook (plan 189)
+PAGE_NOTE = "store.load_page"  # one answer of the load listing (plan 229)
+LOAD_PAGE = 50  # copies a page of the load listing asks for: half of what was too big in plan 189
+LOAD_MARK = "title contains '.db.xz'"  # the words that make a store search the load listing
+FRESH_MS = 60 * 60 * 1000  # a listing older than this is listed again
 
 
 def under_store(event: Any) -> bool:
@@ -61,11 +68,12 @@ def seen(port: PlanStore, event: Any) -> list[str]:
         event: a hook call (only a Drive search under the store is read).
 
     Returns:
-        One line when something new was kept: the highest plan folder the store shows; [] otherwise.
+        One line when something new was kept: the highest plan folder the store shows; for a page of the load listing,
+        one more line: the next page's call, or that the listing is done; [] otherwise.
     """
     if not under_store(event):
         return []
-    found = []
+    found, size = [], 0
     for e in store.folder_entries(event.response):
         title, fid = str(e.get("title") or e.get("name") or ""), str(e.get("id") or "")
         parent = str(e.get("parentId") or "")
@@ -73,6 +81,10 @@ def seen(port: PlanStore, event: Any) -> list[str]:
             found.append((PLAN_FOLDER, title, fid, parent))
         elif COPY_TITLE.match(title):
             found.append((COPY, title, fid, parent))
+            size += int(str(e.get("fileSize") or 0)) if str(e.get("fileSize") or 0).isdigit() else 0
+    page = load_page(event, sum(1 for f in found if f[0] == COPY), size)
+    if page:
+        found.append((PAGE_NOTE, "load", str(getattr(event, "call", "") or uuid.uuid4().hex), json.dumps(page)))
     folder = newest_first(event)
     if folder:
         found.append((SEARCHED, folder, folder, ""))
@@ -93,10 +105,86 @@ def seen(port: PlanStore, event: Any) -> list[str]:
         return new
     new = port.write(write) if found else []
     folders, copies = sum(1 for n in new if n[0] == PLAN_FOLDER), sum(1 for n in new if n[0] == COPY)
-    if not folders + copies:
-        return []
-    return [f"The store shows plan folders up to P{floor_of(port)}: a plan approved here takes a higher number "
-            f"({folders} plan folders and {copies} ledger copies kept)."]
+    lines = [f"The store shows plan folders up to P{floor_of(port)}: a plan approved here takes a higher number "
+             f"({folders} plan folders and {copies} ledger copies kept)."] if folders + copies else []
+    return lines + (page_words(port) if page else [])
+
+
+def load_call(token: str = "") -> str:
+    """The Drive search of the load listing: every ledger copy under the store, LOAD_PAGE a page.
+
+    Args:
+        token: the next page token an answer gave; "" for the first page.
+
+    Returns:
+        "search_files {...}", the call as the model makes it.
+    """
+    query = f"'{store.folder()}' in ancestors and ({LOAD_MARK} or title contains '.db.gz')"
+    args = {"query": query, "pageSize": LOAD_PAGE, "excludeContentSnippets": True}
+    return f"search_files {json.dumps({**args, **({'pageToken': token} if token else {})})}"
+
+
+def load_page(event: Any, files: int, size: int) -> Optional[dict[str, Any]]:
+    """The page a search answer is, when it is the load listing's.
+
+    Args:
+        event: a hook call under the store (seen checked that).
+        files: the ledger copies the answer shows.
+        size: their bytes.
+
+    Returns:
+        {next, files, bytes, first}: the answer's next page token ("" for the last page) and whether the call asked
+        the first page; None for any other search.
+    """
+    given = getattr(event, "input", None) or {}
+    if LOAD_MARK not in str(given.get("query") or ""):
+        return None
+    answer = event.response
+    if isinstance(answer, str):
+        try:
+            answer = json.loads(answer)
+        except ValueError:
+            answer = {}
+    token = str(answer.get("nextPageToken") or "") if isinstance(answer, dict) else ""
+    return {"next": token, "files": files, "bytes": size, "first": not given.get("pageToken")}
+
+
+def listing(port: PlanStore, since: int) -> Optional[dict[str, Any]]:
+    """The newest load listing read at since or later, its pages summed from its first page on.
+
+    Args:
+        port: the ledger port.
+        since: the oldest time in ms that counts.
+
+    Returns:
+        {next, files, bytes, pages}: next is the last page's token ("" once the listing is done); None when no first
+        page was read since then.
+    """
+    pages = [json.loads(r["text"]) for r in port.rows(
+        "SELECT text FROM pl_notes WHERE kind = ? AND at >= ? ORDER BY at, rowid", (PAGE_NOTE, since))]
+    starts = [i for i, p in enumerate(pages) if p.get("first")]
+    if not starts:
+        return None
+    run = pages[starts[-1]:]
+    return {"next": str(run[-1].get("next") or ""), "files": sum(int(p.get("files") or 0) for p in run),
+            "bytes": sum(int(p.get("bytes") or 0) for p in run), "pages": len(run)}
+
+
+def page_words(port: PlanStore) -> list[str]:
+    """The hook's line after a page of the load listing: the next page's call, or that the listing is done.
+
+    Args:
+        port: the ledger port.
+
+    Returns:
+        One line, or two when a next page is named.
+    """
+    held = listing(port, int(time.time() * 1000) - FRESH_MS) or {"next": "", "files": 0, "pages": 0}
+    if held["next"]:
+        return [f"Store listing: {held['pages']} page(s) read, {held['files']} copies so far. Make the next page's "
+                "Google Drive call as given:", load_call(held["next"])]
+    return [f"Store listing done: {held['files']} copies in {held['pages']} page(s). Make the load call that named this "
+            "search again: it now names the downloads the memory lacks."]
 
 
 def newest_first(event: Any) -> str:

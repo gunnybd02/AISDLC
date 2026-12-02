@@ -137,6 +137,37 @@ class StorePlansTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {store.ENV: ""}):
             self.assertFalse(storeplans.fresh(LedgerPort(copy_tree(self))))  # no store: nothing to search
 
+    def test_s2_store_load_pages_the_hook_names_the_next_page_then_says_the_listing_is_done(self):
+        """s2.store.load-pages (plan 229): each answer of the load listing is kept as a page (its next token, copies and
+        bytes); the hook's line names the next page's call with that token, then says the listing is done; listing
+        sums the newest listing from its first page; another search is no page."""
+        def page(call, token, files, given=""):
+            body = {"files": files, **({"nextPageToken": token} if token else {})}
+            args = json.loads(storeplans.load_call(given).split(" ", 1)[1])
+            return Event("PostToolUse", "mcp__Google_Drive__search_files", args, "s1", "/w", json.dumps(body), call=call)
+        with mock.patch.dict(os.environ, {store.ENV: ROOT}):
+            first = json.loads(storeplans.load_call().split(" ", 1)[1])
+            self.assertEqual((first["pageSize"], first["excludeContentSnippets"]), (50, True))
+            self.assertIn(f"'{ROOT}' in ancestors", first["query"])
+            self.assertNotIn("pageToken", first)
+            self.assertIsNone(storeplans.listing(self.port, 0))
+            a = dict(copy("session-turn-2026-12-02-0441-3.db.xz", "c1", "fs1"), fileSize="1000")
+            b = dict(copy("child-stop-2026-12-01-0250-2.db.xz", "c2", "fk1"), fileSize="500")
+            said = storeplans.seen(self.port, page("q1", "T2", [a, b]))
+            self.assertIn("Store listing: 1 page(s) read, 2 copies so far.", "\n".join(said))
+            self.assertEqual(json.loads(said[-1].split(" ", 1)[1])["pageToken"], "T2")
+            c = dict(copy("plan-close-2026-11-30-0101-1.db.xz", "c3", "fp1"), fileSize="250")
+            said = storeplans.seen(self.port, page("q2", "", [c], given="T2"))
+            self.assertEqual(said[-1], "Store listing done: 3 copies in 2 page(s). Make the load call that named this "
+                                       "search again: it now names the downloads the memory lacks.")
+            self.assertEqual(storeplans.listing(self.port, 0), {"next": "", "files": 3, "bytes": 1750, "pages": 2})
+            self.assertEqual({c["id"] for c in storeplans.copies(self.port)}, {"c1", "c2", "c3"})
+            storeplans.seen(self.port, page("q3", "T9", [a]))  # a new listing starts at its own first page
+            self.assertEqual(storeplans.listing(self.port, 0), {"next": "T9", "files": 1, "bytes": 1000, "pages": 1})
+            other = search(f"'{ROOT}' in ancestors and title contains 'P'", answer(a))
+            self.assertNotIn("Store listing", "\n".join(storeplans.seen(self.port, other)))
+            self.assertEqual(storeplans.listing(self.port, 0)["pages"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
