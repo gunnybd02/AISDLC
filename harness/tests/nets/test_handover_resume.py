@@ -200,7 +200,7 @@ class HandoverResumeTest(unittest.TestCase):
                      "`STORE_FOLDER` = the store folder's id", "Execute as Me, Who has access Anyone",
                      "In the environment's settings, never in the chat: `HARNESS_STORE_UPLOAD_URL`",
                      "`script.google.com` and `script.googleusercontent.com`",
-                     "it never reads, changes or deletes a backup"):
+                     "it never changes or deletes a backup"):
             with self.subTest(part=part):
                 self.assertIn(part, store)
         text = read_handover()

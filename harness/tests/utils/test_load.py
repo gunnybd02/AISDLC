@@ -85,8 +85,8 @@ class LoadTest(unittest.TestCase):
                                                                   "session": name})["path"]).read_bytes()
 
     def test_s2_report_load_script_lists_and_joins_with_no_drive_call(self):
-        """s2.report.load-script: with the store script set, load lists the store and joins the copies the memory
-        lacks itself, a batch per call, naming no Drive call; a script that fails falls back to the Drive calls with
+        """s2.report.load-script and s1.report.load-list-alone: with the store script set, a load call with no fresh
+        listing only lists; the next calls join the copies the memory lacks, a batch per call, naming no Drive call; a script that fails falls back to the Drive calls with
         the reason."""
         import base64
         import hashlib
@@ -106,14 +106,18 @@ class LoadTest(unittest.TestCase):
         endpoint.reply = reply
         with mock.patch.dict(os.environ, {auto.URL_ENV: endpoint.url, auto.KEY_ENV: "the-word"}):
             with mock.patch.object(load, "BATCH", 1):
+                listed = load.step(self.port)
                 first = load.step(self.port)
                 second = load.step(self.port)
             third = load.step(self.port)
+        self.assertEqual(listed, ["Listed through the store script: 3 copies (3 not known before), 2 the memory lacks. "
+                                  "Make this load call again: it reads them."])  # s1.report.load-list-alone
         self.assertIn("Loaded through the store script: 1 of the 2 copies the memory lacked", first[0])
         self.assertIn("1 left: make this load call again", first[0])
         self.assertIn("none left", second[0])
         self.assertTrue(third[0].startswith("Loaded: the memory holds every copy the store showed (2 copies; 1 of"))
-        self.assertFalse([x for x in first + second + third if "download_file_content" in x or "search_files" in x])
+        self.assertFalse([x for x in listed + first + second + third
+                          if "download_file_content" in x or "search_files" in x])
         self.assertLessEqual({"c2", "o1"}, set(join.drive_ids(self.port.path)))
         self.assertEqual([b.get("action") for b in endpoint.got], ["list", "get", "get"])
 

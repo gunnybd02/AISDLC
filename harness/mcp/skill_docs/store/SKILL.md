@@ -85,9 +85,11 @@ replaced once by `loader.gs` the same way; it asks one more permission (reading 
 Property `GITHUB_TOKEN` lifts GitHub's limit on reads, which Google's servers share.
 
 The script adds ledger copies under the store folder (the oldest folder of a name, one lock per post, so two sessions
-at once never make two folders of one name) and keeps the session list; it never reads, changes or deletes a backup.
-Anyone who has both the URL and the word can add such files: keep them in the settings only. It sends the turn-end
-backups and the session list's rows; plan-close copies and loads still use the model's Drive calls.
+at once never make two folders of one name), keeps the session list, and lists and reads the store's copies for
+`report load`; it never changes or deletes a backup. Anyone who has both the URL and the word can add and read such
+files: keep them in the settings only. It sends the turn-end backups and the session list's rows, and `report load`
+lists and reads through it (a listing of about 500 copies takes about 2 minutes; the load call that lists does only
+that); plan-close copies still use the model's Drive calls.
 
 ## Steps
 1. `run("ledger", "export", {"reason": "<reason>"})`. The harness keeps the copy's record in the ledger, copies the

@@ -78,7 +78,7 @@ def status() -> str:
             "harness/ggdrive/loader.gs: guide('store', 'skills')), so the model uploads each due backup with one call.")
 
 
-def post(url: str, body: dict[str, Any], most: int = MOST) -> bytes:
+def post(url: str, body: dict[str, Any], most: int = MOST, timeout: float = TIMEOUT) -> bytes:
     """Post a JSON body to the address and give the bytes of its answer (a redirect is followed, as an Apps Script
     web app answers with one). A local address is reached with no proxy; any other goes the session's own way.
 
@@ -86,6 +86,7 @@ def post(url: str, body: dict[str, Any], most: int = MOST) -> bytes:
         url: the address.
         body: the JSON body.
         most: the most bytes read of the answer.
+        timeout: the seconds the address may take.
 
     Returns:
         At most that many bytes of the answer.
@@ -96,16 +97,17 @@ def post(url: str, body: dict[str, Any], most: int = MOST) -> bytes:
     request = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
                                      headers={"Content-Type": "application/json"}, method="POST")
     handlers = [urllib.request.ProxyHandler({})] if host_of(url) in LOCAL else []
-    with urllib.request.build_opener(*handlers).open(request, timeout=TIMEOUT) as answer:
+    with urllib.request.build_opener(*handlers).open(request, timeout=timeout) as answer:
         return answer.read(most)
 
 
-def send(body: dict[str, Any], most: int = MOST) -> dict[str, Any]:
+def send(body: dict[str, Any], most: int = MOST, timeout: float = TIMEOUT) -> dict[str, Any]:
     """Send one copy to the address the user set up.
 
     Args:
         body: the JSON body without its key (name, path, mime, sha256, content; or an action of the script).
         most: the most bytes read of the answer (a read of a copy needs more).
+        timeout: the seconds the address may take (an upload's TIMEOUT; a store read needs more).
 
     Returns:
         The address's answer, read as JSON: {"ok": true, "file": {...}, "folders": [...]}.
@@ -121,7 +123,7 @@ def send(body: dict[str, Any], most: int = MOST) -> dict[str, Any]:
     if parts.scheme != "https" and not (parts.scheme == "http" and host_of(url) in LOCAL):
         raise AutoError("the upload address is not https")
     try:
-        answer = json.loads(post(url, {"key": key, **body}, most).decode("utf-8", "replace"))
+        answer = json.loads(post(url, {"key": key, **body}, most, timeout).decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
         raise AutoError(f"the upload address answered {e.code}") from e
     except OSError as e:
