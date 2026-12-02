@@ -32,6 +32,8 @@ only when that is not set up or fails.
 
 - A session's first copy is asked at once, so the session is in the store and the sessions index from its first
   reply. A plan's close copy, a copy after a push and a save the user asks for are at once too.
+- A step done or a plan approved since the session's own newest copy is backed up at once too, whatever the pace
+  (plan 226): a takeover reads the plan and its finished steps from that copy.
 - The pace counts from the newest copy in the session's own folder (plan 221): a plan's close copy goes to the plan's
   folder and does not restart it. After a plan's close copy the next turn's end asks one session copy at once, even
   with no new work, so a session loaded by name is current: one more upload per finished plan.
