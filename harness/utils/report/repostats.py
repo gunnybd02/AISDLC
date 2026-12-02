@@ -1,8 +1,9 @@
 """Repostats (plan 227): the history numbers of a report in one pass over main's merges, the same way every time:
-- a PR is a merge on main's first-parent line whose message says "Merge pull request #N"; its files are the merge
+- a PR is a merge on main's first-parent line whose message says "Merge pull request #N", or "(pull request #N)" as a
+  child's merge by the orchestra says it (plan 228); its files are the merge
   against its first parent, its commits those of the merged branch that main did not hold yet;
-- a feature is a plan: the PRs that name one plan number (plan/pN or orch/pN/ in the branch, Plan N, of plan N or
-  [pN] in the message); a PR with none is a feature of its own; a code feature touches a file under harness/ outside
+- a feature is a plan: the PRs that name one plan number (plan/pN-, harness/pN- or orch/pN/ in the branch, Plan N, of
+  plan N or [pN] in the message); a PR with none is a feature of its own; a code feature touches a file under harness/ outside
   the tests and the skill texts;
 - each file has a role (ROLES, the first that matches): handover, tests, docs, gate, wiring, core, other; the old
   paths under .claude/ count as their harness/ ones (the move of PR 148);
@@ -20,8 +21,8 @@ from typing import Any, Iterable
 
 from harness.utils.git.run import run_git
 
-PR = re.compile(r"Merge pull request #(\d+)")
-PLAN = re.compile(r"(?:\bplan/p|\borch/p|\[p|\b[Pp]lan )(\d+)")
+PR = re.compile(r"(?:Merge pull request #|\(pull request #)(\d+)")  # a merge, or a child's: Merge <name> (pull request #N)
+PLAN = re.compile(r"/p(\d+)[-/]|\[p(\d+)\]|\b[Pp]lan (\d+)\b")  # plan/p5-, orch/p6/, harness/p99-, [p7], Plan 8
 OLD = ((".claude/harness/", "harness/"), (".claude/tests/", "harness/tests/"))
 ROLES = (("handover", (".claude/docs/handover.md", "harness/tests/nets/test_handover")),
          ("tests", ("harness/tests/",)),
@@ -68,7 +69,7 @@ def plan_of(message: str) -> int:
     """The plan number a merge names: in its subject first, then in the rest; 0 for none."""
     subject, _, rest = message.partition("\n")
     found = PLAN.search(subject) or PLAN.search(rest)
-    return int(found.group(1)) if found else 0
+    return int(next(g for g in found.groups() if g)) if found else 0
 
 
 def prs(repo: str, branch: str = "main", skip_paths: Iterable[str] = ()) -> list[dict[str, Any]]:

@@ -61,8 +61,20 @@ class RepoStatsTest(unittest.TestCase):
         """s1.report.repo-stats: a plan number from the branch or the message; old paths as their harness/ ones."""
         for message, plan in (("Merge pull request #9 from me/plan/p226-bc3bfb", 226), ("Merge pull request #2 of plan 5",
                               5), ("Merge pull request #3 from me/orch/p102/kid", 102), ("[p40] x", 40),
-                              ("Merge pull request #4 from me/docs", 0), ("Merge pull request #8 from me/x\n\nPlan 31: y", 31)):
+                              ("Merge pull request #4 from me/docs", 0), ("Merge pull request #8 from me/x\n\nPlan 31: y", 31),
+                              ("Merge orchmove (pull request #341)\n[p154] orchmove: x", 154),
+                              ("Merge pull request #186 from gunnybd02/harness/p99-docs", 99)):
             self.assertEqual(repostats.plan_of(message), plan, message)
+
+    def test_s1_report_repo_stats_child_merges_count_as_prs_of_their_plan(self):
+        """plan 228: a child's merge (Merge <name> (pull request #N), [pN] in its body) is a PR of plan N, and an older
+        branch harness/pN-docs names plan N, so a plan's PRs are grouped."""
+        self.pr(1, "plan/p6-aaa", {"harness/utils/a.py": "A"})
+        self.pr(2, "orch/p6/kid", {"harness/utils/b.py": "B"}, "Merge kid (pull request #2)\n\n[p6] kid: adds B")
+        self.pr(3, "harness/p6-docs", {".claude/docs/map.md": "M"})
+        found = repostats.analyze(str(self.repo), "work")
+        self.assertEqual((found["prs"]["count"], found["features"]["count"], found["features"]["prs"]["max"]), (3, 1, 3))
+        self.assertEqual(found["features"]["files"]["max"], 3)
         self.assertEqual(repostats.path_of(".claude/tests/x.py"), "harness/tests/x.py")
         self.assertEqual([repostats.role(p) for p in (".claude/docs/handover.md", "harness/tests/nets/test_handover.py",
                                                       "harness/gear/detect/a.py", "harness/gear/rules/x.json",
