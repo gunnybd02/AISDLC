@@ -58,7 +58,9 @@ shapes of `utils/ledger/mask.py` for the trace while the guards are off; `tests/
 Write the test first: `harness/tests/<block>/test_<module>.py`, named after the module it tests.
 
 Every function says what it takes and gives (the `hints` net): a type hint on each parameter and return, and a
-docstring with a first line, `Args:`, `Returns:` and `Raises:`. Name the data with `utils/shapes.py` (`ApprovedPlan`,
+docstring. One line is the default; add `Args:`, `Returns:` and `Raises:` only when a parameter, the result or an error
+needs words the hints do not give. No history in code: no plan numbers in docstrings or comments (the `history` net);
+the pull request's What changed part keeps it. Name the data with `utils/shapes.py` (`ApprovedPlan`,
 `Ticket`, `Receipt`, `PlanStore`...); a dict that recurs gets a new name there. Start each module with
 `from __future__ import annotations`.
 
@@ -120,7 +122,8 @@ From the repository root: `python3 -m unittest discover -s harness/tests -t .` p
 |---|---|
 | `layout` | a file is only where `harness/nets/layout.json` allows |
 | `imports` | `hooks`, `gear`, `mcp` import only themselves and `utils`; `utils` imports no block; `assemble` connects; `entry` imports only `assemble`, inside `main()` |
-| `size` | a `.py` file has at most 400 lines, a `.md` file at most 300 |
+| `size` | a `.py` file has at most 400 lines of code (docstrings not counted) and 700 in all, a `.md` file at most 300 |
+| `history` | plan-number notes in the source stay at or under the net's budget, which only goes down |
 | `verdict` | the verdict words appear only in `gear/decide/arbiter.py` and `utils/contracts.py` |
 | `bridges`, `entry` | no file only passes names on; an entry script imports only the standard library at load time |
 | `hints` | every parameter and return has a type hint; every function and method a docstring |

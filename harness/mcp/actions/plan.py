@@ -192,7 +192,7 @@ class PlanPresent(McpAction):
         layout_check(items)
         plan_id, rev, _ = ctx.ports["plans"].present(items, sid=sid)
         lines = ready.report(items.get("repos"), None if forge_off() else ctx.ports["github"], home.clone_of)
-        if storeplans.fresh(ctx.ports["plans"]):  # plan 188: its number carries on from the store's plan folders
+        if storeplans.fresh(ctx.ports["plans"]):  # its number carries on from the store's plan folders
             lines.append("This ledger has approved no plan yet: before the form, so this plan's number carries on from "
                          f"the store, make this one Drive search (the harness reads its answer): {storeplans.search_call()}")
         return answer("\n".join([render.head(items, plan_id, rev)] + lines), items, plan_id, rev)
@@ -320,7 +320,7 @@ class PlanMerge(McpAction):
 
 
 class PlanTakeover(McpAction):
-    """plan.takeover: an old session's open plan presented here for the user's Approve (plan 226)."""
+    """plan.takeover: an old session's open plan presented here for the user's Approve."""
     block, name, effect = "plan", "takeover", WRITE
     summary = ("Take over an old session's open plan once sessions.resume loaded it: its approved plan is presented "
                "here under its desk id for the user's Approve; Approve moves it here (its number, branch and finished "

@@ -1,4 +1,4 @@
-"""Project (plan 229): the one owner of a project report's data. core picks the core results the model tells the user
+"""Project: the one owner of a project report's data. core picks the core results the model tells the user
 (the same seven every time); collect turns the three parts (the history of repostats, the tool calls of toolstats, the
 store of storestats) into the flat rows templates/project.html fills from, and keeps the parts whole beside them, so
 project.json holds everything the page shows and more."""

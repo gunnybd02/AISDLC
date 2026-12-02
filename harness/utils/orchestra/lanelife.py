@@ -1,9 +1,9 @@
-"""The life of a lane (plan 195), from its start to its end; its key, binding and routing are utils/orchestra/lanes.py.
+"""The life of a lane, from its start to its end; its key, binding and routing are utils/orchestra/lanes.py.
 
 - folder_for, make_folder, role, open_lane: orchestra.lane makes the lane's own clone, its ticket (the child role,
   with the lane's folder) and its crew entry, running from then on and counted against the plan's lanes at once;
 - order: an order to a lane (fix, answer, stop) is taken in its ticket at once (it shares the parent's ledger) and
-  sent with SendMessage, which wakes a lane that ended; a stop to a lane that ended sends nothing (plan 199);
+  sent with SendMessage, which wakes a lane that ended; a stop to a lane that ended sends nothing;
 - end_plan, finish: the lane's card plan ends delivered at its merge, abandoned at the parent's close when it was
   forgotten, and the close removes each lane's clone."""
 from __future__ import annotations
@@ -30,7 +30,7 @@ ORDER_WORDS = {"fix": "Your handback was sent back: {body} Fix it in your folder
                "answer": "The orchestrator's answer to your question: {body} Go on with your card.",
                "stop": "Stop now: the orchestrator ended your lane. Change nothing more and end."}
 FORGOTTEN = ("{name} forgotten: its card is not built. The close ends its card plan abandoned and removes its clone; a "
-             "lane has no cloud session to archive.")  # review.forget's words for a lane (plan 211)
+             "lane has no cloud session to archive.")  # review.forget's words for a lane
 
 
 def folder_for(work: str, plan: int, name: str) -> Path:
@@ -142,7 +142,7 @@ def order(port: PlanStore, parent: str, name: str, kind: str, body: str = "") ->
 
     Returns:
         The sentence with the SendMessage call to make; for a stop to a lane that ended already (it handed back or
-        asked, and took no order since, or its crew entry ended), the sentence that no message is sent (plan 199).
+        asked, and took no order since, or its crew entry ended), the sentence that no message is sent.
     """
     from harness.utils.orchestra.orders import TAKEN, wait_of  # orders reaches this module from give: no load import
     lane = key(parent, name)

@@ -1,4 +1,4 @@
-"""Lane cost (plan 195): a lane's tokens are in its own transcript, beside the session's:
+"""Lane cost: a lane's tokens are in its own transcript, beside the session's:
 <the folder of the session's transcript>/<session>/subagents/agent-<agent id>.jsonl, as Claude Code keeps it (seen on
 2026-11-30). The record port reads its new lines into the usage rows of the lane's key at each call of the bound lane
 (usage.read_new, a message counted once however often it is read), so the lane's handback carries its tokens in its
@@ -58,7 +58,7 @@ def read(con: sqlite3.Connection, event: Event) -> int:
 
 
 def use(port: Any, plan: Any, child: str) -> Optional[dict[str, Any]]:
-    """A lane's own usage (plan 199): the token rows and tool calls the ledger keeps under its key, read from its whole
+    """A lane's own usage: the token rows and tool calls the ledger keeps under its key, read from its whole
     transcript, so its cost needs no handback comment. The key is the sid of its card in pl_children.
 
     Args:

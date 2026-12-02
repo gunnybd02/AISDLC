@@ -1,6 +1,6 @@
 """RepoCalls: a repository a session would attach to itself, as a rule action (kind repo, op attach, detail the
 repository and its access); the when row repo.attach decides it. A session the user guides starts on AISDLC, where its
-harness is installed, and works in another repository only after the user approved attaching that one (plan 169): the
+harness is installed, and works in another repository only after the user approved attaching that one: the
 user is asked each time. Listing repositories and every other call are free.
 
 The attach is known by what it is, not by its server's name: an MCP tool whose last name part is add_repo (Claude Code

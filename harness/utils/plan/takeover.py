@@ -1,4 +1,4 @@
-"""Takeover (plan 226): a new session carries an old session's open plan on, after the user's Approve in the plan's
+"""Takeover: a new session carries an old session's open plan on, after the user's Approve in the plan's
 form. The old session's copy is in the memory (sessions.resume joined it), so its newest ticket holds the plan in force
 and its work; each finished step is on origin (utils/plan/stepush.py), and the copy knows it (utils/ledger/pace.py).
 

@@ -142,7 +142,7 @@ def card_faults(card: Card, units: Collection[str]) -> list[str]:
         value = card.get(key, [])
         if not isinstance(value, list) or len(value) > MAX_PATHS or (value and path_problems(value)):
             out.append(f"{name}: {key} is at most {MAX_PATHS} paths (a folder with / or a file with an extension)")
-    if card.get("acTests"):  # plan 140: the old locked-test way is refused; an empty list is harmless
+    if card.get("acTests"):  # the old locked-test way is refused; an empty list is harmless
         out.append(f"{name}: acTests (tests the parent writes and locks) is the old way and is refused: the child "
                    "writes its tests and names one for each AC; drop acTests")
     if "session" in card and not (isinstance(card["session"], str) and SESSION.match(card["session"])):

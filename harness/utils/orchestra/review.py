@@ -366,7 +366,7 @@ def forget(port: PlanStore, sid: str, name: str, why: str, github: Optional[Call
     set_entry(port, sid, name, card, {"state": crew.FORGOTTEN, "forgotWhy": " ".join(str(why).split())[:300]},
               crew.FORGOTTEN)
     stop = orders.give(port, sid, name, "stop", github=github)
-    if lanes.is_lane(str(entry.get("sid") or "")):  # a lane (plan 211): nothing to spawn again, no session to archive
+    if lanes.is_lane(str(entry.get("sid") or "")):  # a lane: nothing to spawn again, no session to archive
         return " ".join(x for x in (lanelife.FORGOTTEN.format(name=name), stop) if x)
     return " ".join(x for x in (f"{name} forgotten; spawn it again to give its card to a new child.", stop,
                                 f"Its session {entry['sid']} stays until the user agrees to archive it.") if x)

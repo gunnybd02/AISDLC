@@ -1,4 +1,4 @@
-"""Mode (plan 195): how the cards of a plan run, which the plan names in its item orchestra and form 1 shows.
+"""Mode: how the cards of a plan run, which the plan names in its item orchestra and form 1 shows.
 
 - session: each card is a child session (create_session), the orchestra as it was before plan 195; the default of a
   plan with children that names no orchestra;

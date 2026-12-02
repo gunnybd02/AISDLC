@@ -226,5 +226,5 @@ def close_answers(port: PlanStore, sid: str, answers: dict[str, str]) -> list[st
             continue
         port.close_plan(sid, ticket, reason, str(q).split("\n")[1:])
         notes.append(CLOSED.format(draft=m["draft"], reason=reason))
-        notes.append(plannotes.review_call(m["draft"], number(ticket)))  # a review at every close (plan 188)
+        notes.append(plannotes.review_call(m["draft"], number(ticket)))  # a review at every close
     return notes

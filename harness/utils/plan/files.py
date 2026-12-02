@@ -142,7 +142,7 @@ def matches(patterns: Iterable[str], rel: str) -> bool:
 
 TEST_FOLDERS = ("tests", "test", "__tests__")
 TEST_NAME = re.compile(r"^test_|[._](test|spec)\.[^.]+$", re.I)  # test_a.py, a_test.go, a.test.js, a.spec.ts
-BYTECODE = (".pyc", ".pyo")  # with any file under __pycache__: made by running Python, never a test (plan 199)
+BYTECODE = (".pyc", ".pyo")  # with any file under __pycache__: made by running Python, never a test
 
 
 def is_test(rel: str) -> bool:

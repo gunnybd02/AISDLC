@@ -1,4 +1,4 @@
-"""Built (plan 230): what was built, PR by PR, read from GitHub's merged pull requests. Each PR's own description is the
+"""Built: what was built, PR by PR, read from GitHub's merged pull requests. Each PR's own description is the
 record, so no file is edited per feature: .claude/docs/handover.md holds the history up to #411 and no longer grows.
 A PR is told by its number, the day it merged, its plan (from its branch plan/pN-, orch/pN/ or harness/pN-, else its
 title) and its title, then the part of its body under a "What changed" heading (else the body's first lines), cut to

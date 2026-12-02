@@ -1,4 +1,4 @@
-"""Branching (plan 192): the branch of a plan, made by the harness. A plan the form approves in a clone on a protected
+"""Branching: the branch of a plan, made by the harness. A plan the form approves in a clone on a protected
 branch (main) or on a detached HEAD, as a fresh cloud session's clone starts, gets plan/p<N>-<the desk id's last 6 hex>
 at its HEAD; the changes not committed yet stay. A parent's plan (with children) keeps the control branch flow of the
 orchestra, a plan on a branch of its own stays on it, and a new repository with no commit makes its root commit on main. step_done and push name the same branch when they refuse a

@@ -77,7 +77,7 @@ class PlanState(Port):
         after it ran (auto mode), after_writes (the files it changed) and after_unseen (repositories it could not
         read again)."""
         plan = self.port.approved(event.session)
-        looked: list[tuple[list[str], str]] = []  # the backup of this turn's end, looked at once (plan 219)
+        looked: list[tuple[list[str], str]] = []  # the backup of this turn's end, looked at once
 
         def backup() -> tuple[list[str], str]:
             """The turn-end backup (copies.due: it may make the copy and send it), looked at once per event."""
@@ -90,8 +90,8 @@ class PlanState(Port):
                  "stop_foreign": lambda plan: stop.foreign(self.port, plan, self.port.written(event.session)),
                  "stop_outside": lambda plan: stop.outside(plan, self.port.written(event.session)),
                  "store_owed": lambda: (backup()[0] + index.owed(self.port, event.session))
-                 if store.folder() else [],  # plan 214: the sessions index's next move holds a turn's end once
-                 "store_copy": lambda: "\n".join(w for w in (  # plan 219: at the user's pace, the harness's own
+                 if store.folder() else [],  # the sessions index's next move holds a turn's end once
+                 "store_copy": lambda: "\n".join(w for w in (  # at the user's pace, the harness's own
                      backup()[1], index.held(self.port, event.session)) if w),  # upload first, the model's call else
                  "child_role": lambda: child.role_of(self.port.ticket(event.session)) if event.session else None,
                  "merge_pass": lambda code: merges.held(self.port, code),

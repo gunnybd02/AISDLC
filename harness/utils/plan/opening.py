@@ -97,7 +97,7 @@ def open_plan(con: sqlite3.Connection, rec: Recorder, sid: str, waiting: Revisio
     if held and held.get("sha") == sha and held.get("plan_id") == plan_id:
         rid = held["id"]
     else:
-        if not by:  # a plan the form approves carries on from the store's numbers (plan 188); a grant plan never
+        if not by:  # a plan the form approves carries on from the store's numbers; a grant plan never
             storeplans.carry_on(con)
         rid = rec.insert(con, "rec_plans", {
             "sid": sid, "sha": hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()[:8],

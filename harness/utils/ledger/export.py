@@ -28,10 +28,10 @@ MIME = "application/x-xz"
 FOLDER = ".harness-export"
 GZ = ".xz"
 MOST = 3_000_000  # bytes of a gzipped copy one Drive connector call carries (its limit is about 3.1 MB of files)
-WINDOW = 20  # the newest turns the user typed, per session, that every slice keeps with their replies (plan 212)
+WINDOW = 20  # the newest turns the user typed, per session, that every slice keeps with their replies
 FLOOR = ("CREATE TEMP TABLE floor AS SELECT sid, MIN(n) AS n FROM (SELECT sid, n, ROW_NUMBER() OVER (PARTITION BY sid "
          f"ORDER BY n DESC) AS r FROM pl_prompts WHERE from_peer = 0) WHERE r <= {WINDOW} GROUP BY sid")
-RESUME_SET = {  # rows every slice keeps, however old: one copy is enough for sessions.resume (plan 212)
+RESUME_SET = {  # rows every slice keeps, however old: one copy is enough for sessions.resume
     "pl_notes": "kind LIKE 'store.%' OR kind LIKE 'user.%'",  # the copies' records, and the user's standing rules
     "pl_prompts": "n >= (SELECT f.n FROM temp.floor AS f WHERE f.sid = pl_prompts.sid)",
     "pl_replies": "n >= (SELECT f.n FROM temp.floor AS f WHERE f.sid = pl_replies.sid)",
@@ -158,7 +158,7 @@ def upload_call(copy: ExportCopy, folder: str, place: tuple[str, str] | None = N
     tail = ("The store only grows: never change, move or trash a file in it. With no Google Drive tool in this "
             "session, tell the user the copy was not uploaded. If Drive answers that the file cannot be sent by "
             "reference, export again with {into: '<a folder inside this session's working folder>'}.")
-    if tag:  # the harness keeps the whole call: the model sends only the tag, and reads here what it sends (plan 219)
+    if tag:  # the harness keeps the whole call: the model sends only the tag, and reads here what it sends
         where = f", folder {dest}" if dest else ""
         return (head + "Upload it now, once, with the Google Drive tool create_file, exactly this call (one value, the "
                 f"fill tag):\n  title: {tag}\n"

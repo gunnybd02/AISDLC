@@ -1,4 +1,4 @@
-"""Pace (plan 219): how often a turn's end asks for the ledger's backup. Only the model's Drive tool can write to the
+"""Pace: how often a turn's end asks for the ledger's backup. Only the model's Drive tool can write to the
 store, so each backup is one more call for the model; the user sets how many typed turns pass between two of them,
 with no change of code:
 
@@ -32,7 +32,7 @@ ENV = "HARNESS_STORE_EVERY"  # typed turns between two turn-end backups, for eve
 SET = "store.every"  # pl_notes kind of this machine's own setting: key = the number; the newest row counts
 LEAST, MOST = 1, 100
 TYPED = [name for name, _ in store.COUNTED].index("user turn")  # the place of the typed turns in the store's mark
-AT_ONCE = [[name for name, _ in store.COUNTED].index(n) for n in ("commit", "plan event")]  # plan 226: no waiting
+AT_ONCE = [[name for name, _ in store.COUNTED].index(n) for n in ("commit", "plan event")]  # no waiting
 CLOSE_NAMES = ("plan-", "parent-")  # the Drive names of the copies that go to a plan's folder (layout.short_name)
 CLOSED = "a plan's close copy is in the plan's folder: one more copy keeps this session's own folder current"
 
@@ -150,7 +150,7 @@ def asked_now(port: PlanStore) -> bool:
 
 def moved(port: PlanStore) -> bool:
     """Whether a commit or a plan event (approved, delivered, dropped) was made since the newest copy in the session's
-    own folder (plan 226): that copy is where a takeover reads the plan and its finished steps.
+    own folder: that copy is where a takeover reads the plan and its finished steps.
 
     Args:
         port: the harness ledger.
@@ -193,7 +193,7 @@ def due(port: PlanStore) -> list[str]:
         return words
     if behind(port) and not asked_now(port):  # the newest state is only in a plan's folder: one session copy, at once
         return store.unsaved(port) or [CLOSED]
-    if words and moved(port) and not asked_now(port):  # a step or an approval: in the store at once (plan 226)
+    if words and moved(port) and not asked_now(port):  # a step or an approval: in the store at once
         return words
     if not words or turns <= 1:
         return words

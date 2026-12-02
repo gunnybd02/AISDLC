@@ -4,7 +4,7 @@ utils/ledger/export.py) and the one Google Drive call that uploads it into its f
 Drive's answer (store.uploaded). The ledger export action, the close of an orchestra plan (utils/orchestra/land.py) and
 the turn-end hold of the Stop hook (due) make their copy here. At a turn's end the backup is asked at the user's pace
 (utils/ledger/pace.py), and the harness tries its own upload first when the user set one up (utils/ledger/auto.py); the
-model uploads only when that is not set up or fails (plan 219)."""
+model uploads only when that is not set up or fails."""
 from __future__ import annotations
 
 import os
@@ -97,7 +97,7 @@ def made(port: PlanStore, sid: str, reason: str, into: str | Path, folder: str =
 def turn_end(port: PlanStore, sid: str, into: str) -> str:
     """The copy a turn's end is held for, made by the hook so the model only uploads it. The hold comes once for the
     same work (store.owed and store.asked), so one hold makes one copy. The turn's final reply is kept first, so the
-    copy holds it (plan 212).
+    copy holds it.
 
     Args:
         port: the ledger port.
@@ -134,7 +134,7 @@ def turn_copy(port: PlanStore, sid: str, into: str) -> tuple[str, str]:
 
 
 def due(port: PlanStore, sid: str, into: str) -> tuple[list[str], str]:
-    """A turn's end and the backup (plan 219): whether it is due (pace.due); when it is, the copy is made once and the
+    """A turn's end and the backup: whether it is due (pace.due); when it is, the copy is made once and the
     harness's own upload is tried first (auto.upload, when the user set one up). Only when that is not set up or
     fails is the turn held for the model's one upload call.
 

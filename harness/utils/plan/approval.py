@@ -38,7 +38,7 @@ def approvals(port: PlanStore, session: str, answers: dict[str, str]) -> list[st
             port.approve(session, waiting)
             notes.append(APPROVED.format(plan=waiting["plan_id"], rev=waiting["rev"],
                                          files=", ".join(card.with_card_files(waiting["items"])["files"])))
-            # plan 226: a takeover's Approve moves the old work here; else plan 192: on main, the plan's branch
+            # a takeover's Approve moves the old work here; else plan 192: on main, the plan's branch
             notes += takeover.taken(port, session) or branching.made(port, session)
         else:
             port.feedback(waiting["plan_id"], waiting["rev"], session, label.strip()[:300])

@@ -172,6 +172,19 @@ class SizeNetTest(unittest.TestCase):
         files = {"harness/gear/a.py": "x = 1\n" * 400, "docs/a.md": "x\n" * 300}
         self.assertEqual(size_net.check(tree(self, files)), [])
 
+    def test_s1_nets_size_code_docstrings_are_not_counted_but_the_whole_file_is_capped(self):
+        """s1.nets.size-code: docstrings no longer count toward the 400 lines of code; a file over 700 lines in all
+        is still reported; .md stays at 300."""
+        doc = 'def f() -> int:\n    """One.\n' + "    more words\n" * 200 + '    """\n    return 1\n'
+        ok = '"""Module."""\n' + doc + "x = 1\n" * 300  # 300 lines of code + a long docstring: 506 lines in all
+        self.assertEqual(size_net.check(tree(self, {"harness/gear/a.py": ok})), [])
+        self.assertLessEqual(size_net.code_lines(ok), 400)
+        found = joined(size_net, self, {"harness/gear/b.py": "x = 1\n" * 401,
+                                        "harness/gear/c.py": doc + doc + doc + doc})
+        self.assertIn("harness/gear/b.py has 401 lines of code", found)
+        self.assertIn("harness/gear/c.py has 816 lines in all, at most 700", found)
+        self.assertEqual(size_net.code_lines("def (:\n" * 3), 3)  # not Python: every line counts
+
 
 class VerdictNetTest(unittest.TestCase):
     def test_a_verdict_word_outside_decide_and_contracts_is_reported(self):

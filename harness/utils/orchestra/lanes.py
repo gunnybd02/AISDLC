@@ -1,4 +1,4 @@
-"""Lanes (plan 195): the cards of a plan in mode orchestra own run as subagents of the parent session, one lane each
+"""Lanes: the cards of a plan in mode orchestra own run as subagents of the parent session, one lane each
 (.claude/docs/subagent-lanes-design.md). A lane is a session of its own in the ledger: its key is <parent>~<name> and
 its ticket holds its child role and its card plan, so the plan code (the gate, verify, step_done, push, handback) works
 per lane as it works per child session.

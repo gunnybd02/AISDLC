@@ -218,7 +218,7 @@ class StoreStatus(McpAction):
 
 
 class StoreEvery(McpAction):
-    """ledger.store_every: how often a turn's end asks for the backup, on this machine (plan 219)."""
+    """ledger.store_every: how often a turn's end asks for the backup, on this machine."""
     block, name, effect = "ledger", "store_every", WRITE
     summary = ("Set how often a turn's end asks for the ledger's backup on this machine, from now: turns is the typed "
                "turns between two backups (1 to 100; 1 is every turn); the environment's HARNESS_STORE_EVERY is the "

@@ -1,4 +1,4 @@
-"""Rules (plan 212): the user's standing rules, kept so that a later session knows them without being told again
+"""Rules: the user's standing rules, kept so that a later session knows them without being told again
 (sessions.resume gives them). A rule is a pl_notes row of kind RULE: key its id, target the turn it came from, text the
 user's words. A rule ends with a row of kind DROPPED whose key is its id; nothing is deleted. Rules are the user's, not
 a session's: every rule the ledger or the memory holds is in force until a drop in either ends it. Every copy for the

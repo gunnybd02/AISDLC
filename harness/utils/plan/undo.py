@@ -1,4 +1,4 @@
-"""Undo (plan 199): delete the files a session made outside its plan. The refusals plan.outside_after and stop.outside
+"""Undo: delete the files a session made outside its plan. The refusals plan.outside_after and stop.outside
 ask to undo such a change ("delete a file it made"), and the gate refuses that delete as a write outside the plan, so
 the harness does it itself (the action plan.undo), only for files it can prove are the session's own leftovers:
 - the file is in the repository of the plan's root, and that repository does not track it (not in its index);

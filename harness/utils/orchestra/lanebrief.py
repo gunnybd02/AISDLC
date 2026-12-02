@@ -1,4 +1,4 @@
-"""The lane brief (plan 195): the prompt of the Agent call that starts a lane, a subagent of the parent session that works
+"""The lane brief: the prompt of the Agent call that starts a lane, a subagent of the parent session that works
 one card of a plan in mode orchestra own (utils/orchestra/lanes.py). It is the lane's whole guide: its card, folder,
 branch and AC ids, the loop through the harness's run tool, and what it never does. The hook knows the Agent call of a
 lane by the brief's first words (HEAD)."""

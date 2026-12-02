@@ -1,4 +1,4 @@
-"""Replies (plan 212): the final reply of each turn, kept so that a new session can load an old one (sessions.resume).
+"""Replies: the final reply of each turn, kept so that a new session can load an old one (sessions.resume).
 
 At each end of a turn (the Stop hook) the harness reads the session's transcript. After the turn's start line, the
 text of each main-thread message that ended the turn (stop reason end_turn) is the reply. A turn held at its end (a
@@ -166,7 +166,7 @@ def read(con: sqlite3.Connection, sid: str, path: str | Path) -> int:
 def read_session(con: sqlite3.Connection, sid: str, config_dir: Optional[str | Path] = None) -> int:
     """Keep the reply of the session's newest turn, its transcript found by its id: the turn-end copy reads it before
     it is made, so the copy holds it. A session id may have an older transcript in another project folder (a session
-    that once worked from another folder): only the newest-modified one is read (plan 213). One that cannot be read
+    that once worked from another folder): only the newest-modified one is read. One that cannot be read
     keeps nothing.
 
     Args:

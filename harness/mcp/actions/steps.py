@@ -1,7 +1,7 @@
 """plan steps: step_done commits the current step of the session's plan (the harness checks it, then commits; the last
 step delivers the plan), step_skip gives the current step up, test_add registers a test of a behaviour (the CLI's add
 test door, for a caller that runs no CLI: a lane, plan 195), undo deletes files the session made outside its plan
-(plan 199). git commit from the shell is refused."""
+. git commit from the shell is refused."""
 from __future__ import annotations
 
 import os
@@ -26,7 +26,7 @@ class StepDone(McpAction):
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
         """End the current step of the session's plan (utils/plan/steps.step_done): the harness checks and commits
-        it, then pushes the plan's branch (plan 226); answer what was done and what comes next."""
+        it, then pushes the plan's branch; answer what was done and what comes next."""
         return step_done(ctx.ports["plans"], session_of(ctx), args["message"], ctx.ports["commit_judge"],
                          ctx.ports["git_judge"])
 
@@ -90,7 +90,7 @@ class TestAdd(McpAction):
 
 
 class Undo(McpAction):
-    """plan.undo: the harness deletes files the caller's session made outside its plan (plan 199)."""
+    """plan.undo: the harness deletes files the caller's session made outside its plan."""
     block, name, effect = "plan", "undo", WRITE
     summary = ("Delete files this session made outside its plan, as plan.outside_after and stop.outside ask: each must "
                "be one the repository does not track and the plan does not name, holding content this session wrote")

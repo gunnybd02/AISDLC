@@ -127,7 +127,7 @@ def caught(state: str | Path, ledger: str | Path, data: dict[str, Any]) -> Optio
     if int(time.time() * 1000) - int(entry.get("at") or 0) >= FRESH_MS:
         drop(state, file_id)  # too old: no longer expected
         return None
-    if entry.get("kind") == "index":  # the sessions index (plan 214): its rows are kept in the ledger, not joined
+    if entry.get("kind") == "index":  # the sessions index: its rows are kept in the ledger, not joined
         from harness.utils.sessions import index  # index reaches this module: not at load time
         strings = vault.texts(data.get("tool_response"))
         said = index.caught(ledger, file_id, strings + vault.saved(strings))
@@ -137,10 +137,10 @@ def caught(state: str | Path, ledger: str | Path, data: dict[str, Any]) -> Optio
     try:
         lines = join(ledger, [str(f) for f in files]) if files else []
         said = "; ".join(lines) or "no saved file in the answer, not joined"
-        if lines and all(took(x) for x in lines):  # plan 229: the memory knows it holds this store copy
+        if lines and all(took(x) for x in lines):  # the memory knows it holds this store copy
             keep_drive(ledger, file_id, str(entry.get("title") or ""))
         drop(state, file_id)  # caught once
-    except Exception as e:  # a failed join only says why, and stays expected so the next download joins (plan 191)
+    except Exception as e:  # a failed join only says why, and stays expected so the next download joins
         said = f"not joined ({type(e).__name__}: {str(e)[:200]}); download it again: it is still expected"
     finally:
         for f in files:

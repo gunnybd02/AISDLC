@@ -7,7 +7,7 @@ the last step moves the ticket to deliver, where the plan stays open until its p
   after the user's form);
 - step-nothing-to-commit: no changed file the plan allows (step_skip gives a step up); commits made before are
   adopted instead, once a green verify saw their files: git.commit's (noted) and a child's question commits since the
-  step's last commit, which hold the card's changed files (plan 203);
+  step's last commit, which hold the card's changed files;
 - step-other-files: a changed file only another step names (not when fixing);
 - step-owed: a behaviour of the step without its test, a test file that is gone, no green verify, or a file changed
   after the last verify;
@@ -172,7 +172,7 @@ def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional
         said = done_text(after, n, steps, f"Adopted {', '.join(s[:12] for s in noted)}.")
         return stepush.after_step(said, port, sid, after, plan, repo, git_judge)
     questions = [] if changed_files else asked_commits(repo, plan, ticket)
-    if questions:  # plan 203: a question's commit holds the step's files and nothing changed after it
+    if questions:  # a question's commit holds the step's files and nothing changed after it
         after = adopt(port, sid, ticket, plan, repo, n, questions, fixing, questions)
         line = (f"Adopted {', '.join(s[:12] for s in questions)} (the commit of your question, which holds the step's "
                 "files).")
@@ -191,7 +191,7 @@ def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional
     if problems:
         raise StepError("step-owed: " + "; ".join(problems))
     on = current(repo)
-    if not first and (not on or port.protected(on, repo)):  # plan 192: a detached HEAD too, with the move named
+    if not first and (not on or port.protected(on, repo)):  # a detached HEAD too, with the move named
         raise StepError(f"step-protected-branch: {branching.refusal(on, ticket)}")
     prefix = os.path.relpath(os.path.realpath(plan["root"]), os.path.realpath(repo)).replace("\\", "/")
     paths = [f if prefix == "." else f"{prefix}/{f}" for f in changed_files]
@@ -268,7 +268,7 @@ def adopt(port: PlanStore, sid: str, ticket: Ticket, plan: ApprovedPlan, repo: s
 def asked_commits(repo: str, plan: ApprovedPlan, ticket: Ticket) -> list[str]:
     """A child's question commits since the plan's last step commit that hold files of the plan, and only those: its
     harness committed the card's changed files with each question (wip, plan 116), so a bare step_done adopts them
-    (plan 203).
+   .
 
     Args:
         repo: the repository's root.

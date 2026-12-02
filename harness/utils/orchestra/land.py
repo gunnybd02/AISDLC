@@ -114,7 +114,7 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
     set_entry(port, sid, name, card, {"state": crew.ACCEPTED, MERGED: {"sha": sha, "at": now()},
                                       "pr": {"number": held["number"], "url": held.get("url"), "repo": held["repo"],
                                              "base": into}}, crew.ACCEPTED)
-    lanelife.end_plan(port, str(entry.get("sid") or ""), "delivered")  # a lane's card plan ends with its merge (plan 195)
+    lanelife.end_plan(port, str(entry.get("sid") or ""), "delivered")  # a lane's card plan ends with its merge
     archive = (f"Once its ledger copy is in the store (it uploads it at the stop order), archive its session: {cloud.ARCHIVE} "
                f"{json.dumps({'session_id': entry.get('sid')})}" if entry.get("sid") and not lanes.is_lane(entry["sid"])
                else "")
@@ -162,7 +162,7 @@ def posted(stop: str) -> bool:
 
 def waiting(ticket: Ticket) -> list[str]:
     """The children of the ticket's plan neither merged nor forgotten. The close waits for them, and so does plan.merge
-    of the parent's own pull request (plan 191): each child's handback review lands on the control pull request, and
+    of the parent's own pull request: each child's handback review lands on the control pull request, and
     merging it ends the watch that review wakes.
 
     Args:
@@ -216,7 +216,7 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "",
         find = synced.find_words(port, sid, ticket, gaps)  # a child's folder no Drive answer showed yet: found first
         return "Every child is merged or forgotten. " + synced.ask_text(ticket, folder, gaps, find=find)
     sessions = [e["sid"] for e in team.values() if e.get("sid") and e.get("state") != crew.REMOVED
-                and not lanes.is_lane(e["sid"])]  # a lane is no cloud session: its clone is removed (plan 195)
+                and not lanes.is_lane(e["sid"])]  # a lane is no cloud session: its clone is removed
     lines = [f"Archive the child session {s} now, if it is not archived yet: {cloud.ARCHIVE} {json.dumps({'session_id': s})}"
              for s in sessions] + lanelife.finish(port, ticket)
     nothing = not any(team.get(c["name"], {}).get(MERGED) for c in plan["children"]) and not own_step_done(ticket)
@@ -224,7 +224,7 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "",
     said = (f"Plan {plan['id']} ({ticket['draft']}) is closed with nothing delivered: no child was merged and no step of "
             "its own was done; it is kept as abandoned." if nothing else
             f"Plan {plan['id']} ({ticket['draft']}) is delivered: every child is merged or forgotten.")
-    review = plannotes.review_call(ticket["draft"], tickets.number(ticket))  # a review at every close (plan 188)
+    review = plannotes.review_call(ticket["draft"], tickets.number(ticket))  # a review at every close
     return "\n".join([said] + lines + tidy.closed(ticket, github, nothing) + [review]
                      + memory_calls(port, ticket)
                      + ["Delete the check-in if you set one (delete_trigger), and report to the user. GitHub deletes "
