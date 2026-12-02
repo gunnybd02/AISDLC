@@ -60,16 +60,20 @@ class FetchTest(unittest.TestCase):
         for sql in statements(latest() - 1):
             con.execute(sql)
         con.execute(join.CREATE_COPIES)
+        con.execute(join.CREATE_DRIVE)  # plan 229: the memory's own Drive ids stay through an upgrade
         con.execute("INSERT INTO pl_logs (uid, body, at) VALUES ('old', 'kept', 1)")
         con.execute(f"INSERT INTO {join.COPIES} VALUES ('c.db', 'sha1', 1, 0, 5)")
+        con.execute(f"INSERT INTO {join.DRIVE} VALUES ('F1', 'session-a.db.xz', 5)")
         con.commit()
         con.close()
         again = join.opened(memory)
         try:
             self.assertEqual(again.execute("SELECT uid FROM pl_logs").fetchall(), [("old",)])
             self.assertEqual(again.execute(f"SELECT name, sha256 FROM {join.COPIES}").fetchall(), [("c.db", "sha1")])
+            self.assertEqual(again.execute(f"SELECT file_id FROM {join.DRIVE}").fetchall(), [("F1",)])
             again.execute(f"DROP TABLE {join.COPIES}")
             again.execute(f"DROP TABLE {join.PLAN_IDS}")  # the memory's own plan map (plan 179), as COPIES is
+            again.execute(f"DROP TABLE {join.DRIVE}")  # and its Drive ids (plan 229)
             self.assertEqual(fingerprint(again), pinned())
         finally:
             again.close()
@@ -145,6 +149,29 @@ class FetchTest(unittest.TestCase):
         self.assertIn("rows taken", again)
         self.assertEqual(self.logs(), ["a", "b"])
         self.assertNotIn("F1", fetch.read(self.state))  # caught once it joined
+
+    def test_s1_fetch_keeps_id_a_copy_the_join_took_keeps_its_drive_id_a_failed_one_none(self):
+        """s1.fetch.keeps-id (plan 229): a caught download whose join took the copy, or found it joined already, keeps
+        its Drive id in the memory; a file that is no copy, or a join that raised, keeps none, so it is named again."""
+        from unittest import mock
+        from harness.utils.ledger.db import LedgerError
+        fetch.expect(self.state, [{"fileId": "F1", "child": "the store", "title": "session-a.db.xz"},
+                                  {"fileId": "F2", "child": "the store", "title": "session-b.db.xz"},
+                                  {"fileId": "F3", "child": "the store", "title": "session-c.db.xz"}])
+        same = self.copy_file()
+        keep = same.read_bytes()
+        self.assertIn("rows taken", fetch.caught(self.state, self.ledger, self.download("F1", same)))
+        twin = self.root / "tool-results" / "mcp-drive-blob-2-abc.bin"  # the same bytes under another Drive id
+        twin.write_bytes(keep)
+        self.assertIn("joined already", fetch.caught(self.state, self.ledger, self.download("F2", twin)))
+        bad = self.root / "tool-results" / "mcp-drive-blob-3-abc.bin"
+        bad.write_bytes(b"not a ledger copy")
+        self.assertIn("refused", fetch.caught(self.state, self.ledger, self.download("F3", bad)))
+        self.assertEqual(join.drive_ids(self.ledger), {"F1", "F2"})
+        fetch.expect(self.state, [{"fileId": "F4", "child": "the store", "title": "session-d.db.xz"}])
+        with mock.patch.object(fetch, "join", side_effect=LedgerError("x.bin could not be joined: database is locked")):
+            fetch.caught(self.state, self.ledger, self.download("F4", self.copy_file("kid4", blob=4)))
+        self.assertNotIn("F4", join.drive_ids(self.ledger))
 
     def test_rejoin_keeps_the_old_memory_aside_and_joins_each_named_copy_into_a_fresh_one(self):
         """s2.rejoin.fresh (plan 179): the copies joined before the plan-id fix lost their plans; rejoin keeps the old

@@ -261,6 +261,30 @@ class JoinTest(unittest.TestCase):
         with self.assertRaisesRegex(ActionError, "refused or wrong"):
             DbQuery().run(self.ctx, {"sql": "DELETE FROM pl_logs", "memory": True})
 
+    def test_s1_memory_drive_ids_the_memory_keeps_each_store_copy_once_by_its_drive_id(self):
+        """s1.memory.drive-ids (plan 229): the memory keeps each joined store copy's Drive id and title once; drive_ids
+        reads them, and is empty with no memory or a memory made before the table; took says which join lines left the
+        copy in the memory."""
+        from harness.utils.ledger import join
+        self.assertEqual(join.drive_ids(self.ledger), set())  # no memory yet
+        line = Join().run(self.ctx, {"files": [self.copy_of("child", [("u1", "a")])]})
+        self.assertEqual(join.drive_ids(self.ledger), set())  # an older memory's join: no Drive id yet
+        join.keep_drive(self.ledger, "F1", "session-turn-2026-12-02-0441-3.db.xz")
+        join.keep_drive(self.ledger, "F1", "session-turn-2026-12-02-0441-3.db.xz")  # once
+        join.keep_drive(self.ledger, "F2", "child-stop-2026-12-01-0250-2.db.xz")
+        self.assertEqual(join.drive_ids(self.ledger), {"F1", "F2"})
+        con = sqlite3.connect(memory_of(self.ledger))
+        self.assertEqual(con.execute(f"SELECT count(*) FROM {join.DRIVE}").fetchone()[0], 2)
+        con.execute(f"DROP TABLE {join.DRIVE}")  # a memory made before plan 229
+        con.commit()
+        con.close()
+        self.assertEqual(join.drive_ids(self.ledger), set())
+        self.assertTrue(join.took(line))
+        self.assertTrue(join.took("x.bin: joined already"))
+        for no in ("x.bin: no such file", "x.bin: refused, it is no ledger copy (OSError)",
+                   "x.bin: refused, its schema is not the harness's (export it with the release in force)"):
+            self.assertFalse(join.took(no), no)
+
 
 if __name__ == "__main__":
     unittest.main()
