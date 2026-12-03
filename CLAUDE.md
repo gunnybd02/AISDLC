@@ -33,6 +33,8 @@ plans, guards, proves and remembers, so the user can trust what was done.
 
 ## Where to look
 
+- `.claude/docs/setup.md`: the one place to set the harness up for every session (cloud environment, the store, the
+  Google store script, the GitHub token, checks, fixes); `.env.example` names every setting.
 - `.claude/docs/map.md`: the four parts (Sessions, Plan, DB, MCP server) and what comes next.
 - What was built, PR by PR: `run('lookback', 'built', {})` reads each merged pull request's own description (newest
   first). `.claude/docs/handover.md` holds the history up to #411 and no longer grows: never add a row to it.
