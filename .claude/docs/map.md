@@ -119,3 +119,29 @@ Each is one total plan, approved in one form, built step by step through the har
 
 The old locked-test way (`acTests`, `lock`, `locked.py`) is removed: plans 140, 141 and 147 changed the code and
 plan 149 the docs; `locked-tests-removal.md` (plan 136) keeps the design and its record.
+
+## 7. Open items (noted 2026-12-02, for a later session)
+
+The store script (`harness/ggdrive/`) works live: the loader runs `upload.gs` from main, turn-end copies go through
+it, and `report load` listed 514 copies and joined 14 through it with no Drive call by the model (plans 234, 235).
+
+**For the user to set (no code):**
+
+| Item | Why | How | Check |
+|---|---|---|---|
+| `GITHUB_TOKEN` in the Google script | the loader asks GitHub's API about main with no token; Google's servers share GitHub's 60 calls an hour for that, so GitHub sometimes answers 403 (seen once, 2026-12-02 15:28 UTC, in another session) and that upload falls back to the model | GitHub: Settings, Developer settings, Fine-grained tokens, new token: Public repositories (read-only), no permissions. Apps Script: Project Settings, Script Properties, add `GITHUB_TOKEN`. No new deployment. Never in a chat | the script's address still answers `ready (main ...)`; `GitHub answered 401` means a wrong or expired token |
+| `HARNESS_STORE_EVERY` from 50 to 1 | new machines back up a copy after every typed turn (this one is set to 1 by `store_every`) | the environment's settings | `run("ledger", "store_status", {})` says every typed turn |
+
+**Later plans, named but not started:**
+
+1. The loader keeps the last checked `upload.gs` (for example in Script Properties) and runs it when GitHub refuses,
+   so a 403 costs nothing. Needs one paste of the new `loader.gs`; only if the token is not enough.
+2. Handback, stop and plan-close copies through the store script too, as turn-end copies are, so they need no Drive
+   call by the model (a child's Drive folder create was refused once by the auto-mode check).
+3. The script's listing fits Claude Code's 60 s tool limit: one Drive search in the script instead of the folder walk
+   (104 s for 514 copies), or a listing that runs in the background and is collected by the next load call.
+4. The other 15 SQL texts written in two or more files (mostly `pl_notes`) get one owner each, lowering the `sql`
+   net's budget; the 81 plan-number notes and the 116 doc-wording tests go down the same way (`history`, `doctext`).
+
+**Checks still owed:** the live takeover test of plan 226 with the user; a new session lists the core skills
+(seen in this session after plan 233).
