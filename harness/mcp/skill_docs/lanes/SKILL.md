@@ -41,7 +41,7 @@ No issues, ticket files, control pull request or store copies are needed for lan
 | take its card: the hook binds this subagent to the lane | `mcp__harness__run` with `{"block": "orchestra", "action": "take", "args": {"lane": "<name>"}}` |
 | write the tests of each AC, then the code, in its own clone only | Write/Edit, full paths |
 | register each AC's test | `run("plan", "test_add", {"file", "behavior", "what"})` |
-| verify until green: the only way it runs tests, never by hand | `run("verify", "run", {"plan": "<card plan id>"})` |
+| verify until green: the only way it runs tests, never by hand. A long suite runs in a process of its own (plan 253): the call answers at once that it runs; call it again about a minute later, changing no file meanwhile, until it says passed or failed | `run("verify", "run", {"plan": "<card plan id>"})` |
 | delete a file it made outside its card (a refusal names it) | `run("plan", "undo", {"files": [...]})` |
 | commit | `run("plan", "step_done", {"message"})` |
 | push its branch | `run("orchestra", "push", {})` |
@@ -64,7 +64,8 @@ When a lane's report comes back:
   taken in its ticket only: no message is sent, since one would wake it again.
 - A lane that will not finish: `run("orchestra", "forget", {"name", "why"})`, then `TaskStop` its task if it still
   runs. Its card is not built: the close ends its card plan abandoned, removes its clone and closes its draft (plan
-  207). A forgotten lane is not started again (its key stays bound to its first subagent).
+  207). A forgotten lane is not started again (its key stays bound to its first subagent). A card that never
+  started can be forgotten too (plan 253): nothing is stopped, and the close goes on without it.
 - `run("orchestra", "status", {})` lists the lanes with the children's states.
 
 ## Close

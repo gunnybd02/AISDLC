@@ -228,7 +228,8 @@ def synced(port: PlanStore, ticket: Ticket, name: str, now_ms: int = 0) -> Optio
 
 
 def missing(port: PlanStore, ticket: Ticket) -> list[tuple[str, str]]:
-    """The children that ended and are not synced: (name, why).
+    """The children that ended and are not synced: (name, why). A lane, or a card forgotten before it started, has no
+    session and so no copy.
 
     Args:
         port: the ledger port.
@@ -240,7 +241,7 @@ def missing(port: PlanStore, ticket: Ticket) -> list[tuple[str, str]]:
     out = []
     for card in ticket["plan"].get("children", []):
         entry = (ticket.get("crew") or {}).get(card["name"], {})
-        if entry.get("state") in ENDED_HERE and "~" not in str(entry.get("sid") or ""):  # a lane has no copy
+        if entry.get("state") in ENDED_HERE and entry.get("sid") and "~" not in str(entry["sid"]):
             why = synced(port, ticket, card["name"])
             if why:
                 out.append((card["name"], why))

@@ -38,20 +38,18 @@ class ReviewError(ValueError):
     """The parent's review refuses; the message says why and what to do."""
 
 
-def child_of(port: PlanStore, sid: str, name: str, live: bool = True) -> tuple[Ticket, Card, CrewEntry]:
+def child_of(port: PlanStore, sid: str, name: str, live: bool = True,
+             started: bool = True) -> tuple[Ticket, Card, CrewEntry]:
     """The parent's ticket, the child's card and its crew entry.
 
-    Args:
-        port: the ledger port.
-        sid: the parent's session.
-        name: the child's name.
-        live: True when the child must not have ended (accepted, forgotten, released, removed).
+    Args: the ledger port, the parent's session, the child's name; live: True when the child must not have ended
+    (accepted, forgotten, released, removed); started: True when it must have started (else its entry may be {}).
 
     Returns:
         (ticket, card, entry).
 
     Raises:
-        ReviewError: no delegated plan in force, no such child, not started, or ended when live.
+        ReviewError: no delegated plan in force, no such child, not started when started, or ended when live.
     """
     ticket = port.ticket(sid)
     plan = crew.delegated(ticket)
@@ -60,8 +58,8 @@ def child_of(port: PlanStore, sid: str, name: str, live: bool = True) -> tuple[T
     card = card_of(plan, name)
     if card is None:
         raise ReviewError(f"{name} is no child of plan {plan['id']}")
-    entry = (ticket.get("crew") or {}).get(name)
-    if not entry:
+    entry = (ticket.get("crew") or {}).get(name) or {}
+    if not entry and started:
         raise ReviewError(f"{name} has not started: spawn it first")
     if live and entry.get("state") in crew.ENDED:
         raise ReviewError(f"{name} has ended ({entry['state']})")
@@ -84,10 +82,10 @@ def set_entry(port: PlanStore, sid: str, name: str, card: Card, change: dict[str
     """
     def write(con: sqlite3.Connection, rec: Recorder) -> CrewEntry:
         fresh = tickets.latest(con, sid)
-        entry = {**fresh["crew"][name], **change}
+        entry = {**((fresh.get("crew") or {}).get(name) or {}), **change}  # a card that never started has none yet
         crew.story(con, tickets.number(fresh), card, state, entry.get("backs", 0), entry.get("sid", ""),
                    entry.get("model", ""))
-        tickets.save(con, {**fresh, "crew": {**fresh["crew"], name: entry}})
+        tickets.save(con, {**fresh, "crew": {**(fresh.get("crew") or {}), name: entry}})
         return entry
     return port.write(write)
 
@@ -353,15 +351,10 @@ def answer(port: PlanStore, sid: str, name: str, text: str, github: Callable[...
 def forget(port: PlanStore, sid: str, name: str, why: str, github: Optional[Callable[..., Any]] = None) -> str:
     """Drop a child that will not come back; its name may be spawned again. It is told to stop, as at accept
     (orders.give: without that order a forgotten child idles until it is archived): it uploads its stop
-    copy and ends, and the close waits for that copy.
+    copy and ends, and the close waits for that copy. A card that never started is only marked forgotten.
 
-    Args:
-        port: the ledger port.
-        sid: the parent's session.
-        name: the child's name.
-        why: the reason.
-        github: call(method, path, fields); the stop order is posted on its draft. None, or a refused post: the
-            answer gives the send_message call.
+    Args: the ledger port, the parent's session, the child's name, the reason, and the GitHub call (the stop order is
+    posted on its draft; None, or a refused post: the answer gives the send_message call).
 
     Returns:
         What was done, the stop order, and that its session stays until the user agrees to archive it.
@@ -369,9 +362,11 @@ def forget(port: PlanStore, sid: str, name: str, why: str, github: Optional[Call
     Raises:
         ReviewError: no such child, or ended.
     """
-    _, card, entry = child_of(port, sid, name)
+    _, card, entry = child_of(port, sid, name, started=False)
     set_entry(port, sid, name, card, {"state": crew.FORGOTTEN, "forgotWhy": " ".join(str(why).split())[:300]},
               crew.FORGOTTEN)
+    if not entry:  # never started: nothing runs, nothing to stop or archive
+        return f"{name} forgotten: it never started, so nothing is stopped; the close ends the plan without it."
     stop = orders.give(port, sid, name, "stop", github=github)
     if lanes.is_lane(str(entry.get("sid") or "")):  # a lane: nothing to spawn again, no session to archive
         return " ".join(x for x in (lanelife.FORGOTTEN.format(name=name), stop) if x)
