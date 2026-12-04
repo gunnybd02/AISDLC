@@ -151,10 +151,13 @@ class Sync(McpAction):
     block, name, effect = "context", "sync", WRITE
     summary = ("Bring a repository's map up to the clone's HEAD from its last checkpoints.csv row: renamed files move "
                "their paths, new code files get a draft feature, a does equal to the old docstring follows the new, "
-               "behaviours whose test imports a touched file add their rule to the feature's ac; names the touched "
+               "behaviours the call gives, whose test imports a touched file, add their rule to the feature's ac; names the touched "
                "features that still keep no ac, with the note call; adds a checkpoint row")
-    args_schema = {"type": "object", "properties": {"path": PATH, "repo": REPO, "by": {"type": "string"}},
-                   "required": []}
+    args_schema = {"type": "object", "properties": {
+        "path": PATH, "repo": REPO, "by": {"type": "string"},
+        "commit": {"type": "string", "description": "the commit the code is read at; else HEAD"},
+        "behaviours": {"type": "array", "description": "behaviours {id, what, why, tests} to draft into ac and why",
+                       "items": {"type": "object"}}}, "required": []}
     needs = ("plans", "session")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
@@ -163,7 +166,9 @@ class Sync(McpAction):
         if not clone or not os.path.isdir(clone):
             raise ActionError("sync needs the repository's clone on this machine: give repo as its folder")
         try:
-            done = sync.sync(rmap, clone, url, str(args.get("by") or ctx.ports["session"]() or "agent"))
+            done = sync.sync(rmap, clone, url, str(args.get("by") or ctx.ports["session"]() or "agent"),
+                             [b for b in args.get("behaviours") or [] if isinstance(b, dict)],
+                             str(args.get("commit") or "HEAD"))
         except semantic.ContextError as e:
             raise ActionError(str(e)) from None
         out = [f"Synced {done['file']} from {(done['since'] or 'the start')[:12]} to {done['commit'][:12]}: "

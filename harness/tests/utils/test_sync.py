@@ -29,10 +29,8 @@ modules:
 CODE = {"src/plan/__init__.py": "", "src/plan/steps.py": '"""Ends a step."""\nX = 1\n',
         "src/plan/verify.py": '"""Runs the tests."""\nY = 1\n',
         "tests/test_steps.py": "from plan import steps\n"}
-BEHAVIORS = {"version": 1, "behaviors": {
-    "s1.steps": {"what": "a step with no test is refused", "why": "every step is proven", "tests":
-                 ["tests/test_steps.py#test_it"], "status": "active"},
-    "s0.old": {"what": "an old rule", "why": "old", "tests": ["tests/test_steps.py"], "status": "retired"}}}
+BEHAVIORS = [{"id": "s1.steps", "what": "a step with no test is refused", "why": "every step is proven",
+              "tests": ["tests/test_steps.py#test_it"]}]
 
 
 def git(folder, *words):
@@ -53,8 +51,8 @@ class SyncTest(unittest.TestCase):
     def rmap(self):
         return semantic.repo_map(str(self.context), URL)
 
-    def run_sync(self):
-        return sync.sync(self.rmap(), str(self.clone), URL, "tester")
+    def run_sync(self, *given, **more):
+        return sync.sync(self.rmap(), str(self.clone), URL, "tester", *given, **more)
 
     def commit(self, message="change"):
         git(self.clone, "add", "-A")
@@ -100,13 +98,11 @@ class SyncTest(unittest.TestCase):
 
     def test_p246_mapsync_ac3_a_behaviour_whose_test_imports_a_touched_file_adds_its_rule_once(self):
         """AC3: a behaviour whose test imports a touched file adds 'what [from id]' to the feature's ac once and fills
-        an empty why; a retired one adds nothing; a why already written stays."""
-        (self.clone / ".claude/project").mkdir(parents=True)
-        (self.clone / ".claude/project/behaviors.json").write_text(json.dumps(BEHAVIORS))
+        an empty why; a why already written stays."""
         (self.clone / "src/plan/steps.py").write_text('"""Ends a step."""\nX = 2\n')
         (self.clone / "src/plan/verify.py").write_text('"""Runs the tests."""\nY = 2\n')
         self.commit()
-        done = self.run_sync()
+        done = self.run_sync(BEHAVIORS)
         steps = self.entry("steps")
         self.assertEqual(steps["ac"], ["a step with no test is refused [from s1.steps]"])
         self.assertEqual(steps["why"], "every step is proven")
@@ -114,7 +110,7 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.entry("verify")["why"], "kept as written")
         (self.clone / "src/plan/steps.py").write_text('"""Ends a step."""\nX = 3\n')
         self.commit()
-        self.assertEqual(self.run_sync()["ac"], [])
+        self.assertEqual(self.run_sync(BEHAVIORS)["ac"], [])
         self.assertEqual(self.entry("steps")["ac"], ["a step with no test is refused [from s1.steps]"])
 
     def test_p246_mapsync_ac4_a_touched_feature_with_no_ac_is_named(self):
@@ -128,7 +124,7 @@ class SyncTest(unittest.TestCase):
     def test_p246_mapsync_ac5_each_sync_adds_a_checkpoint_row_and_the_next_reads_only_since(self):
         """AC5: each sync adds a checkpoints.csv row (repo, branch, commit, yaml sha256, at, by); the next sync reads
         only the files changed since."""
-        log = self.context / "shop" / "checkpoints.csv"
+        log = self.context / "checkpoints.csv"
         self.assertEqual(checkpoints.rows(log)[0]["by"], "tester")
         self.assertEqual(self.first["since"], None)
         self.assertEqual(self.first["files"], 4)
@@ -154,6 +150,63 @@ class SyncTest(unittest.TestCase):
         for name in ("billing", "src/plan"):
             with self.assertRaises(semantic.ContextError):
                 semantic.note(self.rmap(), name, "x", [])
+
+    def test_p246_mapsync_fix1_only_the_behaviours_the_caller_gives_are_drafted(self):
+        """Behaviours come from the caller: a registry file in the clone is never read, and with none given nothing
+        is drafted and the touched features with no ac are named."""
+        (self.clone / ".claude/project").mkdir(parents=True)
+        (self.clone / ".claude/project/behaviors.json").write_text(json.dumps({"behaviors": {"s1.steps": {
+            "what": "a rule", "why": "w", "tests": ["tests/test_steps.py"], "status": "active"}}}))
+        (self.clone / "src/plan/steps.py").write_text('"""Ends a step."""\nX = 2\n')
+        self.commit()
+        done = self.run_sync()
+        self.assertEqual((done["ac"], done["uncovered"]), ([], ["src/plan.steps"]))
+        self.assertEqual(self.entry("steps")["ac"], [])
+
+    def test_p246_mapsync_fix2_the_code_is_read_at_the_commit_not_the_working_tree(self):
+        """A change not committed is not seen; a file and a docstring are read at the commit named."""
+        (self.clone / "src/plan/steps.py").write_text('"""Ends and commits a step."""\n')
+        (self.clone / "src/plan/ship.py").write_text("W = 1\n")
+        self.commit()
+        (self.clone / "src/plan/extra.py").write_text("V = 1\n")
+        (self.clone / "src/plan/verify.py").write_text('"""Changed."""\n')
+        done = self.run_sync(None, commit="HEAD")
+        self.assertEqual((done["added"], done["files"]), (["src/plan.ship"], 2))
+        self.assertEqual(self.entry("steps")["does"], "Ends and commits a step.")
+        self.assertEqual(self.entry("verify")["does"], "runs the tests by hand")
+        with self.assertRaises(semantic.ContextError):
+            self.run_sync(None, commit="nosuchcommit")
+
+    def test_p246_mapsync_fix3_changes_come_from_the_merge_base_of_the_checkpoint(self):
+        """A checkpoint made on another branch never turns that branch's changes into this one's."""
+        (self.context / "checkpoints.csv").unlink()  # only the other branch will have a row
+        git(self.clone, "checkout", "-q", "-b", "other")
+        (self.clone / "src/plan/verify.py").write_text('"""Other branch."""\n')
+        self.commit()
+        other = self.run_sync()
+        git(self.clone, "checkout", "-q", "main")
+        (self.clone / "src/plan/steps.py").write_text('"""Ends a step."""\nX = 9\n')
+        self.commit()
+        done = self.run_sync()
+        self.assertEqual((done["since"], done["files"]), (other["commit"], 1))
+        self.assertEqual(done["uncovered"], ["src/plan.steps"])
+
+    def test_p246_mapsync_fix4_one_checkpoints_csv_at_the_root_for_every_repository(self):
+        """Two repositories log into the one file at the root of the context folder; their repo column tells them
+        apart and no per-repository file is made."""
+        bill = "https://github.com/acme/bill"
+        (self.context / "repos.yaml").write_text(f"shop:\n  url: {URL}\nbill:\n  url: {bill}\n")
+        (self.context / "bill").mkdir()
+        (self.context / "bill/semantic.yaml").write_text(f"repo: {bill}\nmodules: {{}}\n")
+        other = tree(self, {"a.py": "X = 1\n"})
+        git(other, "init", "-q", "-b", "main")
+        git(other, "add", "-A")
+        git(other, "commit", "-q", "-m", "base")
+        sync.sync(semantic.repo_map(str(self.context), bill), str(other), bill, "tester")
+        rows = checkpoints.rows(self.context / "checkpoints.csv")
+        self.assertEqual([r["repo"] for r in rows], ["acme/shop", "acme/bill"])
+        self.assertFalse((self.context / "shop" / "checkpoints.csv").exists())
+        self.assertFalse((self.context / "bill" / "checkpoints.csv").exists())
 
 
 if __name__ == "__main__":

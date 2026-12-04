@@ -1,24 +1,30 @@
-"""sync: the map follows the code. From the last row of the repository's checkpoints.csv (utils/context/checkpoints.py;
-with none, every code file) to the clone's HEAD: a renamed file moves its path in the code and tests of the feature
-that holds it; a new code file gets a draft feature in its folder's module; a does line still equal to the old
-docstring follows the new one; a behaviour of the repository's registry whose test imports a touched file adds its
-what [from id] to the feature's ac (once) and fills an empty why. A touched feature that keeps no ac is named, with the
-note call that writes it. The map's own text is never read for meaning: only its paths and these lines change."""
+"""sync: the map follows the code. From the last row of the context folder's checkpoints.csv for the repository (utils/
+context/checkpoints.py; with none, every code file) to a commit (HEAD by default), read from git at that commit and
+never from the working tree, the changes taken from the merge-base (since...commit): a renamed file moves its path in
+the code and tests of the feature that holds it; a new code file gets a draft feature in its folder's module; a does
+line still equal to the old docstring follows the new one; a behaviour the caller gives, whose test imports a touched
+file, adds its what [from id] to the feature's ac (once) and fills an empty why. A touched feature that keeps no ac
+is named, with the note call that writes it. Only paths and these lines change."""
 from __future__ import annotations
 
 import ast
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from harness.utils.context import checkpoints, codemap, semantic, sketch
-from harness.utils.git.facts import head
 from harness.utils.git.github import repo_key
 from harness.utils.git.run import GitError, git
 from harness.utils.plan.files import is_test
 from harness.utils.plan.stop import is_code
 
-REGISTRY = ".claude/project/behaviors.json"
+
+def show(clone: Path, commit: str, path: str) -> str:
+    """A file's text at a commit ("" when the commit does not hold it)."""
+    try:
+        return str(git(clone, "show", f"{commit}:{path}"))
+    except GitError:
+        return ""
 
 
 def doc_of(text: str) -> str:
@@ -30,28 +36,29 @@ def doc_of(text: str) -> str:
     return doc.splitlines()[0].strip() if doc else ""
 
 
-def old_doc(clone: Path, commit: str | None, path: str) -> str:
-    """The docstring line a file had at a commit ("" for none, a file of another language or no commit)."""
-    if not commit or not path.endswith(".py"):
-        return ""
-    try:
-        return doc_of(str(git(clone, "show", f"{commit}:{path}")))
-    except GitError:
-        return ""
+def does_at(clone: Path, commit: str, path: str) -> str:
+    """The docstring line a Python file has at a commit ("" for none or another language)."""
+    return doc_of(show(clone, commit, path)) if path.endswith(".py") else ""
 
 
-def changes(clone: Path, since: str | None) -> list[tuple[str, str, str]]:
-    """(status, old path, new path) of the files changed from since to HEAD: A, M, D or R; every tracked file as A with
-    no since (or one the clone does not know)."""
-    try:
-        if since:
-            git(clone, "cat-file", "-e", f"{since}^{{commit}}")
-            lines = str(git(clone, "diff", "--name-status", "-M", since, "HEAD")).splitlines()
+def files_at(clone: Path, commit: str) -> list[str]:
+    """Every file of a commit (paths from the root)."""
+    return [p for p in str(git(clone, "ls-tree", "-r", "--name-only", commit)).splitlines() if p]
+
+
+def changes(clone: Path, since: Optional[str], commit: str) -> tuple[list[tuple[str, str, str]], Optional[str]]:
+    """((status, old path, new path) of the files changed from the merge-base of since and commit to commit, the
+    merge-base). Status is A, M, D or R. With no since (or one the clone does not know) every file of the commit is A
+    and there is no base."""
+    if since:
+        try:
+            base = str(git(clone, "merge-base", since, commit)).strip()
+            lines = str(git(clone, "diff", "--name-status", "-M", f"{since}...{commit}")).splitlines()
             rows = [line.split("\t") for line in lines if line.strip()]
-            return [(r[0][0], r[1], r[-1]) for r in rows if len(r) >= 2]
-        return [("A", p, p) for p in str(git(clone, "ls-files")).splitlines() if p]
-    except GitError:
-        return [("A", p, p) for p in str(git(clone, "ls-files")).splitlines() if p]
+            return [(r[0][0], r[1], r[-1]) for r in rows if len(r) >= 2], base
+        except GitError:
+            pass
+    return [("A", p, p) for p in files_at(clone, commit)], None
 
 
 def entries(data: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -67,19 +74,13 @@ def moved(value: Any, old: str, new: str) -> Any:
     return new if str(value) == old else value
 
 
-def register(clone: Path) -> dict[str, dict[str, Any]]:
-    """The active behaviours of the clone's registry ({} with none): id -> {what, why, tests}."""
-    try:
-        data = json.loads((clone / REGISTRY).read_text(encoding="utf-8")).get("behaviors") or {}
-    except (OSError, ValueError, AttributeError):
-        return {}
-    return {k: v for k, v in data.items() if isinstance(v, dict) and v.get("status", "active") == "active"}
-
-
-def add_features(data: dict[str, Any], clone: Path, added: list[str]) -> list[str]:
+def add_features(data: dict[str, Any], clone: Path, commit: str, files: list[str], added: list[str]) -> list[str]:
     """Draft a feature for each new code file the map holds in no feature; returns their names."""
     held = {p for _, e in entries(data) for p in semantic.listed(e.get("code"))}
-    tests = sketch.files_of(clone)[1]
+    tests: dict[str, list[str]] = {}
+    for rel in files:
+        if is_code(rel) and is_test(rel):
+            tests.setdefault(sketch.STEM.sub("", Path(rel).stem), []).append(rel)
     out = []
     for rel in added:
         stem = Path(rel).stem
@@ -90,9 +91,8 @@ def add_features(data: dict[str, Any], clone: Path, added: list[str]) -> list[st
         modules = data.setdefault("modules", {})
         at = next((k for k, m in modules.items() if isinstance(m, dict) and m.get("path") == path),
                   folder if folder != "." else "(root)")
-        module = modules.setdefault(at, {"path": path, "does": "", "features": {}})
-        features = module.setdefault("features", {})
-        entry: dict[str, Any] = {"does": sketch.first_line(clone / rel), "why": "", "ac": [], "code": [rel]}
+        features = modules.setdefault(at, {"path": path, "does": "", "features": {}}).setdefault("features", {})
+        entry: dict[str, Any] = {"does": does_at(clone, commit, rel), "why": "", "ac": [], "code": [rel]}
         if tests.get(stem):
             entry["tests"] = tests[stem]
         key = stem if stem not in features else Path(rel).name
@@ -111,70 +111,91 @@ def link_tests(data: dict[str, Any], added: list[str]) -> None:
                 e["tests"] = have + [rel]
 
 
-def behaviours(data: dict[str, Any], clone: Path, touched: set[str]) -> tuple[list[str], list[str]]:
-    """Carry the behaviours whose test imports a touched file into the ac and the empty why of the features that hold
-    it; returns (the lines added, the touched features that keep no ac)."""
-    graph = codemap.graph(clone)
-    seen: list[str] = []
+def imports_at(clone: Path, commit: str, files: list[str], tests: list[str]) -> dict[str, set[str]]:
+    """The files of the commit each given test file imports directly (read with git show at the commit)."""
+    py = [f for f in files if f.endswith(".py")]
+    by_name = {n: r for r in py for n in codemap.module_names(r)}
+    out: dict[str, set[str]] = {}
+    for rel in tests:
+        try:
+            named = codemap.targets(ast.parse(show(clone, commit, rel)), rel)
+        except (SyntaxError, ValueError):
+            named = []
+        out[rel] = {by_name[n] for n in named if n in by_name
+                    and not any(m.startswith(n + ".") and m in by_name for m in named)} - {rel}
+    return out
+
+
+def behaviours(data: dict[str, Any], given: list[dict[str, Any]], imported: dict[str, set[str]],
+               touched: set[str]) -> tuple[list[str], list[str]]:
+    """Carry each behaviour the caller gave ({id, what, why, tests}) whose test imports a touched file into the ac and
+    the empty why of the features holding it; returns (the lines added, the touched features that keep no ac)."""
     marked = {name for name, e in entries(data) if touched & set(semantic.listed(e.get("code")))}
-    for bid, b in register(clone).items():
-        imported = set().union(*(graph.get(str(t).split("#")[0], set()) for t in b.get("tests") or []))
+    seen: list[str] = []
+    for b in given:
+        bid = str(b.get("id") or "")
+        reach = set().union(*(imported.get(str(t).split("#")[0], set()) for t in b.get("tests") or []))
         for name, e in entries(data):
-            if name not in marked or not imported & set(semantic.listed(e.get("code"))):
+            if not bid or name not in marked or not reach & set(semantic.listed(e.get("code"))):
                 continue
             rules = semantic.listed(e.get("ac"))
             if not any(r.endswith(f"[from {bid}]") for r in rules):
-                e["ac"] = rules + [f"{b.get('what', bid)} [from {bid}]"]
+                e["ac"] = rules + [f"{b.get('what') or bid} [from {bid}]"]
                 seen.append(f"{name} <- {bid}")
             if not str(e.get("why") or "").strip() and b.get("why"):
                 e["why"] = str(b["why"])
     return seen, [n for n, e in entries(data) if n in marked and not semantic.listed(e.get("ac"))]
 
 
-def sync(rmap: dict[str, Any], clone: str, url: str, by: str) -> dict[str, Any]:
-    """Bring a repository's map up to the clone's HEAD and add its checkpoint row.
+def sync(rmap: dict[str, Any], clone: str, url: str, by: str, behaviours_given: Optional[list[dict[str, Any]]] = None,
+         commit: str = "HEAD") -> dict[str, Any]:
+    """Bring a repository's map up to a commit of the clone and add its checkpoint row.
 
     Args:
         rmap: the repository's map (semantic.repo_map).
         clone: its clone on this machine.
         url: its URL.
         by: who syncs (the row's by).
+        behaviours_given: the behaviours ({id, what, why, tests}) to draft into ac and why; None or [] drafts none.
+        commit: the commit the code is read at (a name or a sha; the working tree is never read).
 
     Returns:
         {file, since, commit, files, renamed, added, ac, uncovered, row}.
 
     Raises:
-        semantic.ContextError: the clone has no commit.
+        semantic.ContextError: the commit is unknown.
     """
     root, data = Path(clone), rmap["map"]
-    commit = head(root)
-    if not commit:
-        raise semantic.ContextError(f"{clone} has no commit: sync reads the code at HEAD")
-    branch = str(git(root, "rev-parse", "--abbrev-ref", "HEAD")).strip()
-    log = Path(rmap["folder"]) / rmap["name"] / checkpoints.FILE
+    try:
+        sha = str(git(root, "rev-parse", "--verify", f"{commit}^{{commit}}")).strip()
+        branch = str(git(root, "rev-parse", "--abbrev-ref", "HEAD")).strip()
+    except GitError:
+        raise semantic.ContextError(f"{clone} has no commit {commit}: sync reads the code at a commit") from None
+    log = Path(rmap["folder"]) / checkpoints.FILE
     prev = checkpoints.last(log, repo_key(url) or url, branch)
     since = prev["commit"] if prev else None
-    rows = changes(root, since)
-    renamed = [(o, n) for s, o, n in rows if s == "R"]
+    rows, base = changes(root, since, sha)
     before = json.dumps(data, sort_keys=True)
-    for old, new in renamed:
+    for old, new in ((o, n) for s, o, n in rows if s == "R"):
         for _, e in entries(data):
             for key in ("code", "tests"):
                 if key in e:
                     e[key] = moved(e[key], old, new)
-    for s, old, new in (r for r in rows if r[0] in "MR"):
-        was, now = old_doc(root, since, old), sketch.first_line(root / new)
+    for s, old, new in (r for r in rows if r[0] in "MR" and base):
+        was, now = does_at(root, base, old), does_at(root, sha, new)
         for _, e in entries(data):
             if was != now and new in semantic.listed(e.get("code")) and str(e.get("does") or "") == was:
                 e["does"] = now
-    drafted = add_features(data, root, [n for s, _, n in rows if s == "A"])
-    link_tests(data, [n for s, _, n in rows if s == "A"])
+    files = files_at(root, sha)
+    adds = [n for s, _, n in rows if s == "A"]
+    drafted = add_features(data, root, sha, files, adds)
+    link_tests(data, adds)
     touched = {n for s, _, n in rows if s in "AMR" and is_code(n) and not is_test(n)}
-    lines, uncovered = behaviours(data, root, touched)
-    if json.dumps(data, sort_keys=True) != before:
-        sha = semantic.save(rmap)
-    else:
-        sha = semantic.digest(rmap)
-    row = checkpoints.add(log, repo_key(url) or url, branch, commit, sha, by)
-    return {"file": rmap["file"], "since": since, "commit": commit, "files": len(rows), "renamed": renamed,
-            "added": drafted, "ac": lines, "uncovered": uncovered, "row": row}
+    given = list(behaviours_given or [])
+    tests = sorted({str(t).split("#")[0] for b in given for t in b.get("tests") or []})
+    lines, uncovered = behaviours(data, given, imports_at(root, sha, files, tests), touched)
+    digest = semantic.save(rmap) if json.dumps(data, sort_keys=True) != before else semantic.digest(rmap)
+    row = checkpoints.add(log, repo_key(url) or url, branch, sha, digest, by)
+    return {"file": rmap["file"], "since": since, "commit": sha, "files": len(rows),
+            "renamed": [(o, n) for s, o, n in rows if s == "R"], "added": drafted, "ac": lines,
+            "uncovered": uncovered, "row": row}

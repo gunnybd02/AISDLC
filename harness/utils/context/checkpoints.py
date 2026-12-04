@@ -1,6 +1,7 @@
-"""checkpoints: the log of a repository's map syncs, one row per sync in <name>/checkpoints.csv of the context folder:
-repo, branch, commit (the clone's HEAD the map was synced to), yaml sha256 (of the map file written), at, by. The next
-sync reads only the files changed since the last row of its repository and branch."""
+"""checkpoints: the log of the map syncs, one row per sync in the one checkpoints.csv at the root of the context folder,
+for every repository (its repo column tells them apart): repo, branch, commit (the commit the map was synced to), yaml
+sha256 (of the map file written), at, by. The next sync reads only the files changed since the last row of its
+repository and branch."""
 from __future__ import annotations
 
 import csv
