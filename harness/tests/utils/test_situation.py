@@ -106,5 +106,50 @@ class CheckpointTest(unittest.TestCase):
         self.assertIsNone(situation.checkpoint(None, url, str(clone), "main"))
 
 
+class PullTest(unittest.TestCase):
+    URL = "https://github.com/acme/shop"
+
+    def answer(self, prs, runs):
+        def call(method, path, fields=None):
+            return prs if "/pulls?" in path else {"check_runs": runs}
+        return mock.patch.object(situation, "call", side_effect=call)
+
+    def test_p256_nowpr_ac1_now_names_the_open_pull_request_or_says_none(self):
+        """AC1: now names the branch's open pull request (number, draft or ready) or says it has none."""
+        with self.answer([{"number": 12, "draft": True}], []) as called:
+            found = situation.pull(self.URL, "orch/x", "abc")
+        self.assertEqual(found["pr"], {"number": 12, "draft": True})
+        self.assertIn("head=acme:orch/x", called.call_args_list[0].args[1])
+        self.assertEqual(situation.pull_lines(found, "orch/x")[0], "Pull request: #12, draft")
+        with self.answer([{"number": 13, "draft": False}], []):
+            ready = situation.pull(self.URL, "b", "abc")
+        self.assertEqual(situation.pull_lines(ready, "b")[0], "Pull request: #13, ready")
+        with self.answer([], []):
+            none = situation.pull(self.URL, "b", "abc")
+        self.assertEqual(situation.pull_lines(none, "b")[0], "Pull request: none open for branch b")
+
+    def test_p256_nowpr_ac2_now_names_the_ci_of_the_head(self):
+        """AC2: now names the head's CI: green, red with the failed checks, running, or none."""
+        ok = {"name": "unit", "status": "completed", "conclusion": "success"}
+        bad = {"name": "lint", "status": "completed", "conclusion": "failure"}
+        busy = {"name": "e2e", "status": "in_progress", "conclusion": None}
+        for runs, line in (([ok], "CI at head: green"), ([ok, bad, busy], "CI at head: red (lint)"),
+                           ([ok, busy], "CI at head: running"), ([], "CI at head: none")):
+            with self.answer([], runs):
+                found = situation.pull(self.URL, "b", "abc")
+            self.assertEqual(situation.pull_lines(found, "b")[1], line)
+
+    def test_p256_nowpr_ac3_no_github_is_one_line(self):
+        """AC3: with no GitHub access or a repository not on GitHub, now says so in one line and answers the rest."""
+        with mock.patch.object(situation, "call", side_effect=situation.GitHubError("x")):
+            down = situation.pull(self.URL, "b", "abc")
+        self.assertEqual(situation.pull_lines(down, "b"), ["GitHub not asked: no GitHub access from here"])
+        off = situation.pull("git@example.org:a/b.git", "b", "abc")
+        self.assertEqual(situation.pull_lines(off, "b"), ["GitHub not asked: the repository is not on GitHub"])
+        lines = situation.lines({**BASE, "map": None, "problem": "p", "plan": None, "pull": down})
+        self.assertEqual(len(lines), 5)
+        self.assertEqual(lines[2], "GitHub not asked: no GitHub access from here")
+
+
 if __name__ == "__main__":
     unittest.main()

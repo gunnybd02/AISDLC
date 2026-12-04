@@ -6,6 +6,8 @@ from unittest import mock
 
 from harness.mcp.actions.context import Feature, Impact, Map, Note, Now, Sync, Where
 from harness.tests import tree
+from harness.utils.context import situation
+from harness.utils.git.github import GitHubError
 from harness.utils.contracts import ActionContext, ActionError
 
 REPOS = "shop:\n  url: https://github.com/acme/shop\n"
@@ -97,14 +99,32 @@ class ContextActionTest(unittest.TestCase):
         """s3.context.now: from a clone with its map it names the repository, the map's modules and no plan; with no
         context folder it still answers and says how to get one."""
         ctx = ActionContext({"plans": Plans(), "session": lambda: "s1"})
-        lines = Now().run(ctx, {"path": str(self.context), "repo": str(self.clone)}).splitlines()
-        self.assertTrue(lines[0].startswith("shop: https://github.com/acme/shop.git, branch "))
-        self.assertEqual(lines[1:3], [f"Map: {self.context / 'shop' / 'semantic.yaml'}, 1 modules: plan",
-                                      "Plan: none in force in this session."])
-        with mock.patch.dict("os.environ", {"HARNESS_CONTEXT": ""}):
-            bare = Now().run(ctx, {"repo": str(self.clone)})
+        with mock.patch.object(situation, "call", side_effect=GitHubError("no gh")):
+            lines = Now().run(ctx, {"path": str(self.context), "repo": str(self.clone)}).splitlines()
+            self.assertTrue(lines[0].startswith("shop: https://github.com/acme/shop.git, branch "))
+            self.assertEqual(lines[1], f"Map: {self.context / 'shop' / 'semantic.yaml'}, 1 modules: plan")
+            self.assertIn("Plan: none in force in this session.", lines)
+            with mock.patch.dict("os.environ", {"HARNESS_CONTEXT": ""}):
+                bare = Now().run(ctx, {"repo": str(self.clone)})
         self.assertIn("Map: none (no context folder: give path", bare)
         self.assertIn('run("context", "map"', bare)
+
+    def test_p256_nowpr_ac3_now_says_in_one_line_that_github_was_not_asked_and_answers_the_rest(self):
+        """AC3: with no GitHub access or a repository not on GitHub, now says so in one line and answers the rest."""
+        ctx = ActionContext({"plans": Plans(), "session": lambda: "s1"})
+        args = {"path": str(self.context), "repo": str(self.clone)}
+        with mock.patch.object(situation, "call", side_effect=GitHubError("no gh")):
+            lines = Now().run(ctx, args).splitlines()
+        self.assertEqual([x for x in lines if x.startswith("GitHub not asked")],
+                         ["GitHub not asked: no GitHub access from here"])
+        self.assertFalse([x for x in lines if x.startswith(("Pull request", "CI at"))])
+        self.assertTrue(lines[0].startswith("shop: ") and lines[-1].startswith("Next: "))
+        subprocess.run(["git", "-C", str(self.clone), "remote", "set-url", "origin", "git@example.org:acme/shop.git"],
+                       check=True)
+        with mock.patch.object(situation, "call") as called:
+            again = Now().run(ctx, {"repo": str(self.clone), "path": str(self.context)})
+        called.assert_not_called()
+        self.assertIn("GitHub not asked: the repository is not on GitHub", again)
 
     def layered(self):
         """A context folder with a layered map, and a clone committed on main with an origin."""

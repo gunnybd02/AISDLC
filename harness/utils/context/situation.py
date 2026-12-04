@@ -11,7 +11,7 @@ from typing import Any, Optional
 from harness.utils.context import checkpoints
 from harness.utils.git.branches import current
 from harness.utils.git.facts import head
-from harness.utils.git.github import repo_key
+from harness.utils.git.github import GitHubError, call, repo_key, repo_of
 from harness.utils.git.run import GitError, git
 from harness.utils.plan import tickets
 from harness.utils.plan.steps import step_behaviors
@@ -56,10 +56,44 @@ def facts(port: PlanStore, ticket: Optional[Ticket], url: str, clone: str, rmap:
     open_plan = ticket and ticket.get("state") == "open" and ticket.get("plan") \
         and ticket.get("phase") in (tickets.EXECUTE, tickets.DELIVER)
     branch = current(clone) if clone else ""
+    sha = (head(clone) or "") if clone else ""
     return {"url": url, "clone": clone, "branch": branch,
-            "head": (head(clone) or "")[:12] if clone else "", "map": rmap, "problem": problem,
+            "head": sha[:12], "map": rmap, "problem": problem,
             "checkpoint": checkpoint(rmap, url, clone, branch),
+            "pull": pull(url, branch, sha) if clone else None,
             "plan": plan_facts(port, ticket) if open_plan else None}
+
+
+FAILED = ("failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale")
+
+
+def ci_state(runs: list[dict[str, Any]]) -> dict[str, Any]:
+    """The state of a head's check runs: {state: none | green | red | running, failed: [names]}. Red wins over running."""
+    failed = [str(r.get("name") or "?") for r in runs if r.get("conclusion") in FAILED]
+    if not runs:
+        return {"state": "none", "failed": []}
+    if failed:
+        return {"state": "red", "failed": failed}
+    if any(r.get("status") != "completed" for r in runs):
+        return {"state": "running", "failed": []}
+    return {"state": "green", "failed": []}
+
+
+def pull(url: str, branch: str, sha: str) -> dict[str, Any]:
+    """What GitHub says of the branch: {pr: {number, draft} | None, ci: {state, failed}} or {problem: one line} when the
+    repository is not on GitHub or GitHub cannot be reached (now still answers the rest)."""
+    try:
+        repo = repo_of(url)
+    except GitHubError:
+        return {"problem": "GitHub not asked: the repository is not on GitHub"}
+    try:
+        prs = call("GET", f"repos/{repo}/pulls?state=open&head={repo.split('/')[0]}:{branch}") if branch else []
+        runs = (call("GET", f"repos/{repo}/commits/{sha}/check-runs") or {}).get("check_runs") or [] if sha else []
+    except GitHubError:
+        return {"problem": "GitHub not asked: no GitHub access from here"}
+    first = prs[0] if isinstance(prs, list) and prs else None
+    return {"pr": {"number": first.get("number"), "draft": bool(first.get("draft"))} if first else None,
+            "ci": ci_state(runs)}
 
 
 def checkpoint(rmap: Optional[dict[str, Any]], url: str, clone: str, branch: str) -> Optional[dict[str, Any]]:
@@ -97,6 +131,19 @@ def next_calls(f: dict[str, Any]) -> list[str]:
     return out
 
 
+def pull_lines(found: Optional[dict[str, Any]], branch: str) -> list[str]:
+    """The pull request line and the CI line; one line when GitHub was not asked; none with no pull facts."""
+    if not found:
+        return []
+    if found.get("problem"):
+        return [found["problem"]]
+    pr, ci = found.get("pr"), found.get("ci") or {"state": "none", "failed": []}
+    first = (f"Pull request: #{pr['number']}, {'draft' if pr['draft'] else 'ready'}" if pr
+             else f"Pull request: none open for branch {branch or '-'}")
+    state = ci["state"] + (f" ({', '.join(ci['failed'])})" if ci["failed"] else "")
+    return [first, f"CI at head: {state}"]
+
+
 def lines(f: dict[str, Any]) -> list[str]:
     """The lines of now: the repository, its map, the plan, then Next."""
     rmap = f["map"]
@@ -112,6 +159,7 @@ def lines(f: dict[str, Any]) -> list[str]:
             out.append(f"Checkpoint: {mark['commit']}, the branch is {ahead} ahead of it")
     else:
         out.append(f"Map: none ({f['problem']})")
+    out += pull_lines(f.get("pull"), f["branch"])
     plan = f["plan"]
     if plan is None:
         out.append("Plan: none in force in this session.")
