@@ -55,12 +55,12 @@ the plan's root, else the server's folder).
 
 | Call | Answer |
 |---|---|
-| `run("context", "now", {"path": "<folder>"})` | the repository and branch, its map's modules, the plan and open step (files it may change, behaviours it owes, the last verify), and `Next:` the calls to make; it answers with no folder or map too |
+| `run("context", "now", {"path": "<folder>"})` | the repository and branch, its map's modules, the plan and open step (files it may change, behaviours it owes, the last verify), the branch's open pull request (number, draft or ready) and the CI at its head (green, red with the failed checks, running, none) read from GitHub, and `Next:` the calls to make; with no folder or map, or no GitHub to ask (one line says so), it answers the rest |
 | `run("context", "where", {"words": "step done", "path": "<folder>"})` | the matching modules and features, best first (a word in a name counts double): does, path, code, tests, call; a gone file is marked `(gone)` |
 | `run("context", "feature", {"name": "steps", "path": "<folder>"})` | the feature's does, why, ac and call, its code and tests, then its importers, the tests a change of it reaches and the verify line that runs only those |
 | `run("context", "impact", {"files": ["src/plan/steps.py"]})` | for the files (left out: those changed on the branch against main) their importers, the tests the change reaches with that verify line, and the features they belong to with their ac |
 | `run("context", "map", {"path": "<folder>", "repo": "<clone folder>"})` | drafts `<name>/semantic.yaml` from the code (each code folder a module, each code file a feature, its docstring's first line, empty why and ac, its tests by name) and appends the `repos.yaml` row; it makes the folder when it is missing |
-| `run("context", "sync", {"path": "<folder>", "repo": "<clone folder>"})` | brings the map up to a commit (`commit`, else HEAD) from its last checkpoint: renamed paths move, new code files get a draft feature, a `does` still equal to the old docstring follows the new one; `behaviours` given (`{id, what, why, tests}`) are drafted into the ac of the features their tests import; adds a `checkpoints.csv` row; names the touched features with no ac |
+| `run("context", "sync", {"path": "<folder>", "repo": "<clone folder>"})` | brings the map up to a commit (`commit`, else HEAD) from its last checkpoint: renamed paths move, new code files get a draft feature, a `does` still equal to the old docstring follows the new one; `behaviours` given (`{id, what, why, tests}`) are drafted into the ac of the features their tests import; `registry: true` also fills each empty ac from the repository's registry (`.claude/project/behaviors.json` at the commit) by a strict rule: an active behaviour goes only onto a feature whose code file one of its tests is named after and imports; adds a `checkpoints.csv` row; names the touched features with no ac; each list of the answer stops at 20 names, then `(+N more)` |
 | `run("context", "note", {"name": "...", "why": "...", "ac": ["..."]})` | sets one feature's why and ac (an ac list replaces the old one) and answers the old ones: the way to write the meaning layer, since the folder is outside the repository and a hand edit is refused |
 
 The code layer reads Python imports at any depth, test files named after a file, and the test map the fast runner
@@ -73,7 +73,7 @@ from this folder (spawn's `path`, else `HARNESS_CONTEXT`) and the parent's clone
 feature exists, the rules it keeps, its files and the tests a change reaches, without searching. The brief tells it to
 run `impact` and those tests before its handback. The parent's `check` does the same on the child's own changes
 (check's `path`; the autopilot uses `HARNESS_CONTEXT`): it runs the tests they reach with the AC tests and names the
-features touched with their ac. Only the parent's machine needs the folder.
+features touched with their ac. Only the parent's machine needs the folder. A lane's brief carries the same part (the lane call's `path`, else `HARNESS_CONTEXT`).
 
 ## The map follows the code
 One `checkpoints.csv` at the root of the folder links each map version to a code commit (repo, branch, commit, yaml
@@ -83,7 +83,7 @@ through git at that commit, never the working tree. The harness syncs by itself:
 | When | What it drafts |
 |---|---|
 | `step_done` (with `HARNESS_CONTEXT` set for the process that runs it) | at the step's commit, the step's behaviours |
-| the parent's `accept` of a child (accept's `path`, else `HARNESS_CONTEXT`; the autopilot too) | at the merge commit, the child's ACs |
+| the parent's `accept` of a child (accept's `path`, else `HARNESS_CONTEXT`; the autopilot too) | at the merge commit, each AC of the child from its own registered tests (those the check kept), only into features of files that merge itself changed; an AC placed nowhere is named in the answer; the row names the base branch |
 
 Drafted lines end `[from <id>]`, so drafts and confirmed text stay apart. Paths, new features and `does` drafts are
 the harness's job; you write only the why and ac no behaviour covers, with `note`. Nothing refuses a step for a

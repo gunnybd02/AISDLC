@@ -28,7 +28,9 @@ A full plan with `children` (the cards, as in `orchestrate`) and `orchestra`:
 ## Start each lane
 1. `run("orchestra", "lane", {"name": "<card>"})`. It opens the card's draft pull request, makes the lane's own
    clone at `<work>/lanes/p<plan>-<name>` (its origin is the unit's clone's), writes the lane's ticket, and counts the
-   lane as running (at most `atOnce`).
+   lane as running (at most `atOnce`). With `"path": "<context folder>"` (else `HARNESS_CONTEXT`), a card that names
+   `features` gets both layers of each in its brief, as a child's; give the same `path` to `check` and `accept`, so
+   the check names the features touched and the accept syncs the map.
 2. Its answer is a short Agent call: make it exactly as given. The hook puts the whole call in place of the fill
    tag (the brief, the card's model, `run_in_background: true`) and keeps the launch.
 3. Start the next lane the same way, up to `atOnce`. Then end your turn: each lane's report wakes you.
