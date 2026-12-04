@@ -11,6 +11,7 @@ layer (importers, the tests a change reaches) is computed from the clone (utils/
 A repository is found by its URL in any form (utils/git/github.repo_key). Only these two files are read."""
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 from typing import Any
@@ -95,6 +96,49 @@ def repo_map(path: str, url: str) -> dict[str, Any]:
     if not isinstance(data, dict) or not isinstance(data.get("modules") or {}, dict):
         raise ContextError(f"{file}: expected modules: {{module: {{does, features}}}}")
     return {"name": name, "row": row, "map": data, "file": str(file), "folder": str(folder)}
+
+
+def digest(rmap: dict[str, Any]) -> str:
+    """The sha256 of a repository's map file as it is."""
+    return hashlib.sha256(Path(rmap["file"]).read_bytes()).hexdigest()
+
+
+def save(rmap: dict[str, Any]) -> str:
+    """Write a repository's map back to its file (the comment lines at its head are kept); returns the file's sha256."""
+    file = Path(rmap["file"])
+    old = file.read_text(encoding="utf-8").splitlines()
+    head = [line for line in old[:next((i for i, x in enumerate(old) if not x.startswith("#")), len(old))]]
+    text = "".join(f"{line}\n" for line in head) + yamlite.dump(rmap["map"])
+    file.write_text(text, encoding="utf-8")
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def note(rmap: dict[str, Any], name: str, why: str, ac: list[str]) -> tuple[str, list[str]]:
+    """Set a feature's why and ac in the map and save it.
+
+    Args:
+        rmap: a repository's map (repo_map).
+        name: the feature (module.feature, or a short name only one module holds).
+        why: what the feature is for ("" keeps the old one).
+        ac: the rules it keeps (an empty list keeps the old ones).
+
+    Returns:
+        The old (why, ac).
+
+    Raises:
+        ContextError: the name is no one feature of the map.
+    """
+    entry = feature(rmap, name)
+    if entry is None or name in (rmap["map"].get("modules") or {}):
+        raise ContextError(f"the map of {rmap['name']} has no one feature {name} (module.feature, or a short name "
+                           "only one module holds): run context where first")
+    old = (str(entry.get("why") or ""), listed(entry.get("ac")))
+    if why:
+        entry["why"] = why
+    if ac:
+        entry["ac"] = ac
+    save(rmap)
+    return old
 
 
 def listed(value: Any) -> list[str]:

@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from harness.mcp.actions.context import Feature, Impact, Map, Now, Where
+from harness.mcp.actions.context import Feature, Impact, Map, Note, Now, Sync, Where
 from harness.tests import tree
 from harness.utils.contracts import ActionContext, ActionError
 
@@ -173,6 +173,27 @@ class ContextActionTest(unittest.TestCase):
             with self.assertRaises(ActionError) as caught:
                 Map().run(ctx, {"path": str(empty), **args})
             self.assertIn(message, str(caught.exception))
+
+    def test_p246_mapsync_context_sync_and_note_answer_what_moved_and_the_old_notes(self):
+        """sync answers the files read, the drafts and the touched features with no ac and their note call; note
+        answers the old why and ac, and an unknown name is refused."""
+        ctx, context, clone = self.layered()
+        sync_args = {"path": str(context), "repo": str(clone)}
+        first = Sync().run(ctx, sync_args)
+        self.assertIn("6 file(s) read, 0 renamed, 1 feature(s) drafted", first)
+        self.assertIn('no ac yet: plan.verify: run("context", "note", {"name": "plan.verify"', first)
+        (clone / "src" / "plan" / "extra.py").write_text("Z = 2\n")
+        git(clone, "add", "-A")
+        git(clone, "commit", "-q", "-m", "more")
+        second = Sync().run(ctx, sync_args)
+        self.assertIn("1 file(s) read, 0 renamed, 1 feature(s) drafted", second)
+        self.assertIn("  drafted: src/plan.extra", second)
+        said = Note().run(ctx, {"name": "verify", "why": "it runs", "ac": ["a red run stops"], **sync_args})
+        self.assertIn("  old why: (none)", said)
+        again = Note().run(ctx, {"name": "plan.verify", "why": "it proves", **sync_args})
+        self.assertIn("  old ac: a red run stops", again)
+        with self.assertRaises(ActionError):
+            Note().run(ctx, {"name": "billing", **sync_args})
 
 
 if __name__ == "__main__":
