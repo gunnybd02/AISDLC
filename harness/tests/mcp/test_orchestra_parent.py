@@ -6,7 +6,7 @@ from unittest import mock
 
 from harness.mcp.actions import orchestra_parent as op
 from harness.tests import tree
-from harness.utils.context import semantic, sync
+from harness.utils.context import checkpoints, semantic, sync
 
 URL = "https://github.com/acme/shop"
 MAP = """\
@@ -112,6 +112,68 @@ class MergeSyncTest(unittest.TestCase):
             out = op.Doorbell.drive(ctx, "s", "mergesync", op.autopilot.CHECK, "")
         accepted.assert_called_once_with(ctx, "s", "mergesync", "")
         self.assertIn("merged.", out)
+
+
+MAP2 = MAP + """\
+      shop:
+        does: Sells items.
+        why: ""
+        ac: []
+        code: [src/shop.py]
+        tests: [tests/test_shop.py]
+"""
+CODE2 = {**CODE, "src/shop.py": '"""Sells items."""\nY = 1\n', "tests/test_shop.py": "from src import shop\n"}
+
+
+class ExactAcTest(unittest.TestCase):
+    def setUp(self):
+        self.context = tree(self, {"repos.yaml": f"shop:\n  url: {URL}\n", "shop/semantic.yaml": "# draft\n" + MAP2})
+        self.clone = tree(self, CODE2)
+        git(self.clone, "init", "-q", "-b", "main")
+        git(self.clone, "remote", "add", "origin", str(self.clone))
+        git(self.clone, "add", "-A")
+        git(self.clone, "commit", "-q", "-m", "base")
+
+    def merge(self, files, tests=("tests/test_cart.py",), **more):
+        for rel in files:
+            (self.clone / rel).write_text(f'"""x."""\nZ = {len(rel)}\n')
+        git(self.clone, "add", "-A")
+        git(self.clone, "commit", "-q", "-m", "child")
+        sha = git(self.clone, "rev-parse", "HEAD").strip()
+        given = [{"id": "p9.x.ac1", "what": "cart rule", "why": "w", "tests": list(tests)},
+                 {"id": "p9.x.ac2", "what": "shop rule", "why": "w", "tests": ["tests/test_shop.py"]}]
+        return sync.after_merge(str(self.context), URL, str(self.clone), sha, "p9.x", given, **more)
+
+    def ac(self, name):
+        return semantic.feature(semantic.repo_map(str(self.context), URL), name)["ac"]
+
+    def test_p256_acexact_ac1_each_ac_goes_only_to_a_feature_the_child_changed_and_its_tests_import(self):
+        """AC1: an AC is drafted only into features whose files the child changed and its own tests import."""
+        self.merge(["src/cart.py"])
+        self.assertEqual(self.ac("src.cart"), ["cart rule [from p9.x.ac1]"])
+        self.assertEqual(self.ac("src.shop"), [])
+
+    def test_p256_acexact_ac2_an_ac_whose_tests_import_no_changed_file_is_named_in_the_sync_line(self):
+        """AC2: an AC whose tests import none of the child's changed files is drafted nowhere and named."""
+        line = self.merge(["src/cart.py"])
+        self.assertEqual(self.ac("src.shop"), [])
+        self.assertIn("p9.x.ac2", line)
+        self.assertNotIn("p9.x.ac1", line)
+
+    def test_p256_acexact_ac3_files_another_child_merged_before_never_get_this_childs_acs(self):
+        """AC3: with no checkpoint between, a file merged earlier by another child gets none of this child's ACs."""
+        (self.clone / "src/shop.py").write_text('"""Sells items."""\nY = 2\n')
+        git(self.clone, "add", "-A")
+        git(self.clone, "commit", "-q", "-m", "other child")
+        self.merge(["src/cart.py"], tests=("tests/test_cart.py", "tests/test_shop.py"))
+        self.assertEqual(self.ac("src.shop"), [])
+        self.assertEqual(self.ac("src.cart"), ["cart rule [from p9.x.ac1]"])
+
+    def test_p256_acexact_ac4_the_checkpoint_row_names_the_merges_base_branch(self):
+        """AC4: the checkpoint row names the base branch of the merge, not the clone's branch."""
+        git(self.clone, "checkout", "-q", "-b", "child-work")
+        self.merge(["src/cart.py"], base="main")
+        self.assertEqual(checkpoints.rows(self.context / "checkpoints.csv")[-1]["branch"], "main")
 
 
 class ForgetUnstartedTest(unittest.TestCase):

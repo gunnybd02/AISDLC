@@ -127,28 +127,34 @@ def imports_at(clone: Path, commit: str, files: list[str], tests: list[str]) -> 
 
 
 def behaviours(data: dict[str, Any], given: list[dict[str, Any]], imported: dict[str, set[str]],
-               touched: set[str]) -> tuple[list[str], list[str]]:
+               touched: set[str]) -> tuple[list[str], list[str], list[str]]:
     """Carry each behaviour the caller gave ({id, what, why, tests}) whose test imports a touched file into the ac and
-    the empty why of the features holding it; returns (the lines added, the touched features that keep no ac)."""
+    the empty why of the features holding that file; returns (the lines added, the touched features that keep no ac,
+    the ids of the behaviours whose tests import no touched file: drafted nowhere)."""
     marked = {name for name, e in entries(data) if touched & set(semantic.listed(e.get("code")))}
     seen: list[str] = []
+    nowhere: list[str] = []
     for b in given:
         bid = str(b.get("id") or "")
-        reach = set().union(*(imported.get(str(t).split("#")[0], set()) for t in b.get("tests") or []))
+        reach = set().union(*(imported.get(str(t).split("#")[0], set()) for t in b.get("tests") or [])) & touched
+        placed = False
         for name, e in entries(data):
             if not bid or name not in marked or not reach & set(semantic.listed(e.get("code"))):
                 continue
+            placed = True
             rules = semantic.listed(e.get("ac"))
             if not any(r.endswith(f"[from {bid}]") for r in rules):
                 e["ac"] = rules + [f"{b.get('what') or bid} [from {bid}]"]
                 seen.append(f"{name} <- {bid}")
             if not str(e.get("why") or "").strip() and b.get("why"):
                 e["why"] = str(b["why"])
-    return seen, [n for n, e in entries(data) if n in marked and not semantic.listed(e.get("ac"))]
+        if bid and not placed:
+            nowhere.append(bid)
+    return seen, [n for n, e in entries(data) if n in marked and not semantic.listed(e.get("ac"))], nowhere
 
 
 def sync(rmap: dict[str, Any], clone: str, url: str, by: str, behaviours_given: Optional[list[dict[str, Any]]] = None,
-         commit: str = "HEAD") -> dict[str, Any]:
+         commit: str = "HEAD", branch: Optional[str] = None, own: bool = False) -> dict[str, Any]:
     """Bring a repository's map up to a commit of the clone and add its checkpoint row.
 
     Args:
@@ -158,9 +164,12 @@ def sync(rmap: dict[str, Any], clone: str, url: str, by: str, behaviours_given: 
         by: who syncs (the row's by).
         behaviours_given: the behaviours ({id, what, why, tests}) to draft into ac and why; None or [] drafts none.
         commit: the commit the code is read at (a name or a sha; the working tree is never read).
+        branch: the branch the checkpoint row names (None: the clone's current branch).
+        own: the commit is one child's merge: its behaviours go only to files that merge brought in (the diff from
+            its first parent), never to files merged before it.
 
     Returns:
-        {file, since, commit, files, renamed, added, ac, uncovered, row}.
+        {file, since, commit, files, renamed, added, ac, uncovered, unplaced, row}.
 
     Raises:
         semantic.ContextError: the commit is unknown.
@@ -168,7 +177,7 @@ def sync(rmap: dict[str, Any], clone: str, url: str, by: str, behaviours_given: 
     root, data = Path(clone), rmap["map"]
     try:
         sha = str(git(root, "rev-parse", "--verify", f"{commit}^{{commit}}")).strip()
-        branch = str(git(root, "rev-parse", "--abbrev-ref", "HEAD")).strip()
+        branch = branch or str(git(root, "rev-parse", "--abbrev-ref", "HEAD")).strip()
     except GitError:
         raise semantic.ContextError(f"{clone} has no commit {commit}: sync reads the code at a commit") from None
     log = Path(rmap["folder"]) / checkpoints.FILE
@@ -190,15 +199,23 @@ def sync(rmap: dict[str, Any], clone: str, url: str, by: str, behaviours_given: 
     adds = [n for s, _, n in rows if s == "A"]
     drafted = add_features(data, root, sha, files, adds)
     link_tests(data, adds)
-    touched = {n for s, _, n in rows if s in "AMR" and is_code(n) and not is_test(n)}
+    own_rows = rows
+    if own:
+        try:
+            diff = str(git(root, "diff", "--name-status", "-M", f"{sha}^1", sha)).splitlines()
+            parts = [line.split("\t") for line in diff if line.strip()]
+            own_rows = [(r[0][0], r[1], r[-1]) for r in parts if len(r) >= 2]
+        except GitError:
+            pass  # no first parent: the commit is the whole history
+    touched = {n for s, _, n in own_rows if s in "AMR" and is_code(n) and not is_test(n)}
     given = list(behaviours_given or [])
     tests = sorted({str(t).split("#")[0] for b in given for t in b.get("tests") or []})
-    lines, uncovered = behaviours(data, given, imports_at(root, sha, files, tests), touched)
+    lines, uncovered, nowhere = behaviours(data, given, imports_at(root, sha, files, tests), touched)
     digest = semantic.save(rmap) if json.dumps(data, sort_keys=True) != before else semantic.digest(rmap)
     row = checkpoints.add(log, repo_key(url) or url, branch, sha, digest, by)
     return {"file": rmap["file"], "since": since, "commit": sha, "files": len(rows),
             "renamed": [(o, n) for s, o, n in rows if s == "R"], "added": drafted, "ac": lines,
-            "uncovered": uncovered, "row": row}
+            "uncovered": uncovered, "unplaced": nowhere, "row": row}
 
 
 def after_merge(path: str, url: str, clone: str, sha: str, by: str, given: list[dict[str, Any]], base: str = "main") -> str:
@@ -226,8 +243,11 @@ def after_merge(path: str, url: str, clone: str, sha: str, by: str, given: list[
             git(Path(clone), "fetch", "origin", base)
         except GitError:
             pass  # the commit may already be here; sync names it when it is not
-        done = sync(rmap, clone, url, by, given, sha)
+        done = sync(rmap, clone, url, by, given, sha, base, True)
     except (semantic.ContextError, GitError, OSError, ValueError) as e:
         return f"Map sync failed after the merge (the merge stands): {str(e).splitlines()[0][:200] if str(e) else e!r}"
-    return (f"Map synced at {sha[:12]} ({len(done['ac'])} rules drafted, {len(done['added'])} features added; "
+    line = (f"Map synced at {sha[:12]} ({len(done['ac'])} rules drafted, {len(done['added'])} features added; "
             f"by {by}).")
+    if done["unplaced"]:
+        line += f" ACs drafted nowhere (their tests import none of the child's changed files): {', '.join(done['unplaced'])}."
+    return line
