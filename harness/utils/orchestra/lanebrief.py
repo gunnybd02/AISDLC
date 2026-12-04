@@ -14,7 +14,8 @@ HEAD = 'You are lane "{name}" of plan {plan}'
 FIRST = re.compile(r'^You are lane "(?P<name>[a-z0-9][a-z0-9-]{0,39})" of plan (?P<plan>\d+)')
 
 
-def brief(plan: int, card: Card, folder: str, branch: str, behaviours: list[str], repo: str = "") -> str:
+def brief(plan: int, card: Card, folder: str, branch: str, behaviours: list[str], repo: str = "",
+          features: list[str] | None = None) -> str:
     """The brief of one lane.
 
     Args:
@@ -24,6 +25,8 @@ def brief(plan: int, card: Card, folder: str, branch: str, behaviours: list[str]
         branch: its branch (orch/p<plan>/<name>).
         behaviours: the behaviour id of each AC, in order.
         repo: the repository its folder is a clone of, for the words.
+        features: the lines of the features the card names, both layers (utils/context/layers.brief_lines, which the
+            lane action gives: orchestra imports no context); None or [] for none (no such part).
 
     Returns:
         The prompt.
@@ -42,6 +45,7 @@ def brief(plan: int, card: Card, folder: str, branch: str, behaviours: list[str]
         f"Files you change: {', '.join(card.get('change') or [])}. Tests: {tests}; any test file of the unit is yours.",
         f"Your folder: {folder}" + (f" (a clone of {repo})" if repo else "") + f", on branch {branch}. Work only "
         "there; give every file by its full path in that folder.",
+        *(["", *features] if features else []),
         "",
         "Steps:",
         f'1. mcp__harness__run with block "orchestra", action "take", args {lane}: your card plan opens in your '

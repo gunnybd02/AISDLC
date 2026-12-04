@@ -3,11 +3,13 @@ its draft, its own clone, its ticket and crew entry, and the Agent call kept beh
 and keeps as the lane's launch. A real origin, reached as https://github.com/o/r through git's insteadOf."""
 import json
 import unittest
+from unittest import mock
 
 from harness.assemble.engine.build import run_hook
 from harness.assemble.engine.ports import LedgerPort
 from harness.mcp.actions.orchestra_lane import Lane
 from harness.utils.contracts import YES, ActionContext, ActionError
+from harness.utils.context import layers
 from harness.utils.forge import fill
 from harness.utils.orchestra import lanebrief, lanes
 from harness.utils.plan import desk
@@ -44,6 +46,29 @@ class LaneStartTest(unittest.TestCase):
         ctx = ActionContext({"plans": self.port, "session": lambda: "s1", "units": lambda: UNITS, "github": self.gh,
                              "limits": lambda: {"children": 3, "rounds": 3}})
         return Lane().run(ctx, {"name": name, "into": str(self.work)})
+
+    def test_p256_lanefeat_ac2_lane_takes_path_and_a_card_with_features_gets_the_part(self):
+        """p256.lanefeat.ac2: lane takes path (else HARNESS_CONTEXT); a card with no features gets no such part; a
+        feature the map lacks is named (p256.lanefeat.ac1, ac3 through the action)."""
+        context = tree(self, {"repos.yaml": f"r:\n  url: {URL}\n", "r/semantic.yaml": (
+            f"repo: {URL}\nmodules:\n  m:\n    features:\n      greet:\n        does: says hello\n"
+            "        why: people like it\n        ac: [a name is greeted]\n        code: [src/greet.py]\n"
+            "        tests: []\n")})
+        plan = self.approve([{**CARD, "features": ["greet", "nope"]}, OTHER], {"mode": "own", "atOnce": 2})
+        ctx = ActionContext({"plans": self.port, "session": lambda: "s1", "units": lambda: UNITS, "github": self.gh,
+                             "limits": lambda: {"children": 3, "rounds": 3}})
+        with mock.patch("harness.mcp.actions.orchestra_lane.source_url", return_value=URL):  # git's insteadOf shows
+            said = Lane().run(ctx, {"name": "hello", "into": str(self.work), "path": str(context)})  # a local path
+        short = json.loads(said[said.index("\n{") + 1:])
+        prompt = fill.kept(self.port, fill.TAG.match(short["prompt"]).group("code"))["call"]["prompt"]
+        for part in ("greet: says hello", "why: people like it", "ac: a name is greeted", layers.BEFORE_HANDBACK,
+                     "nope: not in the map of r; work from your card's paths."):
+            self.assertIn(part, prompt)
+        said = self.lane("bye")  # no features: no part, whatever the path
+        short = json.loads(said[said.index("\n{") + 1:])
+        prompt = fill.kept(self.port, fill.TAG.match(short["prompt"]).group("code"))["call"]["prompt"]
+        self.assertNotIn("Your features", prompt)
+        self.assertIn(f"plan {plan}", prompt)
 
     def test_s4_lane_start_opens_the_draft_the_folder_and_the_ticket_and_keeps_the_agent_call(self):
         """s4.lane.start: in mode own with one lane at once, lane makes the draft, the lane's clone (origin as the
