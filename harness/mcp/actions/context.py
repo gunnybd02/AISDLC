@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from harness.utils.context import semantic, situation, sketch, sync
+from harness.utils.context import backfill, semantic, situation, sketch, sync
 from harness.utils.context.layers import code_lines, full_name, meaning, some
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE
 from harness.utils.plan import home
@@ -155,6 +155,8 @@ class Sync(McpAction):
                "features that still keep no ac, with the note call; adds a checkpoint row")
     args_schema = {"type": "object", "properties": {
         "path": PATH, "repo": REPO, "by": {"type": "string"},
+        "registry": {"type": "boolean", "description": "true: fill empty ac from .claude/project/behaviors.json "
+                                                       "at the commit"},
         "commit": {"type": "string", "description": "the commit the code is read at; else HEAD"},
         "behaviours": {"type": "array", "description": "behaviours {id, what, why, tests} to draft into ac and why",
                        "items": {"type": "object"}}}, "required": []}
@@ -165,19 +167,22 @@ class Sync(McpAction):
         rmap, url, clone = mapped(ctx, args)
         if not clone or not os.path.isdir(clone):
             raise ActionError("sync needs the repository's clone on this machine: give repo as its folder")
+        by = str(args.get("by") or ctx.ports["session"]() or "agent")
         try:
-            done = sync.sync(rmap, clone, url, str(args.get("by") or ctx.ports["session"]() or "agent"),
-                             [b for b in args.get("behaviours") or [] if isinstance(b, dict)],
+            done = sync.sync(rmap, clone, url, by, [b for b in args.get("behaviours") or [] if isinstance(b, dict)],
                              str(args.get("commit") or "HEAD"))
+            drafted, said = backfill.fill(rmap, clone, url, done["commit"], by) if args.get("registry") else ([], "")
         except semantic.ContextError as e:
             raise ActionError(str(e)) from None
         out = [f"Synced {done['file']} from {(done['since'] or 'the start')[:12]} to {done['commit'][:12]}: "
                f"{done['files']} file(s) read, {len(done['renamed'])} renamed, {len(done['added'])} feature(s) drafted."]
-        out += [f"  moved: {old} -> {new}" for old, new in done["renamed"]]
-        out += [f"  drafted: {name}" for name in done["added"]]
-        out += [f"  ac added: {line}" for line in done["ac"]]
-        out += [f'  no ac yet: {name}: run("context", "note", {{"name": "{name}", "why": "...", "ac": ["..."]}})'
-                for name in done["uncovered"]]
+        got = {line.split(" <- ")[0] for line in drafted}
+        out += backfill.capped([f"  moved: {old} -> {new}" for old, new in done["renamed"]])
+        out += backfill.capped([f"  drafted: {name}" for name in done["added"]])
+        out += backfill.capped([f"  ac added: {line}" for line in done["ac"] + drafted])
+        out += backfill.capped([f'  no ac yet: {n}: run("context", "note", {{"name": "{n}", "why": "...", "ac": ["..."]}})'
+                                for n in done["uncovered"] if n not in got])
+        out += [f"  registry: {said}"] if said else []
         return "\n".join(out)
 
 

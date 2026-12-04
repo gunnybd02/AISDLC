@@ -195,6 +195,19 @@ class ContextActionTest(unittest.TestCase):
         with self.assertRaises(ActionError):
             Note().run(ctx, {"name": "billing", **sync_args})
 
+    def test_p256_backfill_sync_answer_lists_at_most_twenty_names_of_each_kind_and_reports_the_registry(self):
+        """AC4: sync names at most 20 drafted features, then '(+N more)'; with registry true and none in the clone
+        it says so."""
+        ctx, context, clone = self.layered()
+        for i in range(25):
+            (clone / "src" / "plan" / f"mod{i:02d}.py").write_text("Z = 2\n")
+        git(clone, "add", "-A")
+        git(clone, "commit", "-q", "-m", "many")
+        said = Sync().run(ctx, {"path": str(context), "repo": str(clone), "registry": True}).splitlines()
+        self.assertEqual(len([x for x in said if x.startswith("  drafted: ")]), 20)
+        self.assertIn("  (+6 more)", said)  # the 25 new files and ship.py, drafted by the first sync
+        self.assertTrue(any(x.startswith("  registry: no registry .claude/project/behaviors.json at") for x in said))
+
 
 if __name__ == "__main__":
     unittest.main()
