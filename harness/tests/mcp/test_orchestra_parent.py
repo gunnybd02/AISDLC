@@ -176,6 +176,28 @@ class ExactAcTest(unittest.TestCase):
         self.assertEqual(checkpoints.rows(self.context / "checkpoints.csv")[-1]["branch"], "main")
 
 
+class ExactAcAcceptTest(ExactAcTest):
+    def test_p256_acexact_ac1_accept_gives_each_ac_its_own_kept_tests_from_the_proof(self):
+        """AC1: accept_and_sync passes each AC the tests the check kept for it, so two ACs land on different features
+        and an AC with none kept is drafted nowhere."""
+        (self.clone / "src/cart.py").write_text('"""x."""\nZ = 2\n')
+        (self.clone / "src/shop.py").write_text('"""x."""\nZ = 3\n')
+        git(self.clone, "add", "-A")
+        git(self.clone, "commit", "-q", "-m", "child")
+        sha = git(self.clone, "rev-parse", "HEAD").strip()
+        card = {"name": "x", "goal": "g", "ac": ["cart rule", "shop rule", "lonely rule"], "unit": "home",
+                "tests": ["tests/test_cart.py", "tests/test_shop.py"]}
+        ticket = {"rootId": 9, "proof": {"x": {"AC1": {"tests/test_cart.py": "h"}, "AC2": {"tests/test_shop.py": "h"}}}}
+        ctx = SimpleNamespace(ports={"plans": object(), "github": object(), "units": lambda: {}, "session": lambda: "s"})
+        with mock.patch.object(op, "units", return_value=HOME), mock.patch.object(op.land, "accept", return_value="done."), \
+                mock.patch.object(op.review, "child_of", return_value=(ticket, card, {"merged": {"sha": sha}})), \
+                mock.patch.object(op.home, "clone_of", return_value=str(self.clone)):
+            said = op.accept_and_sync(ctx, "s", "x", str(self.context))
+        self.assertEqual(self.ac("src.cart"), ["cart rule [from p9.x.ac1]"])
+        self.assertEqual(self.ac("src.shop"), ["shop rule [from p9.x.ac2]"])
+        self.assertIn("p9.x.ac3", said)
+
+
 class ForgetUnstartedTest(unittest.TestCase):
     def test_s2_orchestra_forget_unstarted_a_card_that_never_started_is_forgotten_and_close_goes_on(self):
         """s2.orchestra.forget-unstarted: forget on a card that never started marks it forgotten with its reason and

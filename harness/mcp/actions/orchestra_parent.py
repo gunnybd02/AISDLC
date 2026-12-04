@@ -31,7 +31,7 @@ from harness.utils.context import layers, sync
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, answered, session_of
 from harness.utils.git.github import GitHubError
 from harness.utils.git.run import GitError
-from harness.utils.orchestra import autopilot, backlog, cleanup, doorbell, land, orders, review
+from harness.utils.orchestra import autopilot, backlog, cleanup, doorbell, land, orders, proof, review
 from harness.utils.orchestra.card import behaviour_id, card_of, gate_of, in_force, plan_units, unit_spec
 from harness.utils.plan import home, tickets
 from harness.utils.plan.item_checks import run_limits
@@ -106,8 +106,9 @@ def accept_and_sync(ctx: ActionContext, sid: str, name: str, path: str) -> str:
         if not clone or not sha:
             return said
         number = tickets.number(ticket)
+        kept = proof.held(ticket, name)  # the tests that proved each AC, from the check
         given = [{"id": behaviour_id(number, name, n), "what": text, "why": f"{card.get('goal', '')} [from p{number}.{name}]",
-                  "tests": list(card.get("tests") or [])} for n, text in enumerate(card.get("ac") or [], 1)]
+                  "tests": sorted(kept.get(f"AC{n}") or {})} for n, text in enumerate(card.get("ac") or [], 1)]
         line = sync.after_merge(path, str(spec.get("repo") or ""), clone, sha, f"p{number}.{name}", given,
                                 str(spec.get("base") or "main"))
     except (review.ReviewError, GitError, OSError, ValueError) as e:
