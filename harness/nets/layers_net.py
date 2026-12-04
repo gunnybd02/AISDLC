@@ -11,7 +11,7 @@ from pathlib import Path
 from harness.nets import files, read
 
 ORDER = ({"", "secret"}, {"shell", "gateway", "git", "maint"}, {"ledger"}, {"forge"}, {"plan"}, {"sessions"},
-         {"orchestra"}, {"report"})  # "" is the files right in utils/
+         {"orchestra"}, {"report", "context"})  # "" is the files right in utils/; report and context read the rest
 BUDGET = 24  # the upward imports left; lower it with each untangle, never raise it
 UTILS = "harness/utils"
 
