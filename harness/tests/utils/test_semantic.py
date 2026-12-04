@@ -48,6 +48,16 @@ class SemanticTest(unittest.TestCase):
         bad = self.folder({"repos.yaml": REPOS, "shop/semantic.yaml": "modules:\n\tplan: x\n"})
         self.assertIn("line 2: a tab", self.message(semantic.repo_map, str(bad), "https://github.com/acme/shop"))
 
+    def test_s2_context_where_rank_a_name_match_comes_before_a_mention(self):
+        """s2.context.where-rank: an entry whose name holds the words is listed above one that only mentions them,
+        though the mention comes first in the map; ties keep the map's order."""
+        rmap = {"name": "shop", "file": "f", "map": {"modules": {
+            "gear": {"features": {"commit": {"does": "what a commit made by step_done holds"},
+                                  "stepcount": {"does": "counts the steps"}}},
+            "plan": {"features": {"steps": {"does": "step_done commits the current step"}}}}}}
+        hits = [line.split(":")[0] for line in semantic.where(rmap, "step done") if not line.startswith(" ")]
+        self.assertEqual(hits, ["plan.steps", "gear.commit", "gear.stepcount"])
+
 
 if __name__ == "__main__":
     unittest.main()

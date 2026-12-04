@@ -114,7 +114,8 @@ def entries(rmap: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
 
 
 def where(rmap: dict[str, Any], words: str, clone: str = "") -> list[str]:
-    """The modules and features whose name or words match the most of words, best first.
+    """The modules and features that match words, best first: a word in an entry's name counts 2 (the name is its
+    owner), in its does, call, path or code 1; ties keep the map's order.
 
     Args:
         rmap: a repository's map (repo_map).
@@ -127,9 +128,9 @@ def where(rmap: dict[str, Any], words: str, clone: str = "") -> list[str]:
     terms = [t for t in str(words).lower().split() if t]
     scored = []
     for name, entry in entries(rmap):
-        text = " ".join([name, str(entry.get("does") or ""), str(entry.get("call") or "")]
+        text = " ".join([str(entry.get("does") or ""), str(entry.get("call") or "")]
                         + listed(entry.get("path")) + listed(entry.get("code"))).lower()
-        score = sum(1 for t in terms if t in text)
+        score = sum(2 if t in name.lower() else 1 if t in text else 0 for t in terms)  # its name is its owner
         if score:
             scored.append((-score, len(scored), name, entry))
     if not scored:
