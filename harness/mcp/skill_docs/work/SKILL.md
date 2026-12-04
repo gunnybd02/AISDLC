@@ -46,7 +46,9 @@ README). Ask the user what is unclear. Go on when you can name every file to cha
 
 With a context folder of repository maps (a path, or `HARNESS_CONTEXT`): `run("context", "now", {"path": "..."})`
 first says where you stand and the next calls, and `run("context", "where", {"words": "..."})` finds a feature's files
-and tests (`guide("context", "skills")`).
+and tests (`guide("context", "skills")`). Before a step's verify, `run("context", "impact", {})` names the tests the
+change reaches, with the verify line that runs only those, and the rules (ac) of the features it touches; it needs no
+map for the tests.
 
 **Work in another repository** (a session the user guides starts on AISDLC, where its harness runs):
 1. `add_repo {owner, repo, access: "push"}`: the harness asks the user first (`repo.attach`); only their Allow attaches it.

@@ -16,10 +16,10 @@ CODE = {"src/plan/__init__.py": '"""Plan: the one way work is approved."""\n',
         "node_modules/lib/index.js": "skip = 1;\n"}
 DRAFT = {"repo": URL, "modules": {
     "src/plan": {"path": "src/plan/", "does": "Plan: the one way work is approved.", "features": {
-        "steps": {"does": "Steps: end a step and commit it.", "code": ["src/plan/steps.py"],
+        "steps": {"does": "Steps: end a step and commit it.", "why": "", "ac": [], "code": ["src/plan/steps.py"],
                   "tests": ["tests/test_steps.py"]},
-        "verify": {"does": "", "code": ["src/plan/verify.py"]}}},
-    "web": {"path": "web/", "does": "", "features": {"app": {"does": "", "code": ["web/app.js"]}}}}}
+        "verify": {"does": "", "why": "", "ac": [], "code": ["src/plan/verify.py"]}}},
+    "web": {"path": "web/", "does": "", "features": {"app": {"does": "", "why": "", "ac": [], "code": ["web/app.js"]}}}}}
 
 
 class SketchTest(unittest.TestCase):

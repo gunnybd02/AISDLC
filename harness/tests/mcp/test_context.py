@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from harness.mcp.actions.context import Map, Now, Where
+from harness.mcp.actions.context import Feature, Impact, Map, Now, Where
 from harness.tests import tree
 from harness.utils.contracts import ActionContext, ActionError
 
@@ -25,6 +25,32 @@ modules:
         does: runs the tests
         code: src/plan/verify.py
 """
+
+
+LAYERED = """\
+repo: https://github.com/acme/shop
+modules:
+  plan:
+    features:
+      step_done:
+        does: ends a step and commits it
+        why: every step is proven before it is kept
+        ac:
+          - a step with no test is refused
+        code: [src/plan/steps.py]
+        tests: [tests/test_steps.py]
+        call: run("plan", "step_done")
+      verify:
+        code: [src/plan/verify.py]
+"""
+CODE = {"src/plan/__init__.py": "", "src/plan/steps.py": "X = 1\n", "src/plan/verify.py": "Y = 1\n",
+        "src/plan/ship.py": "from plan import steps\n", "tests/test_steps.py": "from plan import ship\n",
+        "tests/test_other.py": "import json\n"}
+
+
+def git(folder, *words):
+    subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.com", *words],
+                   check=True, capture_output=True)
 
 
 class Plans:
@@ -79,6 +105,59 @@ class ContextActionTest(unittest.TestCase):
             bare = Now().run(ctx, {"repo": str(self.clone)})
         self.assertIn("Map: none (no context folder: give path", bare)
         self.assertIn('run("context", "map"', bare)
+
+    def layered(self):
+        """A context folder with a layered map, and a clone committed on main with an origin."""
+        context = tree(self, {"repos.yaml": REPOS, "shop/semantic.yaml": LAYERED})
+        clone = tree(self, CODE)
+        git(clone, "init", "-q", "-b", "main")
+        git(clone, "remote", "add", "origin", "https://github.com/acme/shop.git")
+        git(clone, "add", "-A")
+        git(clone, "commit", "-q", "-m", "base")
+        return ActionContext({"plans": Plans(), "session": lambda: "s1"}), context, clone
+
+    def test_s3_context_feature_answers_the_meaning_then_the_code_layer(self):
+        """s3.context.feature: does, why, ac and call from the map; code and tests; the importers and the tests a
+        change reaches, computed from the clone, with the verify line for them; an unknown name says so."""
+        ctx, context, clone = self.layered()
+        lines = Feature().run(ctx, {"name": "step_done", "path": str(context), "repo": str(clone)}).splitlines()
+        self.assertEqual(lines, ["plan.step_done: ends a step and commits it",
+                                 "  why: every step is proven before it is kept",
+                                 "  ac: a step with no test is refused",
+                                 '  call: run("plan", "step_done")',
+                                 "  code: src/plan/steps.py",
+                                 "  tests: tests/test_steps.py",
+                                 "Imported by (1): src/plan/ship.py",
+                                 "Tests a change reaches (1 of 2 test modules): tests/test_steps.py",
+                                 "Run only these: python3 <core>/anchor.py cli verify -- python3 -m unittest "
+                                 "tests.test_steps"])
+        bare = Feature().run(ctx, {"name": "verify", "path": str(context), "repo": str(clone)})
+        self.assertIn("why: (not written yet: add why to the map)", bare)
+        with self.assertRaises(ActionError) as caught:
+            Feature().run(ctx, {"name": "billing", "path": str(context), "repo": str(clone)})
+        self.assertIn("has no one feature billing", str(caught.exception))
+
+    def test_s3_context_impact_answers_what_a_change_reaches_and_the_rules_it_may_break(self):
+        """s3.context.impact: for the files given, or else those changed on the branch against main, the importers,
+        the tests a change reaches with their verify line, and the features touched with their ac; with no map the
+        code layer still answers."""
+        ctx, context, clone = self.layered()
+        given = Impact().run(ctx, {"files": ["src/plan/steps.py"], "path": str(context), "repo": str(clone)})
+        lines = given.splitlines()
+        self.assertEqual(lines[0], f"Impact of 1 file(s) in {clone}: src/plan/steps.py")
+        self.assertEqual(lines[1:3], ["Imported by (1): src/plan/ship.py",
+                                      "Tests a change reaches (1 of 2 test modules): tests/test_steps.py"])
+        self.assertIn("Features touched (1):", lines)
+        self.assertIn("  ac: a step with no test is refused", lines)
+
+        (clone / "src" / "plan" / "verify.py").write_text("Y = 2\n")
+        changed = Impact().run(ctx, {"path": str(context), "repo": str(clone)})
+        self.assertIn(f"Impact of 1 file(s) in {clone}: src/plan/verify.py", changed)
+        self.assertIn("plan.verify: (no does line)", changed)
+        with mock.patch.dict("os.environ", {"HARNESS_CONTEXT": ""}):
+            nomap = Impact().run(ctx, {"files": ["src/plan/steps.py"], "repo": str(clone)})
+        self.assertIn("Tests a change reaches (1 of 2 test modules)", nomap)
+        self.assertIn("Features touched: no map (no context folder", nomap)
 
     def test_s4_context_map_drafts_from_the_clone_and_never_writes_over(self):
         """s4.context.map: from a clone it drafts the map and its row into an empty context folder; a second call is
