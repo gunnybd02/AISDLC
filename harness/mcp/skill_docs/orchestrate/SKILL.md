@@ -159,8 +159,8 @@ files in its signal commit, so a new session of the child continues from its bra
 When nothing changes after it, the child's bare `step_done` adopts that commit once a green verify saw its files
 (plan 203), so the step is done with its ACs active; `step_skip` would leave them skipped and the check uncovered.
 
-A repository with no CI skips the CI phase. The harness's own repository has none since plan 106: each step's full
-verify in the session is the check, and the check reruns each AC's tests. When only the user can decide, ask the user
+A repository with no CI skips the CI phase: each step's full verify in the session is then the check, and the check
+reruns each AC's tests. The harness's own repository has CI: a child's pull request waits for its green run. When only the user can decide, ask the user
 first.
 `run("orchestra", "digest", {})` shows every child in one line.
 

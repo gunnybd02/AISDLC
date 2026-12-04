@@ -9,8 +9,8 @@ the last step moves the ticket to deliver, where the plan stays open until its p
   adopted instead, once a green verify saw their files: git.commit's (noted) and a child's question commits since the
   step's last commit, which hold the card's changed files;
 - step-other-files: a changed file only another step names (not when fixing);
-- step-owed: a behaviour of the step without its test, a test file that is gone, no green verify, or a file changed
-  after the last verify;
+- step-owed: a behaviour of the step without its test, a test file that is gone, a changed harness source file that
+  still names a plan's number (clean.py), no green verify, or a file changed after the last verify;
 - step-protected-branch: the branch is protected (not for the root commit of a new repository);
 - the commit guards (judge: the rules on the commit, gear/detect/secret.py, mark.py, agent.py): a secret in an
   added line, an AI mark or a banned word in the message, agent files in a unit's commit.
@@ -32,7 +32,7 @@ from harness.utils.git.facts import blob, head, new_repo, top
 from harness.utils.git.run import GitError, git
 from harness.utils.plan.files import allows, matches
 from harness.utils.plan.grants import test_missing
-from harness.utils.plan import branching, stepush, tickets
+from harness.utils.plan import branching, clean, stepush, tickets
 from harness.utils.plan.tickets import EXECUTE, steps_of
 from harness.utils.plan.verify import dirty
 from harness.utils.shapes import ApprovedPlan, CommitJudge, GitJudge, PlanBehaviour, PlanStore, Step, Ticket
@@ -115,6 +115,8 @@ def owed(port: PlanStore, plan: ApprovedPlan, n: int, files: Sequence[str]) -> l
             if missing:
                 out.append(f"behaviour {bid}: its test {test} is not written yet ({missing})" if bid in mine or
                            b.get("status") == "pending" else f"behaviour {bid}: its test {test} is gone ({missing})")
+    out += [f"{rel} holds {n} note(s) of a plan's number: reword them (history lives in the pull request)"
+            for rel, n in clean.notes_in(plan["root"], files) if n]
     receipt = port.receipt(plan)
     if not receipt or not receipt.get("ok"):
         out.append(f"no green verify: run('verify', 'run', {{'plan': '{plan['plan_id']}'}}) or, from the shell, the anchor's cli verify")
@@ -128,7 +130,7 @@ def owed(port: PlanStore, plan: ApprovedPlan, n: int, files: Sequence[str]) -> l
 def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional[CommitJudge] = None,
               git_judge: Optional[GitJudge] = None) -> str:
     """Commit the current step of the session's plan (or adopt the commits git.commit made) and open the next; then
-    push the plan's branch (stepush, plan 226).
+    push the plan's branch (stepush).
 
     Args:
         port: the harness ledger (plans, tickets, audit rows).
@@ -267,7 +269,7 @@ def adopt(port: PlanStore, sid: str, ticket: Ticket, plan: ApprovedPlan, repo: s
 
 def asked_commits(repo: str, plan: ApprovedPlan, ticket: Ticket) -> list[str]:
     """A child's question commits since the plan's last step commit that hold files of the plan, and only those: its
-    harness committed the card's changed files with each question (wip, plan 116), so a bare step_done adopts them
+    harness committed the card's changed files with each question (wip), so a bare step_done adopts them
    .
 
     Args:

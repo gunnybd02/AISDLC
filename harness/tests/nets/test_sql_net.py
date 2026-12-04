@@ -1,6 +1,7 @@
 """The sql net (harness/nets/sql_net.py): SQL texts written in two or more source files stay within the budget; tests
 and nets are not counted."""
 import unittest
+from unittest import mock
 
 from harness.nets import sql_net
 from harness.tests import CODE_DIR, tree
@@ -13,6 +14,10 @@ class SqlNetTest(unittest.TestCase):
         found = sql_net.copies(CODE_DIR)
         self.assertLessEqual(len(found), sql_net.BUDGET)
         self.assertEqual(sql_net.check(CODE_DIR), [])
+        with mock.patch.object(sql_net, "BUDGET", sql_net.BUDGET + 1):  # s2.nets.budget-exact: a gain is locked in
+            below = sql_net.check(CODE_DIR)
+        self.assertEqual(len(below), 1)
+        self.assertIn(f"lower BUDGET to {len(sql_net.copies(CODE_DIR))}", below[0])
         self.assertFalse([t for t in found if "pl_asks" in t])
         queries = [f'Q{n} = "SELECT a{n} FROM pl_notes WHERE kind = ?"\n' for n in range(sql_net.BUDGET + 1)]
         body = "".join(queries)

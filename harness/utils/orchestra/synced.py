@@ -22,7 +22,7 @@ from harness.utils.ledger import layout, store
 from harness.utils.ledger.store import folder_entries
 from harness.utils.plan import tickets
 from harness.utils.shapes import PlanStore, Ticket
-from harness.utils.ledger import passes
+from harness.utils import passes
 
 if TYPE_CHECKING:
     from harness.utils.ledger.recorder import Recorder
@@ -66,7 +66,7 @@ def stamp_ms(stamp: str) -> int:
 
 def rank(copy: dict[str, Any]) -> tuple[int, int]:
     """How new a child copy is: its name's minute, then its copy number (the child ledger counts its copies, so the
-    stop copy of the handback's minute is the newer one; plan 177 kept the handback copy of such a pair).
+    stop copy of the handback's minute is the newer one, never the handback copy of such a pair).
 
     Args:
         copy: a kept or seen copy {fileId, title, at, n}; an older kept one has no n.
@@ -201,8 +201,8 @@ def stopped_at(port: PlanStore, sid: str, name: str) -> int:
 def synced(port: PlanStore, ticket: Ticket, name: str, now_ms: int = 0) -> Optional[str]:
     """Why a child of the plan is not synced, or None when it is (its copy is in the store, not older than its
     handback) or the user waived it. After a stop order only its stop copy (child-stop-...) syncs it, until
-    STOP_WAIT_MS after the stop; then its handback copy is enough again (plan 179: the autopilot closed on the handback
-    copy and the stop copy never joined the memory).
+    STOP_WAIT_MS after the stop; then its handback copy is enough again (else the autopilot would close on the handback
+    copy and the stop copy would never join the memory).
 
     Args:
         port: the ledger port.

@@ -12,7 +12,7 @@ import re
 from typing import Any, Optional
 
 from harness.utils.shapes import PlanStore
-from harness.utils.ledger import passes
+from harness.utils import passes
 
 TOOL = "__merge_pull_request"  # the GitHub merge tool, whatever its server is named (mcp__github__, mcp__<id>__)
 ALLOW_LABEL, NO_LABEL = "Allow", "Deny"  # the labels of the merge form

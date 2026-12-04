@@ -40,7 +40,10 @@ def count(claude_dir: Path) -> int:
 def check(claude_dir: Path) -> list[str]:
     """One line when more tests check the wording of a doc than the budget allows."""
     found = count(claude_dir)
-    if found <= BUDGET:
+    if found < BUDGET:
+        return [f"doctext: {found} tests check the wording of a doc or skill, the budget is {BUDGET}: lower BUDGET to "
+                f"{found} in harness/nets/doctext_net.py (it only goes down)"]
+    if found == BUDGET:
         return []
     return [f"doctext: {found} tests check the wording of a doc or skill, at most {BUDGET}: test what the code does, "
             "or that a doc names an action that exists (the doctor's skill check), not its sentences"]

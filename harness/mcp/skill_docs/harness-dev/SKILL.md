@@ -49,11 +49,15 @@ release that no longer reads it is in force.
 Plan text and commands that hold the word git as a word of their own (a plan's points, a `grep` pattern) are read as
 git run by another program and refused: write "a push", "the branch", or use the Grep tool. Run the suite through
 `anchor.py cli verify`, not `python3 -m unittest`. A harness plan names the parallel runner as its repo's verify
-(above): every test module on every core, about 70 s instead of about 4 minutes in one process; CI keeps the plain
-serial run. In auto mode a command the reader cannot see whole is checked after
-it ran (`utils/shell/after.py`, the rows `shell.after`, `plan.outside_after`, `plan.none_after`, `stop.outside`); in
-the other modes it asks the user. The hook (`entry/hook.py`, standard library only) keeps its own copy of the secret
-shapes of `utils/ledger/mask.py` for the trace while the guards are off; `tests/utils/test_grant.py` keeps them equal.
+(above): every test module on every core, about 70 s instead of about 4 minutes in one process. CI runs the same
+parallel suite and the doctor on every pull request and every push to main (`.github/workflows/harness.yml`).
+In auto mode a command the reader cannot see whole is checked after it ran (`utils/shell/after.py`, the rows
+`shell.after`, `plan.outside_after`, `plan.none_after`, `stop.outside`); in the other modes it asks the user. The hook
+(`entry/hook.py`, standard library only) keeps its own copy of the secret shapes of `utils/ledger/mask.py` for the
+trace while the guards are off; `tests/utils/test_grant.py` keeps them equal.
+
+A step is one concern: the plan's answer notes each step over 8 code files (`utils/plan/size.py`; tests and docs are
+not counted). It is a note, never a refusal: split the step when it holds more than one concern.
 
 ## 3. Build
 Write the test first: `harness/tests/<block>/test_<module>.py`, named after the module it tests; a feature that spans
@@ -63,9 +67,10 @@ doc (the `doctext` net).
 Every function says what it takes and gives (the `hints` net): a type hint on each parameter and return, and a
 docstring. One line is the default; add `Args:`, `Returns:` and `Raises:` only when a parameter, the result or an error
 needs words the hints do not give. No history in code: no plan numbers in docstrings or comments (the `history` net);
-the pull request's What changed part keeps it. Name the data with `utils/shapes.py` (`ApprovedPlan`,
-`Ticket`, `Receipt`, `PlanStore`...); a dict that recurs gets a new name there. Start each module with
-`from __future__ import annotations`.
+the pull request's What changed part keeps it. Touch it, clean it: a step that changes a source file owes the rewording
+of the notes it still holds (`utils/plan/clean.py`; `step_done` names the file). Name the data with `utils/shapes.py`
+(`ApprovedPlan`, `Ticket`, `Receipt`, `PlanStore`...); a dict that recurs gets a new name there. Start each module
+with `from __future__ import annotations`.
 
 **A rule** (the harness refuses, asks about or sees a kind of tool call)
 1. The fact, when no translator gives it yet: a class on `Translator` (`utils/contracts.py`) in
@@ -120,8 +125,13 @@ the pull request's What changed part keeps it. Name the data with `utils/shapes.
 row `(function, shape)` in `assemble/engine/watchers.py` (`PROMPT` or `AFTER`, in the order they run); never a line
 in the runner.
 
-**A one-use pass** (the user's Allow to one form, used by one run): `utils/ledger/passes.py` (`grant`, `free`,
-`take`, `use`), never its SQL again. A query two modules need gets one owner (the `sql` net).
+**A one-use pass** (the user's Allow to one form, used by one run): `utils/passes.py` (`grant`, `free`, `take`,
+`use`), never its SQL again. A query two modules need gets one owner (the `sql` net).
+
+**Layers inside utils** (the `layers` net): a package imports only itself and lower layers. Lowest first: the files
+right in `utils/` and `secret/`; `shell/`, `gateway/`, `git/`, `maint/`; `ledger/`; `forge/`; `plan/`; `sessions/`;
+`orchestra/`; `report/`. A function a lower package needs moves down to its owner; a new package takes its place in
+the net's `ORDER`.
 
 **Other**: a shell door for the user is in `assemble/engine/cli_wire.py` and its `cli_*.py` files; code two blocks
 share goes to `utils/`, with no policy in it.
@@ -135,13 +145,17 @@ From the repository root: `python3 -m unittest discover -s harness/tests -t .` p
 |---|---|
 | `layout` | a file is only where `harness/nets/layout.json` allows |
 | `imports` | `hooks`, `gear`, `mcp` import only themselves and `utils`; `utils` imports no block; `assemble` connects; `entry` imports only `assemble`, inside `main()` |
+| `layers` | inside `utils`, imports point down the layers; the upward ones left stay exactly at the net's budget |
 | `size` | a `.py` file has at most 400 lines of code (docstrings not counted) and 700 in all, a `.md` file at most 300 |
-| `history` | plan-number notes in the source stay at or under the net's budget, which only goes down |
-| `sql` | SQL texts written in two or more source files stay at or under the net's budget, which only goes down |
-| `doctext` | tests that check the wording of a doc or skill stay at or under the net's budget, which only goes down |
+| `history` | plan-number notes in the source stay exactly at the net's budget |
+| `sql` | SQL texts written in two or more source files stay exactly at the net's budget |
+| `doctext` | tests that check the wording of a doc or skill stay exactly at the net's budget |
 | `verdict` | the verdict words appear only in `gear/decide/arbiter.py` and `utils/contracts.py` |
 | `bridges`, `entry` | no file only passes names on; an entry script imports only the standard library at load time |
 | `hints` | every parameter and return has a type hint; every function and method a docstring |
+
+A budget is exact: above it is an error, and below it the doctor asks to lower it to the count, so a gain is kept. It
+only goes down.
 
 ## 5. Pull request
 1. Commit each step with `step_done` (the `work` skill).
@@ -149,7 +163,8 @@ From the repository root: `python3 -m unittest discover -s harness/tests -t .` p
 3. Open the pull request on the host (GitHub: the `gh` tool or the web; GitLab: `mr_open`): what changed under a
    `## What changed` heading, the tests, what was not tested. That description is the handover (plan 230):
    `lookback.built` tells it back; no handover file is edited.
-4. The user merges it, or says so in a form and you merge. Never push to `main`, never force push.
+4. `run("plan", "merge", {"pr": n})` merges it once its `tests` check is green. main is protected: it changes only
+   through a pull request with that check green, admins too. Never push to `main`, never force push.
 
 ## 6. Release
 A session never runs the files it edits. It runs a release: a copy of `harness/` under `state/live/<sha>/`.

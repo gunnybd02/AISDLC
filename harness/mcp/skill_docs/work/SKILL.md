@@ -197,9 +197,11 @@ file it made (a `.pyc` of a test run) goes with `run("plan", "undo", {"files": [
   not started yet (`waiting`) or unreadable: wait, then call it again. A plan with no children closes delivered with
   the merge, and the answer gives its plan-close copy; an orchestra parent's plan stays open for `orchestra close`.
   Any other merge (the merge tool, `merge_pull_request`) still asks the user's Allow.
-- **CI is in the session** (the user's choice, plan 106): the harness's own repository has no GitHub workflow. Each
-  step's full verify is the check, so `plan.merge` merges when no CI ran (no run, no status, no workflow file), for
-  every plan, and says so. A repository that keeps its own CI still gates the merge as above.
+- **The harness's own repository has CI** (`.github/workflows/harness.yml`): GitHub runs the whole suite and the
+  doctor on every pull request and push to main, and main is protected: it changes only through a pull request whose
+  check is green, admins too. So `plan.merge` waits for that check, as above. A repository with no CI: `plan.merge`
+  merges when no CI ran (no run, no status, no workflow file), for every plan, and says so; each step's full verify is
+  then the check.
 
 The order of a plan: approved, steps (each verified green, then `step_done`), push, pull request, CI green (or no CI),
 `plan.merge`, closed. All of it happens while the plan is open, so its ledger copies hold it all.
@@ -260,7 +262,7 @@ over yet.
 ## 5. Close
 1. A plan in the harness's own repository stays open in Deliver after its last `step_done`: push its branch
    (`run("git", "run", {"repo", "args": ["push", "-u", "origin", "<branch>"]})`), open its pull request into the
-   plan's base, wait for green CI (none to wait for in the harness's repository), then `run("plan", "merge", {"pr"})`;
+   plan's base, wait for its green CI check, then `run("plan", "merge", {"pr"})`;
    that merge closes it delivered.
 2. Any other plan: `run("plan", "plan_close", {"summary": "<what was done>"})`. The harness builds the account from
    the ledger and answers with the close form. Ask it exactly as given; only the user's answer closes the plan:

@@ -268,13 +268,14 @@ class IntoMainDocsTest(unittest.TestCase):
 
 class CiInSessionDocsTest(unittest.TestCase):
     def test_the_skills_say_plan_merge_merges_with_no_ci_and_the_control_branch_takes_no_merge(self):
-        """s2.docs.ci-session (plan 106): CI is in the session, so the work skill says plan.merge merges when no CI ran,
-        for every plan; the orchestrate skill commits the parent's files on the control branch as it is, with no merge
+        """s1.docs.ci-repo: the harness repository has CI, so the work skill says plan.merge waits for its check, and a
+        repository with no CI still merges when no CI ran, for every plan; the orchestrate skill commits the parent's files on the control branch as it is, with no merge
         of the base (the commit gate refuses git merge), and says the child watches its draft before it works."""
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         orchestrate = " ".join(lib.get("orchestrate").text.split())
         work = " ".join(lib.get("work").text.split())
-        for part in ("**CI is in the session**", "`plan.merge` merges when no CI ran", "every plan, and says so",
+        for part in ("**The harness's own repository has CI**", "`plan.merge` waits for that check",
+                     "`plan.merge` merges when no CI ran", "every plan, and says so",
                      "take's first answer is only the call that watches it"):
             self.assertIn(part, work)
         for part in ("commit them as the branch is, with no merge of the base", "or at once with no CI",

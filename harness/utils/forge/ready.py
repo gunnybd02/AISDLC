@@ -6,8 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Optional
 
-from harness.utils.git.github import GitHubError
-from harness.utils.plan.item_checks import repo_key
+from harness.utils.git.github import GitHubError, repo_key
 
 Call = Callable[..., Any]  # call(method, path) -> the decoded JSON answer (utils/git/github.call)
 

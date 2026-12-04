@@ -29,15 +29,15 @@ def doctor(claude_dir: str | Path = CLAUDE_DIR) -> list[str]:
         One line per problem; [] when the tree is clean.
     """
     from harness.nets import (bridges_net, doctext_net, english_net, entry_net, hints_net, history_net, imports_net,
-                              layout_net, owners_net, size_net, sql_net, verdict_net)
+                              layers_net, layout_net, owners_net, size_net, sql_net, verdict_net)
     claude_dir = Path(claude_dir)
     problems = Loader(code_of(claude_dir)).problems()
     if not problems:
         problems += built(claude_dir) + pipelines(claude_dir)
     problems += real_ledger(claude_dir)
     problems += chains(claude_dir)
-    for net in (layout_net, imports_net, bridges_net, size_net, verdict_net, entry_net, hints_net, owners_net,
-                english_net, history_net, sql_net, doctext_net):
+    for net in (layout_net, imports_net, layers_net, bridges_net, size_net, verdict_net, entry_net, hints_net,
+                owners_net, english_net, history_net, sql_net, doctext_net):
         problems += net.check(code_of(claude_dir))
     return problems
 
@@ -152,7 +152,7 @@ def report(problems: list[str]) -> str:
 
 
 def rule_problems(code_dir: Path, entries: list[tuple[str, str, Any]], rules_dir: Path | None = None) -> list[str]:
-    """What is wrong between the actions and their rule rows (plan 230, in place of a pinned list): a write action with
+    """What is wrong between the actions and their rule rows (in place of a pinned list): a write action with
     no row of its code is only ever asked, and a row for an action that is not a write one (gone, renamed, or made a
     read by mistake) is stale. What a row decides stays the gate's own (the arbiter's): this only checks that each side
     has the other.

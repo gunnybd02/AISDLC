@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 from harness.utils.shapes import PlanStore
-from harness.utils.ledger import passes
+from harness.utils import passes
 
 CODE = ("harness",)
 

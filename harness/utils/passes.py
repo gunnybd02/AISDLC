@@ -1,5 +1,7 @@
 """The one-use pass of a form: the user's word to a question, kept in pl_asks under a key, unused, until one run uses
-it up. The one owner of the pass's SQL; every gate that keeps a pass calls it inside its port.write."""
+it up. The one owner of the pass's SQL; every gate that keeps a pass calls it inside its port.write. It sits right in
+utils/, below every package (the layers net), as the gateway, the git helpers, forge, plan and orchestra all keep
+passes."""
 from __future__ import annotations
 
 import sqlite3

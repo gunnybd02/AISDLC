@@ -141,6 +141,14 @@ When it expires, GitHub answers 401 and the backups fall back to the model's Dri
 | The script's address in a browser | `AISDLC store upload: ready (main <commit>)` |
 | `python3 ~/.harness/anchor.py doctor` | `0 errors` |
 | `run("report", "load", {})` | `Listed through the store script: ...`, then copies loaded with no Drive call |
+| A pull request on GitHub | its `tests` check runs and turns green before `plan.merge` merges it |
+
+## CI and the protected main
+
+GitHub runs `.github/workflows/harness.yml` on every pull request and every push to main: the whole suite, then the
+doctor. main is protected (Settings, Branches): it changes only through a pull request whose `tests` check is green,
+admins too, so a change made outside the harness is tested before it lands. `run("plan", "merge", {"pr": n})` waits
+for that check. A red check: read its log on the pull request, fix in the branch, push again.
 
 ## 7. When something fails
 

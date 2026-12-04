@@ -202,23 +202,6 @@ def services_problems(value: Any, units: Collection[str] = ()) -> list[str]:
     return [f"{s} is no declared unit and no repo of the plan" for s in value if s not in STANDALONE and s not in units]
 
 
-def repo_key(url: str) -> str:
-    """The owner/name of a repository URL or remote, lower case, with ".git" and a trailing slash left out: how two
-    names of one repository compare (an https URL, an ssh remote, a proxy remote).
-
-    Args:
-        url: a repository URL or a git remote.
-
-    Returns:
-        "owner/name", or "" when the URL has fewer than two path parts.
-    """
-    parts = [p for p in str(url or "").strip().replace("\\", "/").replace(":", "/").split("/") if p]
-    if len(parts) < 3:
-        return ""
-    name = parts[-1][:-4] if parts[-1].endswith(".git") else parts[-1]
-    return f"{parts[-2]}/{name}".lower()
-
-
 def repo_problems(name: Any, spec: Any) -> list[str]:
     """The problems of one entry of repos: its name, and {url, base?, verify?, path?, pipeline?}.
 

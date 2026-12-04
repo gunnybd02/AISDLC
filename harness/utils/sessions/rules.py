@@ -36,7 +36,8 @@ def standing(cons: Sequence[sqlite3.Connection]) -> list[dict[str, Any]]:
         for key, text, turn, sid, at in con.execute("SELECT key, text, target, sid, at FROM pl_notes WHERE kind = ? "
                                                     "ORDER BY at, rowid", (RULE,)):
             held.setdefault(str(key), {"id": str(key), "text": text, "turn": turn, "sid": sid, "at": at})
-    return sorted((r for k, r in held.items() if k not in dropped), key=lambda r: (r["at"], r["id"]))
+    # a tie in the same second keeps the order the rows were written (a stable sort), never the random id's
+    return sorted((r for k, r in held.items() if k not in dropped), key=lambda r: r["at"])
 
 
 def keep(port: PlanStore, sid: str, text: str, turn: int = 0) -> tuple[str, bool]:
