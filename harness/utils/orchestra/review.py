@@ -179,13 +179,16 @@ def merged_with(folder: str, base: str) -> str:
 
 
 def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: list[str], github: Callable[..., Any],
-          timeout_min: int = 10) -> str:
+          timeout_min: int = 10, reach: Optional[Callable[[str, list[str]], tuple[list[str], list[str]]]] = None) -> str:
     """Check a handed-back child: its handback comment (the receipt) at the head of its pull request, the project's CI
     (gate), then its branch merged with the newest base (merged_with) and the tests run there: the coverage of each
-    criterion by a registered behaviour, and the tests that proved each (utils/orchestra/proof.py).
+    criterion by a registered behaviour, the tests that proved each (utils/orchestra/proof.py), the tests it reaches.
 
     Args: the ledger port, the parent's session, the child's name, the declared units by name, the config's test
-    command (the home's, for a home child), the GitHub call, the minutes each test run may take (1 to 30).
+    command (the home's, for a home child), the GitHub call, the minutes each test run may take (1 to 30), and reach:
+    from the unit's folder of the checkout and the files the child's own commits changed (proof.changed), the tests
+    the change reaches and the lines that say them and the features it touched (the check action gives it, from
+    utils/context/layers.check_impact; none: only the AC tests and the older ones run).
 
     Returns the result: green, or what is missing or red. Raises ReviewError: a bad timeout, no such child, no
     repository, no receipt, a stale receipt, CI not passed, or a branch that does not merge with the base.
@@ -223,8 +226,11 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
         base_sha = merged_with(folder, into)
         older = proof.older(folder, base_sha, said["sha"], str(unit.get("path", ".")))
         out = proof.outside(folder, base_sha, said["sha"], card, str(unit.get("path", ".")))
+        mine = proof.changed(folder, base_sha, said["sha"], str(unit.get("path", ".")))
+        reached, impact = reach(root, mine) if reach else ([], [])
+        reached = [t for t in reached if (Path(root) / t).is_file()]  # a test the change reaches, there to run
         missing = covered(receipt, card)
-        ok, bad, tail = proof.judge(root, command, by_ac, older, int(timeout_min) * 60)
+        ok, bad, tail = proof.judge(root, command, by_ac, list(dict.fromkeys(older + reached)), int(timeout_min) * 60)
     green = ok and not missing and not dirty and not out and receipt.get("verify") == "ok"
     place = f"in the {unit.get('path', '.')} folder of {ref} merged with the newest {into}: {'green' if ok else 'RED'}."
     lines = [f"AC {len(card['ac']) - len(missing)} of {len(card['ac'])} covered by a registered behaviour; the "
@@ -233,6 +239,7 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
     lines += [f"outside its card: {p}" for p in out]
     lines += [] if receipt.get("verify") == "ok" else [f"the child's own verify was {receipt.get('verify')}"]
     lines += [f"refused (nobody could answer): {r}" for r in receipt.get("refused", [])]
+    lines += impact  # after the faults, so the kept first lines hold them
     if not ok:
         lines.append(tail[-TAIL:])
     set_entry(port, sid, name, card, {"state": crew.HANDED_BACK, "checkedAt": entry.get("backs", 0) if green else None,
@@ -345,7 +352,7 @@ def answer(port: PlanStore, sid: str, name: str, text: str, github: Callable[...
 
 def forget(port: PlanStore, sid: str, name: str, why: str, github: Optional[Callable[..., Any]] = None) -> str:
     """Drop a child that will not come back; its name may be spawned again. It is told to stop, as at accept
-    (orders.give; plan 183: a forgotten child got no stop order and idled until it was archived): it uploads its stop
+    (orders.give: without that order a forgotten child idles until it is archived): it uploads its stop
     copy and ends, and the close waits for that copy.
 
     Args:

@@ -3,7 +3,8 @@ land.py). The parent reads no code: it checks each handed-back child by the proj
 acceptance tests, merges it into its base when green (accept), or sends it back (limits.rounds at most); close ends the
 plan as delivered when every child is merged or forgotten.
 
-- check {name, timeoutMin?}: fetch the child's branch, read its receipt, rerun its tests.
+- check {name, timeoutMin?, path?}: fetch the child's branch, read its receipt, rerun its tests and the tests its
+  change reaches, and name the features it touched with their ac (from the context folder path, else HARNESS_CONTEXT).
 - accept {name}: a green check this round; open its pull request (nothing is merged).
 - reject {name, why}: send it back: a send-back note on its branch, then spawn opens a fresh session of it.
 - answer {name, text}: the reply to a child's question: an answer note on its branch, then a fresh session.
@@ -26,11 +27,13 @@ from __future__ import annotations
 import os
 from typing import Any, Callable
 
+from harness.utils.context import layers
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, answered, session_of
 from harness.utils.git.github import GitHubError
 from harness.utils.git.run import GitError
 from harness.utils.orchestra import autopilot, backlog, cleanup, doorbell, land, orders, review
 from harness.utils.orchestra.card import card_of, gate_of, in_force, plan_units
+from harness.utils.plan import home
 from harness.utils.plan.item_checks import run_limits
 from harness.utils.orchestra.fetch import FetchError
 
@@ -67,20 +70,37 @@ def units(ctx: ActionContext) -> dict[str, Any]:
     return plan_units(in_force(ctx.ports["plans"], session_of(ctx)), ctx.ports["units"]())
 
 
+def reach_of(path: str) -> Callable[[str, list[str]], tuple[list[str], list[str]]]:
+    """What a child's change reaches, for review.check: the tests, and the features it touched with their ac, from the
+    code of the check's checkout and the map of its repository (utils/context/layers.check_impact).
+
+    Args:
+        path: the context folder ("" for the HARNESS_CONTEXT setting).
+
+    Returns:
+        reach(the unit's folder in the checkout, the changed files) -> (tests, lines).
+    """
+    return lambda root, files: layers.check_impact(path, home.origin_of(root), root, files)
+
+
 class Check(McpAction):
     """orchestra.check: a handed-back child checked by its receipt and a rerun of its tests."""
     block, name, effect = "orchestra", "check", WRITE
     summary = ("Check a child that handed back: read its handback comment (the receipt), fetch its branch, count its "
-               "AC behaviours, rerun its tests with its unit's command; green lets accept go")
-    args_schema = {"type": "object", "properties": {"name": NAME, "timeoutMin": MINUTES}, "required": ["name"]}
+               "AC behaviours, rerun its tests and the tests its change reaches with its unit's command, name the "
+               "features it touched; green lets accept go")
+    args_schema = {"type": "object", "properties": {"name": NAME, "timeoutMin": MINUTES, "path": {
+        "type": "string", "description": "the context folder whose map names the features touched; else the "
+                                         "HARNESS_CONTEXT setting"}}, "required": ["name"]}
     needs = ("plans", "session", "units", "verify_command", "github")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Check the child (utils/orchestra/review.check) and keep the result on its crew entry."""
+        """Check the child (utils/orchestra/review.check, with what its change reaches: reach_of) and keep the result
+        on its crew entry."""
         sid = session_of(ctx)
         return answered(PARENT_ERRORS, lambda: review.check(ctx.ports["plans"], sid, args["name"], units(ctx),
                                                list(ctx.ports["verify_command"]()), ctx.ports["github"],
-                                               args.get("timeoutMin", 10)))
+                                               args.get("timeoutMin", 10), reach_of(str(args.get("path") or ""))))
 
 
 class Accept(McpAction):
@@ -289,7 +309,8 @@ class Doorbell(McpAction):
                 why = autopilot.why_red(autopilot.failed_of(rung, name))
                 sent = review.reject(port, sid, name, why, rounds, github)
                 return f"Autopilot: {name} sent back for red CI. " + with_order(sent, ctx, name, "fix", why)
-            checked = review.check(port, sid, name, units(ctx), list(ctx.ports["verify_command"]()), github, 10)
+            checked = review.check(port, sid, name, units(ctx), list(ctx.ports["verify_command"]()), github, 10,
+                                   reach_of(""))  # the context folder of the HARNESS_CONTEXT setting
         except PARENT_ERRORS as e:
             return f"Autopilot: {name} not checked yet: {e} Ring the doorbell again soon: {doorbell.later()}"
         try:

@@ -1,5 +1,6 @@
 """proof.outside: the files a child's own commits changed outside its card (AC1-AC4 of p120.cardscope), on a real repo;
-and review.check names them and is not green."""
+and review.check names them and is not green. proof.changed: the files the reach of the check starts from, and the
+check action's reach."""
 import subprocess
 import tempfile
 import unittest
@@ -96,6 +97,30 @@ class OutsideTest(unittest.TestCase):
                          ["src/a.py2", "src/b.py", "src/pkg.py", "src/pkgx/c.py"])
         self.assertEqual(proof.outside(str(self.repo), "main", "child", {"change": ["pkg/"]}, "src"),
                          ["a.py2", "b.py", "pkg.py", "pkgx/c.py"])
+
+    def test_changed_names_the_branchs_own_added_and_changed_files(self):
+        """s3.orchestra.check-impact: proof.changed names the files the branch's own commits added or changed, cut to
+        the unit's folder; a deleted file, the base's changes and a git error name none."""
+        self.put("src/a.py", "2")
+        self.put("src/new.py", "x")
+        (self.repo / "docs/x.md").unlink()
+        self.commit("work")
+        git(self.repo, "switch", "-q", "main")
+        self.put("src/b.py", "base moved")
+        self.commit("base moves on")
+        self.assertEqual(proof.changed(str(self.repo), "main", "child"), ["src/a.py", "src/new.py"])
+        self.assertEqual(proof.changed(str(self.repo), "main", "child", "src"), ["a.py", "new.py"])
+        self.assertEqual(proof.changed(str(self.repo), "nope", "child"), [])
+
+    def test_the_check_actions_reach_is_the_layers_on_the_checkouts_origin(self):
+        """s3.orchestra.check-impact: the check action (and the autopilot) give review.check a reach that reads the
+        map of the checkout's origin from the context folder (utils/context/layers.check_impact)."""
+        from harness.mcp.actions import orchestra_parent as parent
+        with mock.patch.object(parent.home, "origin_of", return_value="https://github.com/o/r") as origin, \
+                mock.patch.object(parent.layers, "check_impact", return_value=(["t.py"], ["line"])) as impact:
+            self.assertEqual(parent.reach_of("/ctx")("/co", ["a.py"]), (["t.py"], ["line"]))
+        origin.assert_called_once_with("/co")
+        impact.assert_called_once_with("/ctx", "https://github.com/o/r", "/co", ["a.py"])
 
     def test_s1_the_check_matches_a_cards_paths_as_the_door_does(self):
         """s1.check.folder (plan 141): proof.outside uses files.matches, the matcher of the child's door (grants)."""
