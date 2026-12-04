@@ -9,14 +9,14 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from harness.utils.context import semantic, situation, sketch
+from harness.utils.context import semantic, situation, sketch, sync
 from harness.utils.context.layers import code_lines, full_name, meaning, some
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE
 from harness.utils.plan import home
 from harness.utils.plan.verify import MAIN, changed_files
 
 ACTIONS = [("context.now", "Now"), ("context.where", "Where"), ("context.map", "Map"), ("context.feature", "Feature"),
-           ("context.impact", "Impact")]
+           ("context.impact", "Impact"), ("context.sync", "Sync"), ("context.note", "Note")]
 PATH ={"type": "string", "description": "the context folder on this machine; else the HARNESS_CONTEXT setting"}
 REPO = {"type": "string", "description": "a clone's folder or a repository URL; else the plan's root"}
 
@@ -144,6 +144,58 @@ class Map(McpAction):
         row = f" and its row in {semantic.REPOS}" if done["row"] else ""
         return (f"Drafted {done['file']}{row}: {done['modules']} modules, {done['features']} features. Correct its "
                 "does lines (they come from docstrings only); then context where and context now answer from it.")
+
+
+class Sync(McpAction):
+    """context.sync: the map follows the code since its last checkpoint."""
+    block, name, effect = "context", "sync", WRITE
+    summary = ("Bring a repository's map up to the clone's HEAD from its last checkpoints.csv row: renamed files move "
+               "their paths, new code files get a draft feature, a does equal to the old docstring follows the new, "
+               "behaviours whose test imports a touched file add their rule to the feature's ac; names the touched "
+               "features that still keep no ac, with the note call; adds a checkpoint row")
+    args_schema = {"type": "object", "properties": {"path": PATH, "repo": REPO, "by": {"type": "string"}},
+                   "required": []}
+    needs = ("plans", "session")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Sync the map (utils/context/sync.py) and say what moved, what was added and what still needs a note."""
+        rmap, url, clone = mapped(ctx, args)
+        if not clone or not os.path.isdir(clone):
+            raise ActionError("sync needs the repository's clone on this machine: give repo as its folder")
+        try:
+            done = sync.sync(rmap, clone, url, str(args.get("by") or ctx.ports["session"]() or "agent"))
+        except semantic.ContextError as e:
+            raise ActionError(str(e)) from None
+        out = [f"Synced {done['file']} from {(done['since'] or 'the start')[:12]} to {done['commit'][:12]}: "
+               f"{done['files']} file(s) read, {len(done['renamed'])} renamed, {len(done['added'])} feature(s) drafted."]
+        out += [f"  moved: {old} -> {new}" for old, new in done["renamed"]]
+        out += [f"  drafted: {name}" for name in done["added"]]
+        out += [f"  ac added: {line}" for line in done["ac"]]
+        out += [f'  no ac yet: {name}: run("context", "note", {{"name": "{name}", "why": "...", "ac": ["..."]}})'
+                for name in done["uncovered"]]
+        return "\n".join(out)
+
+
+class Note(McpAction):
+    """context.note: write a feature's why and ac."""
+    block, name, effect = "context", "note", WRITE
+    summary = ("Set a feature's why (what it is for) and ac (the rules it keeps) in the repository's map; answers the "
+               "old ones; a name the map does not hold is refused")
+    args_schema = {"type": "object", "properties": {"name": {"type": "string"}, "why": {"type": "string"},
+                                                    "ac": {"type": "array", "items": {"type": "string"}},
+                                                    "path": PATH, "repo": REPO}, "required": ["name"]}
+    needs = ("plans", "session")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Write why and ac into the map and answer the old ones."""
+        rmap, _, _ = mapped(ctx, args)
+        ac = [str(a) for a in args.get("ac") or []]
+        try:
+            was_why, was_ac = semantic.note(rmap, str(args["name"]), str(args.get("why") or ""), ac)
+        except semantic.ContextError as e:
+            raise ActionError(str(e)) from None
+        return "\n".join([f"Noted {args['name']} in {rmap['file']}.", f"  old why: {was_why or '(none)'}",
+                          f"  old ac: {'; '.join(was_ac) or '(none)'}"])
 
 
 class Where(McpAction):
