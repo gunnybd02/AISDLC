@@ -1,0 +1,100 @@
+"""The context block (harness/mcp/actions/context.py): it reads a repository's map from a context folder given by path,
+for the repository named (a clone's folder or a URL), else the plan's root."""
+import subprocess
+import unittest
+from unittest import mock
+
+from harness.mcp.actions.context import Map, Now, Where
+from harness.tests import tree
+from harness.utils.contracts import ActionContext, ActionError
+
+REPOS = "shop:\n  url: https://github.com/acme/shop\n"
+MAP = """\
+repo: https://github.com/acme/shop
+modules:
+  plan:
+    path: src/plan/
+    does: the one way work is approved
+    features:
+      step_done:
+        does: ends a step and commits it
+        code: [src/plan/steps.py]
+        tests: [tests/test_steps.py]
+        call: run("plan", "step_done", {"message": "..."})
+      verify:
+        does: runs the tests
+        code: src/plan/verify.py
+"""
+
+
+class Plans:
+    """The plans port: the session's ticket, with its plan's root."""
+
+    def __init__(self, root=""):
+        self.root = root
+
+    def ticket(self, sid):
+        return {"plan": {"root": self.root}} if self.root else None
+
+
+class ContextActionTest(unittest.TestCase):
+    def setUp(self):
+        self.context = tree(self, {"repos.yaml": REPOS, "shop/semantic.yaml": MAP})
+        self.clone = tree(self, {"src/plan/steps.py": "x = 1\n", "src/plan/verify.py": "y = 1\n"})
+        subprocess.run(["git", "init", "-q", str(self.clone)], check=True)
+        subprocess.run(["git", "-C", str(self.clone), "remote", "add", "origin", "https://github.com/acme/shop.git"],
+                       check=True)
+
+    def where(self, args, root=""):
+        ctx = ActionContext({"plans": Plans(root), "session": lambda: "s1"})
+        return Where().run(ctx, {"path": str(self.context), **args})
+
+    def test_s2_context_where_answers_the_matching_features_and_marks_gone_files(self):
+        """s2.context.where: the best match first with its does line, path, code, tests and call; a file the clone
+        no longer holds is marked gone; the repository is the clone named, or the plan's root; nothing matching says
+        so."""
+        text = self.where({"words": "step done", "repo": str(self.clone)})
+        lines = text.splitlines()
+        self.assertTrue(lines[0].startswith("shop (https://github.com/acme/shop.git), map "))
+        self.assertEqual(lines[1:5], ["plan.step_done: ends a step and commits it", "  code: src/plan/steps.py",
+                                      "  tests: tests/test_steps.py (gone)",
+                                      '  call: run("plan", "step_done", {"message": "..."})'])
+        self.assertNotIn("plan.verify", text)
+        self.assertIn("plan.verify: runs the tests", self.where({"words": "tests"}, root=str(self.clone)))
+        self.assertIn("Nothing in the map of shop matches: billing", self.where({"words": "billing",
+                                                                               "repo": str(self.clone)}))
+        with self.assertRaises(ActionError) as caught:
+            self.where({"words": "x", "repo": "https://github.com/acme/other"})
+        self.assertIn("has no row for acme/other", str(caught.exception))
+
+    def test_s3_context_now_answers_with_or_without_a_context_folder(self):
+        """s3.context.now: from a clone with its map it names the repository, the map's modules and no plan; with no
+        context folder it still answers and says how to get one."""
+        ctx = ActionContext({"plans": Plans(), "session": lambda: "s1"})
+        lines = Now().run(ctx, {"path": str(self.context), "repo": str(self.clone)}).splitlines()
+        self.assertTrue(lines[0].startswith("shop: https://github.com/acme/shop.git, branch "))
+        self.assertEqual(lines[1:3], [f"Map: {self.context / 'shop' / 'semantic.yaml'}, 1 modules: plan",
+                                      "Plan: none in force in this session."])
+        with mock.patch.dict("os.environ", {"HARNESS_CONTEXT": ""}):
+            bare = Now().run(ctx, {"repo": str(self.clone)})
+        self.assertIn("Map: none (no context folder: give path", bare)
+        self.assertIn('run("context", "map"', bare)
+
+    def test_s4_context_map_drafts_from_the_clone_and_never_writes_over(self):
+        """s4.context.map: from a clone it drafts the map and its row into an empty context folder; a second call is
+        refused; a repository with no clone here is refused."""
+        ctx = ActionContext({"plans": Plans(), "session": lambda: "s1"})
+        empty = tree(self, {})
+        said = Map().run(ctx, {"path": str(empty), "repo": str(self.clone)})
+        self.assertEqual(said, f"Drafted {empty / 'shop' / 'semantic.yaml'} and its row in repos.yaml: 1 modules, 2 "
+                               "features. Correct its does lines (they come from docstrings only); then context where "
+                               "and context now answer from it.")
+        for args, message in (({"repo": str(self.clone)}, "exists: map never writes over a map"),
+                              ({"repo": "https://github.com/acme/nowhere"}, "map needs the repository's clone")):
+            with self.assertRaises(ActionError) as caught:
+                Map().run(ctx, {"path": str(empty), **args})
+            self.assertIn(message, str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -44,6 +44,10 @@ python3 <core>/anchor.py cli tool run <block> <action> '<args as JSON>'
 Reading needs no plan. Read the code the request touches, its tests, and how the repository runs them (its CI, its
 README). Ask the user what is unclear. Go on when you can name every file to change and the test of each behaviour.
 
+With a context folder of repository maps (a path, or `HARNESS_CONTEXT`): `run("context", "now", {"path": "..."})`
+first says where you stand and the next calls, and `run("context", "where", {"words": "..."})` finds a feature's files
+and tests (`guide("context", "skills")`).
+
 **Work in another repository** (a session the user guides starts on AISDLC, where its harness runs):
 1. `add_repo {owner, repo, access: "push"}`: the harness asks the user first (`repo.attach`); only their Allow attaches it.
 2. Run the clone command its answer gives (into `/home/user/<name>`), then `register_repo_root` as it says.

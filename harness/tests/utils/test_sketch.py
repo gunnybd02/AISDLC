@@ -1,0 +1,54 @@
+"""map (harness/utils/context/sketch.py): a first draft of a repository's map from its code, written into the context
+folder only when the repository has none; the draft reads back with yamlite."""
+import unittest
+
+from harness.tests import tree
+from harness.utils.context import semantic, sketch, yamlite
+from harness.utils.context.semantic import ContextError
+
+URL = "https://github.com/acme/shop"
+CODE = {"src/plan/__init__.py": '"""Plan: the one way work is approved."""\n',
+        "src/plan/steps.py": '"""Steps: end a step and commit it.\n\nMore words."""\nx = 1\n',
+        "src/plan/verify.py": "y = 1\n",
+        "web/app.js": "let a = 1;\n",
+        "tests/test_steps.py": "z = 1\n",
+        "README.md": "# Shop\n",
+        "node_modules/lib/index.js": "skip = 1;\n"}
+DRAFT = {"repo": URL, "modules": {
+    "src/plan": {"path": "src/plan/", "does": "Plan: the one way work is approved.", "features": {
+        "steps": {"does": "Steps: end a step and commit it.", "code": ["src/plan/steps.py"],
+                  "tests": ["tests/test_steps.py"]},
+        "verify": {"does": "", "code": ["src/plan/verify.py"]}}},
+    "web": {"path": "web/", "does": "", "features": {"app": {"does": "", "code": ["web/app.js"]}}}}}
+
+
+class SketchTest(unittest.TestCase):
+    def test_s4_context_map_drafts_a_map_only_when_there_is_none(self):
+        """s4.context.map: each code folder is a module and each code file a feature with its docstring's first line
+        and its tests by name (test folders, other files and skipped folders are not modules); the draft and its
+        repos.yaml row are written and read back the same; a second map, or a name another repository holds, is
+        refused."""
+        clone = tree(self, CODE)
+        self.assertEqual(sketch.draft(clone, URL), DRAFT)
+
+        context = tree(self, {"repos.yaml": "# rows\nother:\n  url: https://github.com/acme/other"})
+        done = sketch.write(str(context), URL, str(clone))
+        self.assertEqual({k: done[k] for k in ("name", "modules", "features", "row")},
+                         {"name": "shop", "modules": 2, "features": 3, "row": True})
+        self.assertEqual(semantic.repo_map(str(context), URL)["map"], DRAFT)
+        self.assertEqual(yamlite.load((context / "repos.yaml").read_text()),
+                         {"other": {"url": "https://github.com/acme/other"}, "shop": {"url": URL}})
+        self.assertTrue((context / "repos.yaml").read_text().startswith("# rows\n"))  # appended, never rewritten
+
+        with self.assertRaises(ContextError) as again:
+            sketch.write(str(context), URL, str(clone))
+        self.assertIn("exists: map never writes over a map", str(again.exception))
+        with self.assertRaises(ContextError) as clash:
+            sketch.write(str(context), "https://github.com/someone/shop", str(clone))
+        self.assertIn("already names shop for https://github.com/acme/shop: give another name", str(clash.exception))
+        named = sketch.write(str(context), "https://github.com/someone/shop", str(clone), name="shop2")
+        self.assertTrue(named["file"].endswith("shop2/semantic.yaml"))
+
+
+if __name__ == "__main__":
+    unittest.main()

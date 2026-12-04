@@ -17,7 +17,7 @@ harness/            the code (a release is a copy of it)
   gear/             translate/ -> detect/ -> decide/arbiter.py, rule rows in rules/*.json
   mcp/              server/, tools/ (find, guide, run), actions/, skills/ (code), skill_docs/ (texts)
   assemble/         engine/ (connects the blocks) and pipelines/ (which gears run)
-  utils/            shared code with no policy: contracts, ledger/, plan/, shell/, git/, gateway/, maint/
+  utils/            shared code with no policy: contracts, ledger/, plan/, shell/, git/, gateway/, maint/, context/
   nets/             the rules of the tree, run by the doctor
   tests/            tests/<block>/test_<module>.py, plus nets/, e2e/ and features/ (a feature across blocks)
 .claude/            the home
@@ -130,8 +130,8 @@ in the runner.
 
 **Layers inside utils** (the `layers` net): a package imports only itself and lower layers. Lowest first: the files
 right in `utils/` and `secret/`; `shell/`, `gateway/`, `git/`, `maint/`; `ledger/`; `forge/`; `plan/`; `sessions/`;
-`orchestra/`; `report/`. A function a lower package needs moves down to its owner; a new package takes its place in
-the net's `ORDER`.
+`orchestra/`; `report/` and `context/` (both only read the rest). A function a lower package needs moves down to its
+owner; a new package takes its place in the net's `ORDER`.
 
 **Other**: a shell door for the user is in `assemble/engine/cli_wire.py` and its `cli_*.py` files; code two blocks
 share goes to `utils/`, with no policy in it.
