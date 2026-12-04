@@ -2,8 +2,9 @@
 for the repository named (a clone's folder or a URL), else the plan's root."""
 import subprocess
 import unittest
+from unittest import mock
 
-from harness.mcp.actions.context import Where
+from harness.mcp.actions.context import Now, Where
 from harness.tests import tree
 from harness.utils.contracts import ActionContext, ActionError
 
@@ -65,6 +66,19 @@ class ContextActionTest(unittest.TestCase):
         with self.assertRaises(ActionError) as caught:
             self.where({"words": "x", "repo": "https://github.com/acme/other"})
         self.assertIn("has no row for acme/other", str(caught.exception))
+
+    def test_s3_context_now_answers_with_or_without_a_context_folder(self):
+        """s3.context.now: from a clone with its map it names the repository, the map's modules and no plan; with no
+        context folder it still answers and says how to get one."""
+        ctx = ActionContext({"plans": Plans(), "session": lambda: "s1"})
+        lines = Now().run(ctx, {"path": str(self.context), "repo": str(self.clone)}).splitlines()
+        self.assertTrue(lines[0].startswith("shop: https://github.com/acme/shop.git, branch "))
+        self.assertEqual(lines[1:3], [f"Map: {self.context / 'shop' / 'semantic.yaml'}, 1 modules: plan",
+                                      "Plan: none in force in this session."])
+        with mock.patch.dict("os.environ", {"HARNESS_CONTEXT": ""}):
+            bare = Now().run(ctx, {"repo": str(self.clone)})
+        self.assertIn("Map: none (no context folder: give path", bare)
+        self.assertIn('run("context", "map"', bare)
 
 
 if __name__ == "__main__":

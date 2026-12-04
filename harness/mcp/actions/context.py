@@ -7,11 +7,11 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from harness.utils.context import semantic
+from harness.utils.context import semantic, situation
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ
 from harness.utils.plan import home
 
-ACTIONS = [("context.where", "Where")]
+ACTIONS = [("context.now", "Now"), ("context.where", "Where")]
 PATH = {"type": "string", "description": "the context folder on this machine; else the HARNESS_CONTEXT setting"}
 REPO = {"type": "string", "description": "a clone's folder or a repository URL; else the plan's root"}
 
@@ -37,6 +37,27 @@ def mapped(ctx: ActionContext, args: dict[str, Any]) -> tuple[dict[str, Any], st
         return semantic.repo_map(str(args.get("path") or ""), url), url, clone
     except semantic.ContextError as e:
         raise ActionError(str(e)) from None
+
+
+class Now(McpAction):
+    """context.now: where the agent stands and what next."""
+    block, name, effect = "context", "now", READ
+    summary = ("Where you stand and what next, in a few lines: the repository and branch, its map's modules, the "
+               "session's plan and open step (the files it may change, the behaviours it owes, the last verify) and "
+               "the next calls; with no context folder or map it still answers, and says how to get one")
+    args_schema = {"type": "object", "properties": {"path": PATH, "repo": REPO}, "required": []}
+    needs = ("plans", "session")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Answer the lines of now (utils/context/situation.py)."""
+        url, clone = target(ctx, args)
+        try:
+            rmap, problem = semantic.repo_map(str(args.get("path") or ""), url), ""
+        except semantic.ContextError as e:
+            rmap, problem = None, str(e)
+        port, sid = ctx.ports["plans"], ctx.ports["session"]()
+        ticket = port.ticket(sid) if sid else None
+        return "\n".join(situation.lines(situation.facts(port, ticket, url, clone, rmap, problem)))
 
 
 class Where(McpAction):
