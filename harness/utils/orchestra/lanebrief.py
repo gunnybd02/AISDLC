@@ -50,7 +50,8 @@ def brief(plan: int, card: Card, folder: str, branch: str, behaviours: list[str]
         '3. Register each AC\'s test: run("plan", "test_add", {"file": "<path from your folder>", "behavior": '
         '"<the AC\'s id>", "what": "AC<n>: <what it proves>"}).',
         '4. run("verify", "run", {"plan": "<your card plan\'s id>"}) until it is green: it is the only way you run '
-        "tests, and it leaves no bytecode behind.",
+        "tests, and it leaves no bytecode behind. A long suite runs in a process of its own: when the answer says it "
+        "runs, call it again about a minute later, changing no file meanwhile, until it says passed or failed.",
         '5. run("plan", "step_done", {"message": "<one line: what changed>"}), then run("orchestra", "push", {}).',
         '6. Last: run("orchestra", "handback", {"changed": [...], "checked": [...], "notChecked": [...], '
         '"risks": [...], "testsChanged": []}). Then end with one line: handed back.',
