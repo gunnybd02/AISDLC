@@ -107,6 +107,22 @@ class PlanBlockTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call("plan_revise", plan="pd-nothere-000000", changes={"what": ["x y"]})
 
+    def test_a_revision_never_removes_an_item_by_null(self):
+        plan_id, _ = self.present()
+        before = self.port.revision(plan_id)
+        with self.assertRaises(ValueError) as caught:
+            self.call("plan_revise", plan=plan_id, changes={"what": None})
+        text = str(caught.exception)
+        self.assertIn("what", text)  # AC1: names the item
+        self.assertIn("a revision changes items, never removes them", text)
+        self.assertNotIn("step_skip", text)
+        with self.assertRaises(ValueError) as caught:
+            self.call("plan_revise", plan=plan_id, changes={"steps": None})
+        self.assertIn("steps", str(caught.exception))
+        self.assertIn("step_skip", str(caught.exception))  # AC2
+        after = self.port.revision(plan_id)  # AC3: no revision kept, the plan in force unchanged
+        self.assertEqual((after["rev"], after["sha"], after["items"]), (before["rev"], before["sha"], before["items"]))
+
     def test_a_running_plan_takes_no_revision_of_record_items_or_files(self):
         plan_id, _ = self.present()
         approvals(self.port, "s1", {self.port.waiting()[0]["question"]: YES})

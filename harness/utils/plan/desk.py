@@ -166,6 +166,25 @@ def unknown(raw: dict[str, Any]) -> list[str]:
     return [f"unknown item {k}" for k in raw if k not in KEYS]
 
 
+def nulled(raw: dict[str, Any]) -> list[str]:
+    """The items of a revision that are set to null: a revision changes items, never removes them.
+
+    Args:
+        raw: the changes as the model sent them.
+
+    Returns:
+        One reason for each key given as None; for steps it names step_skip, the way to give up a step.
+    """
+    out = []
+    for key in raw:
+        if raw[key] is None:
+            why = f"item {key} is null: a revision changes items, never removes them"
+            if key == "steps":
+                why += "; to give up a step that will not be done, use step_skip"
+            out.append(why)
+    return out
+
+
 def check(items: PlanItems, need_title: bool = True, keys: Optional[Iterable[str]] = None,
           units: Collection[str] = ()) -> list[str]:
     """Every problem of the items: the form of each item (only those in keys, when given), then what the tier needs.

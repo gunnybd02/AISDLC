@@ -220,6 +220,8 @@ class PlanRevise(McpAction):
             raise ActionError(f"plan {args['plan']} is {old['event']}: present a new plan")
         if desk.unknown(changes):
             raise ActionError(NOT_KEPT + "; ".join(desk.unknown(changes)))
+        if desk.nulled(changes):
+            raise ActionError(NOT_KEPT + "; ".join(desk.nulled(changes)))
         clean = desk.clean(changes)
         ticket = port.ticket(sid)
         running = bool(ticket and ticket.get("state") == "open" and ticket.get("draft") == args["plan"])
