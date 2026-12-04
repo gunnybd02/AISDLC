@@ -12,7 +12,7 @@ from harness.utils.forge.protection import forge_off
 from harness.utils.ledger import storeplans
 from harness.utils.orchestra import child, crew
 from harness.utils.plan import desk, home, skills, takeover, tickets
-from harness.utils.plan import render, testlayout
+from harness.utils.plan import render, size, testlayout
 from harness.utils.git.github import repo_key
 from harness.utils.plan.ship import ShipError, plan_merge
 from harness.utils.shapes import PlanItems, Revision
@@ -113,8 +113,9 @@ def bind_repo(items: PlanItems) -> None:
 
 def answer(head: str, items: PlanItems, plan_id: str, rev: int, shown: str = "", form: bool = True,
            overview: bool = True) -> str:
-    """The text for the model about a revision (docs 04 section 8): the head line, the instruction with the form call,
-    the overview of a plan with no code (its block does not hold it), and the block in a text fence.
+    """The text for the model about a revision (docs 04 section 8): the head line, a note per step over the size
+    (utils/plan/size.py), the instruction with the form call, the overview of a plan with no code (its block does not
+    hold it), and the block in a text fence.
 
     Args:
         head: the first line (render.head for a waiting revision).
@@ -131,8 +132,9 @@ def answer(head: str, items: PlanItems, plan_id: str, rev: int, shown: str = "",
     ask = (f"The user sees this answer in the tool row: do not repeat it. Write one line (the title and rev {rev}), "
            f"then the form, nothing after it. {render.form_call(items, plan_id, rev)}")
     above = [] if items.get("code") or not overview else render.overview_lines(items)
-    return "\n\n".join([head] + ([ask] if form else []) + (["\n".join(above)] if above else [])
-                       + [render.fenced(shown or render.block(items))])
+    big = size.notes(items)
+    return "\n\n".join([head] + (["\n".join(big)] if big else []) + ([ask] if form else [])
+                       + (["\n".join(above)] if above else []) + [render.fenced(shown or render.block(items))])
 
 
 def target(ctx: ActionContext, sid: str, args: dict[str, Any]) -> Revision:
