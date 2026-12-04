@@ -1,7 +1,24 @@
 """The lane brief (plan 195, utils/orchestra/lanebrief.py): the prompt of the Agent call that starts a lane."""
 import unittest
 
+from harness.tests import tree
+from harness.utils.context import layers
 from harness.utils.orchestra import lanebrief
+
+URL = "https://github.com/acme/shop"
+MAP = """\
+repo: https://github.com/acme/shop
+modules:
+  src:
+    features:
+      greet:
+        does: says hello
+        why: people like it
+        ac: [a name is greeted]
+        code: [src/hello.py]
+        tests: [tests/test_hello.py]
+"""
+CODE = {"src/hello.py": "X = 1\n", "tests/test_hello.py": "from src import hello\n"}
 
 CARD = {"name": "hello", "unit": "probe", "goal": "Add a hello module", "ac": ["hello('Ann') is 'Hello, Ann'",
                                                                               "an empty name raises ValueError"],
@@ -35,6 +52,36 @@ class LaneBriefTest(unittest.TestCase):
         self.assertIn("running tests by hand (python3 -m unittest, pytest", never)
         self.assertIn("it is the only way you run tests, and it leaves no bytecode behind", text)
         self.assertIn('run("plan", "undo", {"files": ["<its path>"]})', text)
+
+    def test_p256_lanefeat_ac1_brief_holds_each_features_layers_and_the_impact_line(self):
+        """p256.lanefeat.ac1: a card with features gets their lines (does, why, ac, code, tests, impact line)."""
+        context = tree(self, {"repos.yaml": f"shop:\n  url: {URL}\n", "shop/semantic.yaml": MAP})
+        clone = tree(self, CODE)
+        lines = layers.brief_lines(str(context), URL, str(clone), ["greet"])
+        text = lanebrief.brief(7, CARD, "/w/lanes/p7-hello", "orch/p7/hello", ["a", "b"], "", lines)
+        for part in ("greet: says hello", "why: people like it", "ac: a name is greeted", "code: src/hello.py",
+                     "tests: tests/test_hello.py", layers.BEFORE_HANDBACK):
+            self.assertIn(part, text)
+        self.assertLess(text.index("greet: says hello"), text.index("Steps:"))
+
+    def test_p256_lanefeat_ac2_no_features_no_part(self):
+        """p256.lanefeat.ac2: a card with no features gets no features part."""
+        for none in (None, []):
+            text = lanebrief.brief(7, CARD, "/f", "orch/p7/hello", ["a", "b"], "", none)
+            self.assertNotIn("Your features", text)
+        self.assertEqual(text, lanebrief.brief(7, CARD, "/f", "orch/p7/hello", ["a", "b"]))
+
+    def test_p256_lanefeat_ac3_unknown_feature_or_no_map_is_named(self):
+        """p256.lanefeat.ac3: a feature the map lacks, or no map, is said and the lane works from its paths."""
+        context = tree(self, {"repos.yaml": f"shop:\n  url: {URL}\n", "shop/semantic.yaml": MAP})
+        clone = tree(self, CODE)
+        text = lanebrief.brief(7, CARD, "/f", "b", ["a", "b"], "", layers.brief_lines(str(context), URL, str(clone),
+                                                                                   ["nope"]))
+        self.assertIn("nope: not in the map of shop; work from your card's paths.", text)
+        bare = lanebrief.brief(7, CARD, "/f", "b", ["a", "b"], "",
+                               layers.brief_lines(str(tree(self, {})), URL, str(clone), ["greet"]))
+        self.assertIn("no map at the orchestrator", bare)
+        self.assertIn("work from your card's paths", bare)
 
 
 if __name__ == "__main__":
