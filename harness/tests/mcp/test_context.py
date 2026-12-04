@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from harness.mcp.actions.context import Now, Where
+from harness.mcp.actions.context import Map, Now, Where
 from harness.tests import tree
 from harness.utils.contracts import ActionContext, ActionError
 
@@ -79,6 +79,21 @@ class ContextActionTest(unittest.TestCase):
             bare = Now().run(ctx, {"repo": str(self.clone)})
         self.assertIn("Map: none (no context folder: give path", bare)
         self.assertIn('run("context", "map"', bare)
+
+    def test_s4_context_map_drafts_from_the_clone_and_never_writes_over(self):
+        """s4.context.map: from a clone it drafts the map and its row into an empty context folder; a second call is
+        refused; a repository with no clone here is refused."""
+        ctx = ActionContext({"plans": Plans(), "session": lambda: "s1"})
+        empty = tree(self, {})
+        said = Map().run(ctx, {"path": str(empty), "repo": str(self.clone)})
+        self.assertEqual(said, f"Drafted {empty / 'shop' / 'semantic.yaml'} and its row in repos.yaml: 1 modules, 2 "
+                               "features. Correct its does lines (they come from docstrings only); then context where "
+                               "and context now answer from it.")
+        for args, message in (({"repo": str(self.clone)}, "exists: map never writes over a map"),
+                              ({"repo": "https://github.com/acme/nowhere"}, "map needs the repository's clone")):
+            with self.assertRaises(ActionError) as caught:
+                Map().run(ctx, {"path": str(empty), **args})
+            self.assertIn(message, str(caught.exception))
 
 
 if __name__ == "__main__":

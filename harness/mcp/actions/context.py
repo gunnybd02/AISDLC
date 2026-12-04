@@ -7,11 +7,11 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from harness.utils.context import semantic, situation
-from harness.utils.contracts import ActionContext, ActionError, McpAction, READ
+from harness.utils.context import semantic, situation, sketch
+from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE
 from harness.utils.plan import home
 
-ACTIONS = [("context.now", "Now"), ("context.where", "Where")]
+ACTIONS = [("context.now", "Now"), ("context.where", "Where"), ("context.map", "Map")]
 PATH = {"type": "string", "description": "the context folder on this machine; else the HARNESS_CONTEXT setting"}
 REPO = {"type": "string", "description": "a clone's folder or a repository URL; else the plan's root"}
 
@@ -58,6 +58,32 @@ class Now(McpAction):
         port, sid = ctx.ports["plans"], ctx.ports["session"]()
         ticket = port.ticket(sid) if sid else None
         return "\n".join(situation.lines(situation.facts(port, ticket, url, clone, rmap, problem)))
+
+
+class Map(McpAction):
+    """context.map: a first draft of a repository's map in the context folder."""
+    block, name, effect = "context", "map", WRITE
+    summary = ("Draft a repository's map from its code into the context folder: <name>/semantic.yaml (each code "
+               "folder a module, each code file a feature, its docstring's first line, its tests) and its repos.yaml "
+               "row, only when it has no map; an existing map is never written over")
+    args_schema = {"type": "object", "properties": {"path": PATH, "repo": REPO, "name": {"type": "string"}},
+                   "required": []}
+    needs = ("plans", "session")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Write the draft (utils/context/sketch.py) and say what it holds and what to do next."""
+        url, clone = target(ctx, args)
+        if not clone or not os.path.isdir(clone):
+            raise ActionError("map needs the repository's clone on this machine: give repo as its folder")
+        if not url:
+            raise ActionError(f"{clone} has no origin URL: map names a repository by its URL")
+        try:
+            done = sketch.write(str(args.get("path") or ""), url, clone, args.get("name") or None)
+        except semantic.ContextError as e:
+            raise ActionError(str(e)) from None
+        row = f" and its row in {semantic.REPOS}" if done["row"] else ""
+        return (f"Drafted {done['file']}{row}: {done['modules']} modules, {done['features']} features. Correct its "
+                "does lines (they come from docstrings only); then context where and context now answer from it.")
 
 
 class Where(McpAction):
