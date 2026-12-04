@@ -136,7 +136,7 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
           resume: str = "", *, rounds: int, start: str = "", issue: dict[str, Any] | None = None,
           ticket_file: dict[str, Any] | None = None, pr: dict[str, Any] | None = None, cloud: str = "",
           key: str = "", anchor: str = "", since: int = 0, store_path: list[str] | None = None,
-          control: dict[str, Any] | None = None) -> str:
+          control: dict[str, Any] | None = None, features: list[str] | None = None) -> str:
     """The first prompt of a child: who it is, its work, how it is approved, that nobody is at its keyboard, its
     permissions, how it asks and hands back, its files and criteria, and the card block.
 
@@ -162,6 +162,8 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
         store_path: its subtask folder in the store (card_block); None for none.
         control: the parent's control pull request {repo, number, ...}; the card block names it, and the brief says
             orders come as reviews; None for none.
+        features: the lines of the features the card names, both layers (utils/context/layers.brief_lines, which
+            spawn gives: orchestra imports no context); None or [] for none.
 
     Returns:
         The brief, as the prompt of create_session.
@@ -230,6 +232,7 @@ def brief(plan: int, draft: str, card: Card, parent_sid: str, unit: dict[str, An
         "pushes an empty commit. Then stop and wait for the orchestrator's order: fix opens one more round; stop means export and upload your ledger, then end.",
         "\n".join(x for x in (listed("Read", card.get("read", [])), listed("Change", card.get("change", [])),
                               listed("Tests", card.get("tests", []))) if x),
+        "\n".join(features or []),
         permits,
         f"{judged} It may send you back at most {rounds} times; then the user decides.\n" + "\n".join(acs),
         card_block(plan, card, parent_sid, draft, spec, start, issue, ticket_file, pr,

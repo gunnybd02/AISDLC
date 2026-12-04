@@ -27,6 +27,7 @@ import os
 import re
 from typing import Any, Optional
 
+from harness.utils.context import layers
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, answered, session_of
 from harness.utils.git.facts import top
 from harness.utils.forge import fill, sessions
@@ -115,12 +116,16 @@ class Spawn(McpAction):
     block, name, effect = "orchestra", "spawn", WRITE
     summary = ("Start a child of the delegated plan in force: the answer is its brief and the create_session call to "
                "make (first the watch of its draft pull request); the hook records it from the answer")
-    args_schema = {"type": "object", "properties": {"name": NAME_ARG}, "required": ["name"]}
+    args_schema = {"type": "object", "properties": {"name": NAME_ARG, "path": {
+        "type": "string", "description": "the context folder whose map the card's features come from; else the "
+                                         "HARNESS_CONTEXT setting"}}, "required": ["name"]}
     needs = ("plans", "session", "units", "limits", "github")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
         """The brief and the create_session call of the named child. Its draft pull request is opened first, once
-        (utils/orchestra/draft.py), and the answer gives the call that watches it. A child that waits for a
+        (utils/orchestra/draft.py), and the answer gives the call that watches it. A card that names features gets
+        both layers of each in its brief (utils/context/layers.brief_lines, from the context folder and the parent's
+        clone of the unit). A child that waits for a
         fresh session (a note on its branch) gets the brief of a fresh session. ActionError when no approved delegated
         plan is in force, the name is no child of it, it has started, limits.children run, its card names no change
         paths or an open session to adopt, or the draft cannot be opened."""
@@ -151,10 +156,15 @@ class Spawn(McpAction):
         except drafts.DraftError as e:
             raise ActionError(str(e)) from e
         anchor, since = orders.chain_for(ctx.ports["plans"], sid, card["name"])  # the child gets no key, only the anchor
+        root = ticket["plan"].get("root") or os.getcwd()
+        clone = (home.clone_of(unit["repo"]) or "") if unit["repo"] else root  # the parent's copy of the unit
+        mapped = unit["repo"] or home.origin_of(clone)  # any form of the URL finds the map's row (not only https)
+        featured = layers.brief_lines(str(args.get("path") or ""), mapped, clone, list(card.get("features") or []))
         prompt = briefs.brief(plan, draft, card, sid, unit, fresh.get("note", ""), rounds=limits["rounds"], start=start,
                               issue=issue, ticket_file=made, pr=pr, cloud=briefs.cloud_id(), anchor=anchor, since=since,
                               store_path=layout.run_path(tickets.numbered(ticket) or {}, card["name"]),  # stop copy
-                              control=ticket.get(drafts.CONTROL) or None)  # orders come as reviews there
+                              control=ticket.get(drafts.CONTROL) or None,  # orders come as reviews there
+                              features=featured)
         call = briefs.create_call(plan, card, prompt, url)
         consented = (f" It opens on {model_of(card)} ({call['model']}), approved with the plan: no form is asked."
                      if sessions.plan_pass(ctx.ports["plans"], call) else "")
