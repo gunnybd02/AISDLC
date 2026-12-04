@@ -81,9 +81,10 @@ def write(path: str, url: str, clone: str, name: Optional[str] = None) -> dict[s
         {file, name, modules, features, row}: the map written and whether a repos.yaml row was added.
 
     Raises:
-        semantic.ContextError: no folder, a map already there, or a name another repository holds.
+        semantic.ContextError: no path, a path that is a file, a map already there, or a name another repository
+            holds (a missing folder is made).
     """
-    folder = semantic.folder_of(path)
+    folder = semantic.folder_of(path, make=True)
     found = semantic.find(folder, url)
     name = found[0] if found else (name or repo_key(url).split("/")[-1] or Path(clone).name)
     rows = semantic.repos(folder)

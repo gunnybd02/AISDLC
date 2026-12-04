@@ -24,12 +24,15 @@ class ContextError(ValueError):
     """A context folder, file or row is missing or broken: the message says what to make."""
 
 
-def folder_of(path: str = "") -> Path:
-    """The context folder: the path given, else the HARNESS_CONTEXT setting; it must be a folder on this machine."""
+def folder_of(path: str = "", make: bool = False) -> Path:
+    """The context folder: the path given, else the HARNESS_CONTEXT setting; it must be a folder on this machine, or,
+    with make (map's own call), a missing one is made with its parents (never over a file)."""
     raw = str(path or os.environ.get(SETTING, "")).strip()
     if not raw:
         raise ContextError(f"no context folder: give path, or set {SETTING} to a folder on this machine")
     folder = Path(raw).expanduser()
+    if make and not folder.exists():
+        folder.mkdir(parents=True)
     if not folder.is_dir():
         raise ContextError(f"{folder} is no folder on this machine: bring the context folder here (a clone, a Drive "
                            "download or a copy), then give its path")
@@ -111,7 +114,8 @@ def entries(rmap: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
 
 
 def where(rmap: dict[str, Any], words: str, clone: str = "") -> list[str]:
-    """The modules and features whose name or words match the most of words, best first.
+    """The modules and features that match words, best first: a word in an entry's name counts 2 (the name is its
+    owner), in its does, call, path or code 1; ties keep the map's order.
 
     Args:
         rmap: a repository's map (repo_map).
@@ -124,9 +128,9 @@ def where(rmap: dict[str, Any], words: str, clone: str = "") -> list[str]:
     terms = [t for t in str(words).lower().split() if t]
     scored = []
     for name, entry in entries(rmap):
-        text = " ".join([name, str(entry.get("does") or ""), str(entry.get("call") or "")]
+        text = " ".join([str(entry.get("does") or ""), str(entry.get("call") or "")]
                         + listed(entry.get("path")) + listed(entry.get("code"))).lower()
-        score = sum(1 for t in terms if t in text)
+        score = sum(2 if t in name.lower() else 1 if t in text else 0 for t in terms)  # its name is its owner
         if score:
             scored.append((-score, len(scored), name, entry))
     if not scored:

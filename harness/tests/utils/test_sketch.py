@@ -49,6 +49,23 @@ class SketchTest(unittest.TestCase):
         named = sketch.write(str(context), "https://github.com/someone/shop", str(clone), name="shop2")
         self.assertTrue(named["file"].endswith("shop2/semantic.yaml"))
 
+    def test_s1_context_map_folder_map_makes_a_missing_folder_and_reading_still_refuses_one(self):
+        """s1.context.map-folder: map drafts into a context folder that does not exist yet by making it with its
+        parents; a path that is a file is refused; now and where (folder_of without make) still refuse a missing
+        folder."""
+        clone, base = tree(self, CODE), tree(self, {"afile": "x\n"})
+        missing = base / "new" / "context"
+        with self.assertRaises(ContextError) as reading:
+            semantic.folder_of(str(missing))
+        self.assertIn("is no folder on this machine", str(reading.exception))
+        done = sketch.write(str(missing), URL, str(clone))
+        self.assertTrue(missing.is_dir())
+        self.assertEqual(semantic.repo_map(str(missing), URL)["file"], done["file"])
+        with self.assertRaises(ContextError) as onto_file:
+            sketch.write(str(base / "afile"), URL, str(clone))
+        self.assertIn("is no folder on this machine", str(onto_file.exception))
+        self.assertEqual((base / "afile").read_text(), "x\n")
+
 
 if __name__ == "__main__":
     unittest.main()
