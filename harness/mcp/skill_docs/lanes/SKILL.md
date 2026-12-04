@@ -64,8 +64,10 @@ When a lane's report comes back:
   taken in its ticket only: no message is sent, since one would wake it again.
 - A lane that will not finish: `run("orchestra", "forget", {"name", "why"})`, then `TaskStop` its task if it still
   runs. Its card is not built: the close ends its card plan abandoned, removes its clone and closes its draft (plan
-  207). A forgotten lane is not started again (its key stays bound to its first subagent). A card that never
-  started can be forgotten too (plan 253): nothing is stopped, and the close goes on without it.
+  207). A forgotten lane is not started again in the same plan (its key stays bound to its first subagent). A
+  card that never started can be forgotten too (plan 253): nothing is stopped, and the close goes on without it.
+  A later plan of this session may use a card name again (plan 255): its lane opens afresh, with a fresh ticket,
+  and only the subagent launched for it takes it.
 - `run("orchestra", "status", {})` lists the lanes with the children's states.
 
 ## Close
