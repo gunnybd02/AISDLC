@@ -114,5 +114,33 @@ class MergeSyncTest(unittest.TestCase):
         self.assertIn("merged.", out)
 
 
+class ForgetUnstartedTest(unittest.TestCase):
+    def test_s2_orchestra_forget_unstarted_a_card_that_never_started_is_forgotten_and_close_goes_on(self):
+        """s2.orchestra.forget-unstarted: forget on a card that never started marks it forgotten with its reason and
+        stops nothing; close then passes the children (it waits for no copy of it), here on to the parent's files."""
+        from harness.assemble.engine.ports import LedgerPort
+        from harness.tests.e2e import copy_tree, git_repo
+        from harness.utils.contracts import YES
+        from harness.utils.orchestra import crew, land, review, synced
+        from harness.utils.plan import desk
+        from harness.utils.plan.approval import approvals
+        port, repo = LedgerPort(copy_tree(self)), git_repo(self, {"a.txt": "r\n"})
+        port.touch_session("s1")
+        card = {"name": "later", "unit": "home", "goal": "Add a greeting module",
+                "ac": ["hello('Ann') returns 'Hello, Ann'"], "change": ["hello.py"]}
+        items = {**desk.normalize(desk.clean({"title": "Greet people", "what": ["w"], "files": ["notes.txt"],
+                                              "children": [card]})), "root": str(repo)}
+        _, _, q = port.present(items, sid="s1")
+        approvals(port, "s1", {q: YES})
+        with self.assertRaisesRegex(review.ReviewError, "neither merged nor forgotten: later"):
+            land.close(port, "s1")
+        text = review.forget(port, "s1", "later", "the plan ends before it starts")
+        self.assertIn("never started, so nothing is stopped", text)
+        entry = port.ticket("s1")["crew"]["later"]
+        self.assertEqual((entry["state"], entry["forgotWhy"]), (crew.FORGOTTEN, "the plan ends before it starts"))
+        self.assertEqual(synced.missing(port, port.ticket("s1")), [])
+        self.assertIn("Every child is merged or forgotten", land.close(port, "s1"))
+
+
 if __name__ == "__main__":
     unittest.main()
