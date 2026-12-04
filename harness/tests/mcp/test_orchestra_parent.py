@@ -114,5 +114,81 @@ class MergeSyncTest(unittest.TestCase):
         self.assertIn("merged.", out)
 
 
+MAP2 = """\
+repo: https://github.com/acme/shop
+modules:
+  src:
+    path: src/
+    does: the shop
+    features:
+      cart:
+        does: Holds items.
+        why: ""
+        ac: []
+        code: [src/cart.py]
+        tests: [tests/test_cart.py]
+      other:
+        does: Other.
+        why: ""
+        ac: []
+        code: [src/other.py]
+        tests: [tests/test_other.py]
+"""
+CODE2 = {"src/cart.py": '"""Holds items."""\nX = 1\n', "src/other.py": '"""Other."""\nY = 1\n',
+         "tests/test_cart.py": "from src import cart\n", "tests/test_other.py": "from src import other\n",
+         "tests/test_both.py": "from src import cart\nfrom src import other\n"}
+
+
+class OwnChangesTest(unittest.TestCase):
+    """The ACs go only to files the child itself changed, and the row names the merge's base."""
+
+    def setUp(self):
+        self.context = tree(self, {"repos.yaml": f"shop:\n  url: {URL}\n", "shop/semantic.yaml": "# draft\n" + MAP2})
+        self.clone = tree(self, CODE2)
+        git(self.clone, "init", "-q", "-b", "main")
+        git(self.clone, "remote", "add", "origin", str(self.clone))
+        git(self.clone, "add", "-A")
+        git(self.clone, "commit", "-q", "-m", "base")
+        sync.sync(semantic.repo_map(str(self.context), URL), str(self.clone), URL, "tester")
+        git(self.clone, "checkout", "-q", "-b", "work")
+        (self.clone / "src/other.py").write_text('"""Other."""\nY = 2\n')  # another child's merge, no checkpoint
+        git(self.clone, "commit", "-q", "-am", "earlier child")
+        (self.clone / "src/cart.py").write_text('"""Holds items."""\nX = 2\n')
+        git(self.clone, "commit", "-q", "-am", "this child")
+        self.sha = git(self.clone, "rev-parse", "HEAD").strip()
+
+    def after(self, given):
+        return sync.after_merge(str(self.context), URL, str(self.clone), self.sha, "p7.x", given, "main")
+
+    def ac_of(self, name):
+        return semantic.feature(semantic.repo_map(str(self.context), URL), name)["ac"]
+
+    def test_p249_acexact_ac1_each_ac_goes_to_features_its_own_tests_import_and_the_child_changed(self):
+        """AC1: an AC is drafted only into features whose files the child changed and its tests import."""
+        self.after([{"id": "p7.x.ac1", "what": "cart", "why": "", "tests": ["tests/test_cart.py"]}])
+        self.assertEqual(["cart [from p7.x.ac1]"], self.ac_of("src.cart"))
+
+    def test_p249_acexact_ac2_an_ac_reaching_no_changed_file_is_drafted_nowhere_and_named(self):
+        """AC2: an AC whose tests import none of the child's changed files is drafted nowhere and named."""
+        line = self.after([{"id": "p7.x.ac2", "what": "o", "why": "", "tests": ["tests/test_other.py"]}])
+        self.assertEqual([], self.ac_of("src.cart"))
+        self.assertEqual([], self.ac_of("src.other"))
+        self.assertIn("p7.x.ac2", line)
+        self.assertIn("Drafted nowhere", line)
+
+    def test_p249_acexact_ac3_files_another_child_merged_earlier_never_get_this_childs_acs(self):
+        """AC3: a file merged by another child before this one gets none of this child's ACs, with no checkpoint."""
+        self.after([{"id": "p7.x.ac3", "what": "both", "why": "", "tests": ["tests/test_both.py"]}])
+        self.assertEqual(["both [from p7.x.ac3]"], self.ac_of("src.cart"))
+        self.assertEqual([], self.ac_of("src.other"))
+
+    def test_p249_acexact_ac4_the_checkpoint_row_names_the_merges_base_branch(self):
+        """AC4: the checkpoint row of an accept names the merge's base branch, not the clone's branch."""
+        self.after([])
+        row = (self.context / "checkpoints.csv").read_text().strip().splitlines()[-1]
+        self.assertTrue(row.split(",")[1] == "main", row)
+        self.assertNotIn(",work,", row)
+
+
 if __name__ == "__main__":
     unittest.main()

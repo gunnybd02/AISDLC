@@ -147,8 +147,24 @@ def behaviours(data: dict[str, Any], given: list[dict[str, Any]], imported: dict
     return seen, [n for n, e in entries(data) if n in marked and not semantic.listed(e.get("ac"))]
 
 
+def own_changes(clone: Path, commit: str) -> Optional[set[str]]:
+    """The code files a merge commit changed against its first parent (what the merged child itself changed, not what
+    other children merged before it); None when the commit has no parent."""
+    try:
+        lines = str(git(clone, "diff", "--name-status", "-M", f"{commit}^1", commit)).splitlines()
+    except GitError:
+        return None
+    rows = [line.split("\t") for line in lines if line.strip()]
+    return {r[-1] for r in rows if len(r) >= 2 and r[0][0] in "AMR" and is_code(r[-1]) and not is_test(r[-1])}
+
+
+def undrafted(given: list[dict[str, Any]], lines: list[str]) -> list[str]:
+    """The ids of the given behaviours that no drafted line names."""
+    return [str(b.get("id")) for b in given if b.get("id") and not any(f"<- {b['id']}" in x for x in lines)]
+
+
 def sync(rmap: dict[str, Any], clone: str, url: str, by: str, behaviours_given: Optional[list[dict[str, Any]]] = None,
-         commit: str = "HEAD") -> dict[str, Any]:
+         commit: str = "HEAD", branch: Optional[str] = None, own: bool = False) -> dict[str, Any]:
     """Bring a repository's map up to a commit of the clone and add its checkpoint row.
 
     Args:
@@ -158,6 +174,8 @@ def sync(rmap: dict[str, Any], clone: str, url: str, by: str, behaviours_given: 
         by: who syncs (the row's by).
         behaviours_given: the behaviours ({id, what, why, tests}) to draft into ac and why; None or [] drafts none.
         commit: the commit the code is read at (a name or a sha; the working tree is never read).
+        branch: the branch the checkpoint row names (the clone's current branch when None).
+        own: True for a merge commit: only the files it changed against its first parent take the behaviours.
 
     Returns:
         {file, since, commit, files, renamed, added, ac, uncovered, row}.
@@ -168,7 +186,7 @@ def sync(rmap: dict[str, Any], clone: str, url: str, by: str, behaviours_given: 
     root, data = Path(clone), rmap["map"]
     try:
         sha = str(git(root, "rev-parse", "--verify", f"{commit}^{{commit}}")).strip()
-        branch = str(git(root, "rev-parse", "--abbrev-ref", "HEAD")).strip()
+        branch = branch or str(git(root, "rev-parse", "--abbrev-ref", "HEAD")).strip()
     except GitError:
         raise semantic.ContextError(f"{clone} has no commit {commit}: sync reads the code at a commit") from None
     log = Path(rmap["folder"]) / checkpoints.FILE
@@ -191,6 +209,8 @@ def sync(rmap: dict[str, Any], clone: str, url: str, by: str, behaviours_given: 
     drafted = add_features(data, root, sha, files, adds)
     link_tests(data, adds)
     touched = {n for s, _, n in rows if s in "AMR" and is_code(n) and not is_test(n)}
+    mine = own_changes(root, sha) if own else None
+    touched = touched if mine is None else touched & mine
     given = list(behaviours_given or [])
     tests = sorted({str(t).split("#")[0] for b in given for t in b.get("tests") or []})
     lines, uncovered = behaviours(data, given, imports_at(root, sha, files, tests), touched)
@@ -198,7 +218,7 @@ def sync(rmap: dict[str, Any], clone: str, url: str, by: str, behaviours_given: 
     row = checkpoints.add(log, repo_key(url) or url, branch, sha, digest, by)
     return {"file": rmap["file"], "since": since, "commit": sha, "files": len(rows),
             "renamed": [(o, n) for s, o, n in rows if s == "R"], "added": drafted, "ac": lines,
-            "uncovered": uncovered, "row": row}
+            "uncovered": uncovered, "undrafted": undrafted(given, lines), "row": row}
 
 
 def after_merge(path: str, url: str, clone: str, sha: str, by: str, given: list[dict[str, Any]], base: str = "main") -> str:
@@ -226,8 +246,11 @@ def after_merge(path: str, url: str, clone: str, sha: str, by: str, given: list[
             git(Path(clone), "fetch", "origin", base)
         except GitError:
             pass  # the commit may already be here; sync names it when it is not
-        done = sync(rmap, clone, url, by, given, sha)
+        done = sync(rmap, clone, url, by, given, sha, base, True)
     except (semantic.ContextError, GitError, OSError, ValueError) as e:
         return f"Map sync failed after the merge (the merge stands): {str(e).splitlines()[0][:200] if str(e) else e!r}"
-    return (f"Map synced at {sha[:12]} ({len(done['ac'])} rules drafted, {len(done['added'])} features added; "
+    line = (f"Map synced at {sha[:12]} ({len(done['ac'])} rules drafted, {len(done['added'])} features added; "
             f"by {by}).")
+    if done["undrafted"]:
+        line += f" Drafted nowhere (their tests import none of the child's changed files): {', '.join(done['undrafted'])}."
+    return line
