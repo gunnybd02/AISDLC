@@ -20,7 +20,7 @@ from harness.utils.git.run import git
 from harness.utils.orchestra import crew
 from harness.utils.orchestra.brief import branch
 from harness.utils.orchestra.card import HOME_SPEC, behaviour_id
-from harness.utils.orchestra.lanes import agent_of, is_lane, key
+from harness.utils.orchestra.lanes import agent_of, is_lane, key, opened
 from harness.utils.plan import tickets
 from harness.utils.shapes import Card, ChildRole, PlanStore
 
@@ -100,7 +100,9 @@ def role(plan: int, draft: str, card: Card, parent: str, unit: dict[str, Any], p
 
 def open_lane(con: sqlite3.Connection, parent: str, lane_role: ChildRole, cap: int, model: str) -> str:
     """Start a lane: its crew entry running in the parent's ticket (counted against the lanes at once), and its own
-    ticket holding its role. A lane that runs already keeps both.
+    ticket holding its role. A lane that runs already keeps both; a lane opened again for its same plan keeps its
+    ticket and its first agent. A key whose ticket holds another plan's role (a card name an earlier plan of the
+    session used) gets a fresh ticket and an opening (lanes.opened), so the earlier agent no longer holds it.
 
     Args:
         con: the connection of the transaction.
@@ -123,8 +125,9 @@ def open_lane(con: sqlite3.Connection, parent: str, lane_role: ChildRole, cap: i
         team = dict(fresh.get("crew") or {})
         team[name] = {**team[name], "lane": dict(lane_role["lane"])}
         tickets.save(con, {**fresh, "crew": team})
-    held = tickets.latest(con, lane)
-    if not (held and held.get("child")):
+    child = (tickets.latest(con, lane) or {}).get("child") or {}
+    if not child or child.get("draft") != lane_role.get("draft"):
+        opened(con, parent, lane, str(lane_role.get("draft") or ""), int(time.time() * 1000))
         tickets.save(con, {**tickets.blank(lane), "child": lane_role})
     return lane
 

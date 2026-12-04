@@ -6,6 +6,8 @@ per lane as it works per child session.
 - key, is_lane, parent_of, name_of: the lane's key and its parts;
 - bind, bound, agent_of: the subagent of a lane, kept as one note lane.agent (target the agent id, key the parent's
   session, text the lane's key), written once;
+- opened, later: a lane's ticket opened for a plan is kept as a note lane.open; a binding or launch before the latest
+  opening no longer counts, so a later plan in the session may run a card of the same name as a lane again;
 - routed: the hook judges and records a call of a subagent bound to a lane as the lane's session;
 - stamp, as_caller: the MCP server is not told who calls, so the hook stamps a lane's caller into its call of the
   harness's run tool (updatedInput), and the server runs it for the lane's session; a caller the model wrote into
@@ -26,7 +28,7 @@ from harness.utils.orchestra import lanebrief
 from harness.utils.shapes import PlanStore
 
 SEP = "~"  # never in a Claude Code session id
-AGENT, LAUNCH = "lane.agent", "lane.launch"
+AGENT, LAUNCH, OPEN = "lane.agent", "lane.launch", "lane.open"
 RUN = "mcp__harness__run"
 CALLER = "caller"
 
@@ -97,8 +99,8 @@ def bound(port: PlanStore, parent: str, agent: str) -> str:
     """
     if not parent or not agent:
         return ""
-    rows = port.rows(f"SELECT text FROM pl_notes WHERE kind = '{AGENT}' AND target = ? AND key = ? ORDER BY at, rowid "
-                     "LIMIT 1", (agent, parent))
+    rows = port.rows(f"SELECT n.text FROM pl_notes n WHERE n.kind = '{AGENT}' AND n.target = ? AND n.key = ? AND "
+                     f"{later('n.text')} ORDER BY n.rowid LIMIT 1", (agent, parent))
     return rows[0]["text"] if rows else ""
 
 
@@ -110,11 +112,37 @@ def agent_of(port: PlanStore, lane: str) -> str:
         lane: the lane's key.
 
     Returns:
-        Its agent_id; "" before its take.
+        Its agent_id; "" before its take since the lane's latest opening.
     """
-    rows = port.rows(f"SELECT target FROM pl_notes WHERE kind = '{AGENT}' AND text = ? ORDER BY at, rowid LIMIT 1",
-                     (lane,))
+    rows = port.rows(f"SELECT n.target FROM pl_notes n WHERE n.kind = '{AGENT}' AND n.text = ? AND {later('n.text')} "
+                     "ORDER BY n.rowid LIMIT 1", (lane,))
     return rows[0]["target"] if rows else ""
+
+
+def later(lane: str) -> str:
+    """The SQL condition that a pl_notes row (alias n) came after the latest opening of a lane.
+
+    Args:
+        lane: the SQL of the lane's key in that row (n.text for a binding, n.target for a launch).
+
+    Returns:
+        The condition; true for every row of a lane never opened by note.
+    """
+    return (f"n.rowid > (SELECT COALESCE(MAX(o.rowid), 0) FROM pl_notes o WHERE o.kind = '{OPEN}' AND "
+            f"o.target = {lane})")
+
+
+def opened(con: sqlite3.Connection, parent: str, lane: str, draft: str, at: int) -> None:
+    """Keep that a lane's ticket was opened for a plan (note lane.open): bindings and launches before it stop counting.
+
+    Args:
+        con: the connection of the transaction.
+        parent: the parent's session id.
+        lane: the lane's key.
+        draft: the desk id of the plan it opens for.
+        at: the time in ms.
+    """
+    note(con, OPEN, lane, draft, draft, parent, at)
 
 
 def bind(con: sqlite3.Connection, parent: str, name: str, agent: str, at: int) -> str:
@@ -136,7 +164,8 @@ def bind(con: sqlite3.Connection, parent: str, name: str, agent: str, at: int) -
     lane = key(parent, name)
     if not agent:
         raise LaneError("only a subagent takes a lane")
-    held = con.execute(f"SELECT target FROM pl_notes WHERE kind = '{AGENT}' AND text = ? LIMIT 1", (lane,)).fetchone()
+    held = con.execute(f"SELECT n.target FROM pl_notes n WHERE n.kind = '{AGENT}' AND n.text = ? AND {later('n.text')} "
+                       "LIMIT 1", (lane,)).fetchone()
     if held:
         if held[0] == agent:
             return lane
@@ -283,5 +312,6 @@ def is_launched(port: PlanStore, lane: str) -> bool:
     Returns:
         True after launched kept it.
     """
-    return bool(port.rows(f"SELECT 1 AS x FROM pl_notes WHERE kind = '{LAUNCH}' AND target = ? LIMIT 1", (lane,)))
+    return bool(port.rows(f"SELECT 1 AS x FROM pl_notes n WHERE n.kind = '{LAUNCH}' AND n.target = ? AND "
+                          f"{later('n.target')} LIMIT 1", (lane,)))
 

@@ -143,6 +143,44 @@ class LaneTakeTest(unittest.TestCase):
         self.assertNotIn("updatedInput", self.hook(lanes.RUN, take, agent="a2"))  # the lane has its agent
         self.assertEqual(lanes.bound(self.port, "s1", "a2"), "")
 
+    def reopen(self, draft):
+        """Open lane hello again with its role under the given desk id, as the lane action of that plan does."""
+        role = {**self.port.ticket("s1~hello")["child"], "draft": draft}
+        self.port.write(lambda con, rec: lanelife.open_lane(con, "s1", role, 3, "claude-sonnet-5-5"))
+
+    def test_s1_lanes_reopen_a_later_plans_lane_of_the_same_name_opens_afresh(self):
+        """s1.lanes.reopen: a lane opened for another plan gets a fresh ticket, its earlier agent is no longer bound and
+        its earlier launch no longer counts; after the new launch a new agent takes it, and the earlier agent's call
+        stays the parent's."""
+        from harness.utils.orchestra import orders
+        take = {"block": "orchestra", "action": "take", "args": {"lane": "hello"}}
+        self.hook("Agent", self.short)
+        self.hook(lanes.RUN, take, agent="a1")
+        orders.give(self.port, "s1", "hello", "fix", "AC2 fails.")  # a mark of the earlier plan's lane
+        self.reopen("pd-next")
+        held = self.port.ticket("s1~hello")
+        self.assertEqual((held["child"]["draft"], orders.TAKEN in held), ("pd-next", False))
+        self.assertEqual((lanes.bound(self.port, "s1", "a1"), lanes.agent_of(self.port, "s1~hello")), ("", ""))
+        self.assertNotIn("updatedInput", self.hook(lanes.RUN, take, agent="a2"))  # not launched since the opening
+        self.hook("Agent", self.short)  # the later plan's parent starts it
+        self.assertEqual(self.hook(lanes.RUN, take, agent="a2")["updatedInput"]["caller"], {"lane": "hello"})
+        self.assertEqual(lanes.bound(self.port, "s1", "a2"), "s1~hello")
+        self.assertNotIn("updatedInput", self.hook(lanes.RUN, take, agent="a1"))
+
+    def test_s1_lanes_keep_forgotten_a_lane_opened_again_in_its_plan_keeps_its_agent(self):
+        """s1.lanes.keep-forgotten: a lane opened again for the same plan (a forgotten lane started again) keeps its
+        ticket and its first agent: no opening is kept, and another agent's take after a new launch binds nothing."""
+        take = {"block": "orchestra", "action": "take", "args": {"lane": "hello"}}
+        self.hook("Agent", self.short)
+        self.hook(lanes.RUN, take, agent="a1")
+        before = self.port.ticket("s1~hello")
+        self.reopen(before["child"]["draft"])
+        self.assertEqual(self.port.ticket("s1~hello"), before)
+        self.assertEqual(self.port.rows(f"SELECT COUNT(*) AS n FROM pl_notes WHERE kind = '{lanes.OPEN}'")[0]["n"], 1)
+        self.hook("Agent", self.short)
+        self.assertNotIn("updatedInput", self.hook(lanes.RUN, take, agent="a2"))
+        self.assertEqual((lanes.agent_of(self.port, "s1~hello"), lanes.bound(self.port, "s1", "a2")), ("a1", ""))
+
     def test_s5_lanes_order_is_taken_in_the_lanes_ticket_and_sent_by_send_message(self):
         """s5.lanes.order: an order to a lane is no signed message: the lane's ticket takes it at once, so the lane
         that handed back may go on, and the answer names the SendMessage to its agent; a stop stops it."""
