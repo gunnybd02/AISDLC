@@ -1,0 +1,142 @@
+"""The context folder, with one owner of its shape. A folder on the agent's machine (given by path, else the
+HARNESS_CONTEXT setting; how it got there is the situation's own: a clone, a Drive download, a copy) holds:
+
+    repos.yaml            name: {url, base?, verify?} per repository
+    <name>/semantic.yaml  repo, modules: {module: {path?, does?, features?: {feature: {does?, code?, tests?, call?}}}}
+
+A repository is found by its URL in any form (utils/git/github.repo_key). Only these two files are read."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+from harness.utils.context import yamlite
+from harness.utils.git.github import repo_key
+
+SETTING = "HARNESS_CONTEXT"
+REPOS = "repos.yaml"
+MAP = "semantic.yaml"
+MOST = 10  # the most hits where answers
+
+
+class ContextError(ValueError):
+    """A context folder, file or row is missing or broken: the message says what to make."""
+
+
+def folder_of(path: str = "") -> Path:
+    """The context folder: the path given, else the HARNESS_CONTEXT setting; it must be a folder on this machine."""
+    raw = str(path or os.environ.get(SETTING, "")).strip()
+    if not raw:
+        raise ContextError(f"no context folder: give path, or set {SETTING} to a folder on this machine")
+    folder = Path(raw).expanduser()
+    if not folder.is_dir():
+        raise ContextError(f"{folder} is no folder on this machine: bring the context folder here (a clone, a Drive "
+                           "download or a copy), then give its path")
+    return folder
+
+
+def read(file: Path) -> Any:
+    """A context file's value; its YAML problem is named with the file."""
+    try:
+        return yamlite.load(file.read_text(encoding="utf-8"))
+    except yamlite.YamlError as e:
+        raise ContextError(f"{file}: {e}") from None
+
+
+def repos(folder: Path) -> dict[str, dict[str, Any]]:
+    """The rows of repos.yaml ({} with no file); each row needs a url."""
+    file = folder / REPOS
+    data = read(file) if file.is_file() else {}
+    if not isinstance(data, dict):
+        raise ContextError(f"{file}: expected one row per repository (name: {{url: ...}})")
+    for name, row in data.items():
+        if not isinstance(row, dict) or not str(row.get("url") or "").strip():
+            raise ContextError(f"{file}: the row {name} needs a url")
+    return data
+
+
+def find(folder: Path, url: str) -> tuple[str, dict[str, Any]] | None:
+    """(name, row) of the repository whose url names the same owner and name as url; None for none."""
+    key = repo_key(url)
+    return next(((n, r) for n, r in repos(folder).items() if key and repo_key(r["url"]) == key), None)
+
+
+def repo_map(path: str, url: str) -> dict[str, Any]:
+    """A repository's map from the context folder.
+
+    Args:
+        path: the context folder ("" for the HARNESS_CONTEXT setting).
+        url: the repository's URL or remote, in any form.
+
+    Returns:
+        {name, row, map, file, folder}: its repos.yaml row and its semantic.yaml.
+
+    Raises:
+        ContextError: no folder, no row for the repository, no map, or a broken file; the message says what to make.
+    """
+    folder = folder_of(path)
+    found = find(folder, url)
+    if found is None:
+        raise ContextError(f"{folder / REPOS} has no row for {repo_key(url) or url or 'this folder'}: run "
+                           "context map from its clone, or add the row (name: {url: ...})")
+    name, row = found
+    file = folder / name / MAP
+    if not file.is_file():
+        raise ContextError(f"{file} is missing: run context map from the repository's clone to draft it")
+    data = read(file)
+    if not isinstance(data, dict) or not isinstance(data.get("modules") or {}, dict):
+        raise ContextError(f"{file}: expected modules: {{module: {{does, features}}}}")
+    return {"name": name, "row": row, "map": data, "file": str(file), "folder": str(folder)}
+
+
+def listed(value: Any) -> list[str]:
+    """A file entry as a list of paths (one text or a list)."""
+    return [str(v) for v in value] if isinstance(value, list) else ([str(value)] if value else [])
+
+
+def paths(items: list[str], clone: str) -> str:
+    """The paths joined, each one the clone no longer holds marked gone (none marked with no clone)."""
+    return ", ".join(p + (" (gone)" if clone and not (Path(clone) / p).exists() else "") for p in items)
+
+
+def entries(rmap: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """(name, entry) of each module and each feature (module.feature), in the map's order."""
+    out = []
+    for module, m in (rmap["map"].get("modules") or {}).items():
+        m = m if isinstance(m, dict) else {}
+        out.append((str(module), m))
+        out += [(f"{module}.{f}", e if isinstance(e, dict) else {}) for f, e in (m.get("features") or {}).items()]
+    return out
+
+
+def where(rmap: dict[str, Any], words: str, clone: str = "") -> list[str]:
+    """The modules and features whose name or words match the most of words, best first.
+
+    Args:
+        rmap: a repository's map (repo_map).
+        words: what is looked for.
+        clone: the repository's clone, to mark files that are gone ("" marks none).
+
+    Returns:
+        Per hit, "name: does" and its path, code, tests and call lines; one line when nothing matches.
+    """
+    terms = [t for t in str(words).lower().split() if t]
+    scored = []
+    for name, entry in entries(rmap):
+        text = " ".join([name, str(entry.get("does") or ""), str(entry.get("call") or "")]
+                        + listed(entry.get("path")) + listed(entry.get("code"))).lower()
+        score = sum(1 for t in terms if t in text)
+        if score:
+            scored.append((-score, len(scored), name, entry))
+    if not scored:
+        return [f"Nothing in the map of {rmap['name']} matches: {words} ({rmap['file']})"]
+    out = []
+    for _, _, name, entry in sorted(scored)[:MOST]:
+        out.append(f"{name}: {entry.get('does') or '(no does line)'}")
+        for key in ("path", "code", "tests"):
+            if listed(entry.get(key)):
+                out.append(f"  {key}: {paths(listed(entry.get(key)), clone)}")
+        if entry.get("call"):
+            out.append(f"  call: {entry['call']}")
+    return out

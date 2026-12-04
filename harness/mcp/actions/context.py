@@ -1,0 +1,55 @@
+"""context: repository maps kept in a context folder outside every repository (utils/context/semantic.py). The folder
+is given by path (else the HARNESS_CONTEXT setting) on the machine the agent works on; the block fetches nothing and
+is tied to no repository: the repository is the one named (a clone's folder or a URL), else the plan's root, else the
+server's folder."""
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from harness.utils.context import semantic
+from harness.utils.contracts import ActionContext, ActionError, McpAction, READ
+from harness.utils.plan import home
+
+ACTIONS = [("context.where", "Where")]
+PATH = {"type": "string", "description": "the context folder on this machine; else the HARNESS_CONTEXT setting"}
+REPO = {"type": "string", "description": "a clone's folder or a repository URL; else the plan's root"}
+
+
+def target(ctx: ActionContext, args: dict[str, Any]) -> tuple[str, str]:
+    """(URL, clone folder) of the repository asked: repo (a clone's folder or a URL), else the session's plan root,
+    else the server's folder; the clone is "" when none is on this machine."""
+    repo = str(args.get("repo") or "").strip()
+    if repo and os.path.isdir(repo):
+        return home.origin_of(repo), repo
+    if repo:
+        return repo, home.clone_of(repo) or ""
+    sid = ctx.ports["session"]()
+    ticket = ctx.ports["plans"].ticket(sid) if sid else None
+    root = ((ticket or {}).get("plan") or {}).get("root") or os.getcwd()
+    return home.origin_of(root), root
+
+
+def mapped(ctx: ActionContext, args: dict[str, Any]) -> tuple[dict[str, Any], str, str]:
+    """(the repository's map, its URL, its clone); ActionError says what to make when there is none."""
+    url, clone = target(ctx, args)
+    try:
+        return semantic.repo_map(str(args.get("path") or ""), url), url, clone
+    except semantic.ContextError as e:
+        raise ActionError(str(e)) from None
+
+
+class Where(McpAction):
+    """context.where: where a module or feature of a repository lives, from its map."""
+    block, name, effect = "context", "where", READ
+    summary = ("Where a module or feature lives, from the repository's map in the context folder: its does line, "
+               "path, code, tests and call, best match first; a file the clone no longer holds is marked gone")
+    args_schema = {"type": "object", "properties": {"words": {"type": "string"}, "path": PATH, "repo": REPO},
+                   "required": ["words"]}
+    needs = ("plans", "session")
+
+    def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
+        """Answer the matching modules and features of the repository's map."""
+        rmap, url, clone = mapped(ctx, args)
+        head = f"{rmap['name']} ({url}), map {rmap['file']}:"
+        return "\n".join([head] + semantic.where(rmap, args["words"], clone))
