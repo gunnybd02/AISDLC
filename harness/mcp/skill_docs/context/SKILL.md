@@ -65,6 +65,14 @@ The code layer reads Python imports at any depth, test files named after a file,
 keeps (what each test module read). Code loaded by name is not seen by imports: the full suite before the pull
 request, and CI, still run everything.
 
+## Children
+A card of an orchestra plan may name `features` (at most 8). Spawn gives the child both layers of each in its brief,
+from this folder (spawn's `path`, else `HARNESS_CONTEXT`) and the parent's clone of the unit: the child knows why the
+feature exists, the rules it keeps, its files and the tests a change reaches, without searching. The brief tells it to
+run `impact` and those tests before its handback. The parent's `check` does the same on the child's own changes
+(check's `path`; the autopilot uses `HARNESS_CONTEXT`): it runs the tests they reach with the AC tests and names the
+features touched with their ac. Only the parent's machine needs the folder.
+
 ## Keeping a map true
 - `map` drafts once and never writes over a map: correct the `does` lines and write `why` and `ac` by hand, or in a
   plan when the context folder is a repository of its own.
