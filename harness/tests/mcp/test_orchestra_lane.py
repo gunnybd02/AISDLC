@@ -78,6 +78,28 @@ class LaneStartTest(unittest.TestCase):
         self.assertTrue(lanes.is_launched(self.port, "s1~hello"))
         self.assertFalse(lanes.is_launched(self.port, "s1~bye"))
 
+    def kept_prompt(self, said):
+        short = json.loads(said[said.index("\n{") + 1:])
+        return fill.kept(self.port, fill.TAG.match(short["prompt"]).group("code"))["call"]["prompt"]
+
+    def test_p249_lanefeat_action_takes_path_and_brief_carries_the_features(self):
+        """p249.lanefeat.ac2: the lane action takes path (the context folder), a card with features gets the features
+        part, one with none gets none; p249.lanefeat.ac1/ac3: a mapped feature is given, an unmapped one is named."""
+        context = tree(self, {"repos.yaml": f"shop:\n  url: {URL}\n", "shop/semantic.yaml":
+                              f"repo: {URL}\nmodules:\n  m:\n    features:\n      greet:\n        does: says hello\n"
+                              "        why: people like it\n        ac: [it greets]\n        code: [orch-probe/hello.py]\n"
+                              "        tests: [orch-probe/test_hello.py]\n"})
+        self.assertIn("path", Lane.args_schema["properties"])
+        self.approve([{**CARD, "features": ["greet", "ghost"]}, OTHER], {"mode": "own", "atOnce": 2})
+        ctx = ActionContext({"plans": self.port, "session": lambda: "s1", "units": lambda: UNITS, "github": self.gh,
+                             "limits": lambda: {"children": 3, "rounds": 3}})
+        text = self.kept_prompt(Lane().run(ctx, {"name": "hello", "into": str(self.work), "path": str(context)}))
+        for part in ("m.greet: says hello", "why: people like it", "ac: it greets", "code: orch-probe/hello.py",
+                     "tests: orch-probe/test_hello.py", "ghost: not in the map of shop", "Before your handback"):
+            self.assertIn(part, text)
+        plain = self.kept_prompt(Lane().run(ctx, {"name": "bye", "into": str(self.work), "path": str(context)}))
+        self.assertNotIn("Your features", plain)
+
     def test_s4_lane_start_is_refused_in_mode_session_and_for_the_homes_agent_files(self):
         """s4.lane.start: a plan in mode session starts no lane; a card of the home's agent files is refused."""
         self.approve([CARD], {"mode": "session"})

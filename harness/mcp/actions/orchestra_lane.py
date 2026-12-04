@@ -10,6 +10,7 @@ import os
 from typing import Any
 
 from harness.mcp.actions.orchestra import NAME_ARG, source_url
+from harness.utils.context import layers
 from harness.utils.contracts import ActionContext, ActionError, McpAction, WRITE, session_of
 from harness.utils.forge import fill, sessions
 from harness.utils.git.facts import top
@@ -32,6 +33,8 @@ class Lane(McpAction):
                "card's model")
     args_schema = {"type": "object", "properties": {
         "name": NAME_ARG,
+        "path": {"type": "string", "description": "the context folder whose map the card's features come from; else the "
+                                                  "HARNESS_CONTEXT setting"},
         "into": {"type": "string", "description": "the folder the lanes folder is made beside; the session's working "
                                                   "folder by default"}}, "required": ["name"]}
     needs = ("plans", "session", "units", "limits", "github")
@@ -83,9 +86,12 @@ class Lane(McpAction):
                                                            sessions.model_id(card.get("model"))))
         except ValueError as e:
             raise ActionError(str(e)) from e
+        mapped = unit.get("repo") or home.origin_of(clone)  # any form of the URL finds the map's row
+        featured = layers.brief_lines(str(args.get("path") or ""), mapped, clone, list(card.get("features") or []))
         call = {"description": f"Lane {name} of plan {number}", "subagent_type": AGENT_TYPE, "model": model_of(card),
                 "run_in_background": True,
-                "prompt": lanebrief.brief(number, card, str(folder), lane_role["branch"], lane_role["behaviours"], url)}
+                "prompt": lanebrief.brief(number, card, str(folder), lane_role["branch"], lane_role["behaviours"], url,
+                                      featured)}
         short = {"description": call["description"], "prompt": fill.keep(port, sid, "Agent", call)}
         running = crew.running(port.ticket(sid))
         return (f"Lane {name} of plan {number}: its clone is {folder} ({made}), on {lane_role['branch']}"
