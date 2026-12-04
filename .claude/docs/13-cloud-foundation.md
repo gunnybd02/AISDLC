@@ -21,9 +21,12 @@ purpose, and what is still open. Checked on 2026-11-17 by reading the code and r
 | Every file sits where the layout list allows | Yes | layout net |
 | No bridge modules | Yes | bridges net |
 | At most 400 lines of Python code (docstrings not counted) and 700 in all, 300 of Markdown | Yes | size net |
-| No history in code: plan-number notes in the source only go down | Yes | history net (its budget) |
-| One owner per query: SQL texts copied across files only go down (the one-use pass has `utils/ledger/passes.py`) | Yes | sql net (its budget) |
-| Tests check behaviour, not doc wording: tests that check a doc's sentences only go down | Yes | doctext net (its budget) |
+| No history in code: plan-number notes in the source only go down, and a step that touches a file rewords its notes | Yes | history net (an exact budget); `step_done` owes the rewording (`utils/plan/clean.py`) |
+| One owner per query: SQL texts copied across files only go down (the one-use pass has `utils/passes.py`) | Yes | sql net (an exact budget) |
+| Tests check behaviour, not doc wording: tests that check a doc's sentences only go down | Yes | doctext net (an exact budget) |
+| Inside utils, imports point down a fixed order of layers | Yes for new code; the 24 upward imports left only go down | layers net (an exact budget) |
+| Every change to main is tested | Yes: CI runs the suite and the doctor on every pull request and push to main; main changes only through a pull request with its `tests` check green, admins too | `.github/workflows/harness.yml`, GitHub's branch protection, `plan.merge` waits for the check |
+| A step is one concern | A note in the plan's answer for each step over 8 code files, never a refusal | `utils/plan/size.py` |
 | The hook's watchers are declared once, in their order; the runner calls none by hand | Yes | `assemble/engine/watchers.py`, `tests/assemble/test_watchers.py` |
 | Verdict words only in the arbiter and contracts | Yes | verdict net |
 | No `project.json` (`system.md`, decided 2026-11-18): the plan names its repos, the repository its protection | Yes: no code reads one; the file itself goes once a release without readers is in force | `tests/nets/test_nets.py` NoConfigTest |
@@ -35,6 +38,8 @@ purpose, and what is still open. Checked on 2026-11-17 by reading the code and r
 | The ledger: version and fingerprint on open, one upgrade door, hash chains, a fault never blocks | Yes | `docs/12-ledger.md`, the doctor's ledger line |
 | Approval only by the user's forms (`system.md` section 10): form 1's exact "Approve" starts; a merge needs the "Allow" of its own form (the merge gate); a session on a model other than Sonnet needs its "Allow" (the model gate); the user ticks which child sessions are archived. A delegated plan has no plan branch and no form 2: accept merges each tested child (PR 103) | Yes | plan tests, `tests/gear/test_merge.py`, `tests/gear/test_session.py`, `tests/utils/test_land.py` |
 | A child acts on its parent only through a signed order (HMAC with its own key), checked by its own hook | Yes (PR 81) | `utils/orchestra/orders.py`, rows `child.waiting` and `child.stopped` |
+
+An exact budget errs above the count and, below it, asks to lower the budget to the count: a gain is kept.
 
 ## 2. The owners net (`harness/nets/owners_net.py`)
 
@@ -83,8 +88,15 @@ not a policy) and `DEAD_AFTER` (6 hours: a guess of when a session no longer run
   themselves still sit in `utils`, one place per answer.
 - **Refusals in code.** `utils/plan` and `utils/orchestra` refuse in code (`raise ...Error`) where the hook path refuses
   through rule rows. Many are input checks; which are policy is not yet sorted.
+- **24 upward imports inside utils** (`layers_net.upward` lists them): ledger reaches up to forge, plan, sessions and
+  orchestra (copies, costs, the layout); plan reaches up to orchestra (ship, steps, render, the desk); the top
+  `shapes.py` to the ledger's recorder; the shell's after-check to the ledger's writes. Each later plan moves one
+  function down to its owner and lowers the budget.
+- **Copied SQL and doc-wording tests** only go down by their budgets; a rule that a touched file leaves with none of
+  them (as for plan-number notes) is harder to scope and is not built.
 
 Closed on 2026-11-17 (PR 51): the hook's failure policy, gear faults as verdicts, the english net, the whole imports
 rule, and the fitness tests. Closed by PR 52: pipelines stand alone; by PR 53: a unit's pipeline came from the config
 (since PR 61: from the plan's repos); by PR 54: the git rules are when rows; by PR 55: every command check is a when
-row; by PR 80: every merge needs the user's Allow; by PR 81: orders, form 2 and the join (`system.md` parts 6 to 8).
+row; by PR 80: every merge needs the user's Allow; by PR 81: orders, form 2 and the join (`system.md` parts 6 to 8);
+by PR 420: CI and a protected main, exact budgets, touch it clean it, the layers net, the step-size note.

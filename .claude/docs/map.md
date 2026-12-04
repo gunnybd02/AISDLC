@@ -141,7 +141,13 @@ it, and `report load` listed 514 copies and joined 14 through it with no Drive c
 3. The script's listing fits Claude Code's 60 s tool limit: one Drive search in the script instead of the folder walk
    (104 s for 514 copies), or a listing that runs in the background and is collected by the next load call.
 4. The other 15 SQL texts written in two or more files (mostly `pl_notes`) get one owner each, lowering the `sql`
-   net's budget; the 81 plan-number notes and the 116 doc-wording tests go down the same way (`history`, `doctext`).
+   net's budget; the 116 doc-wording tests go down the same way (`doctext`). The 71 plan-number notes go down by
+   themselves: a step that touches a file rewords its notes (`history`, exact since PR 420).
+5. The 24 upward imports inside utils (`layers_net.upward` lists them; most are ledger reaching up to forge, plan,
+   sessions and orchestra, and plan reaching up to orchestra): one function moved down to its owner per plan, each
+   lowering the `layers` budget.
+6. A touched file leaves with no copied SQL and no doc-wording test, as it now leaves with no plan-number note: harder
+   to scope (which copy is the owner, which test is about wording), so not built yet.
 
 **Checks still owed:** the live takeover test of plan 226 with the user; a new session lists the core skills
 (seen in this session after plan 233).
