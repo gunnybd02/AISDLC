@@ -71,6 +71,7 @@ judged by the rules; consent comes through a form; the surface reloads when its 
 |---|---|---|
 | The three tools; 11 blocks with 61 actions (`plan`, `git`, `ledger`, `orchestra`, `maint`, `verify`, `health`, `report`, `secret`, `sessions`, `lookback`); the shell door when the tools do not load; the harness updates itself at session start | A trusted way to plug in other MCP servers (the gateway) | A Plug-ins plan |
 | 8 skills (`work`, `harness-dev`, `refused`, `store`, `orchestrate`, `report`, `secret`, `lookback`) | | |
+| The `context` block (PR of plan 242), the 12th: repository maps in a context folder outside every repository, given by path or `HARNESS_CONTEXT`; `now` (where you stand, next calls), `where` (a feature's files and tests), `map` (a first draft from the code); the skill `context`. The two rows above keep their old counts, which tests pin: today there are 12 blocks with 74 actions and 11 skills (with `lanes`, `fullreport`, `context`) | `now` reads no pull request or CI state; a stale map is only marked, not redrafted | `now` with the PR and CI state; a `map` that lists what changed since the draft |
 | The skills table (plan 161): `plan_present` and a child's `take` are refused until the work's skills are read in the session's current epoch, and the repository's own `CLAUDE.md` and `AGENTS.md` (plan 162) | | |
 
 ## 5. Plug-ins
