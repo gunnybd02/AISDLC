@@ -33,7 +33,10 @@ def copies(claude_dir: Path) -> dict[str, list[str]]:
 def check(claude_dir: Path) -> list[str]:
     """One line when more SQL texts are copied across files than the budget allows."""
     found = copies(claude_dir)
-    if len(found) <= BUDGET:
+    if len(found) < BUDGET:
+        return [f"sql: {len(found)} SQL texts are written in two or more files, the budget is {BUDGET}: lower BUDGET "
+                f"to {len(found)} in harness/nets/sql_net.py (it only goes down)"]
+    if len(found) == BUDGET:
         return []
     return [f"sql: {len(found)} SQL texts are written in two or more files, at most {BUDGET}: give the query one owner "
             "(a function or a constant beside its table) and call it"]

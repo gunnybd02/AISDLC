@@ -1,6 +1,7 @@
 """The doctext net (harness/nets/doctext_net.py): tests that check the wording of a doc or skill stay within the
 budget."""
 import unittest
+from unittest import mock
 
 from harness.nets import doctext_net
 from harness.tests import CODE_DIR, tree
@@ -16,6 +17,11 @@ class DoctextNetTest(unittest.TestCase):
         a test that names no doc, or names one with no text assert, is not counted; code outside tests is not read."""
         self.assertLessEqual(doctext_net.count(CODE_DIR), doctext_net.BUDGET)
         self.assertEqual(doctext_net.check(CODE_DIR), [])
+        with mock.patch.object(doctext_net, "BUDGET", doctext_net.BUDGET + 1):  # s2.nets.budget-exact: a gain is locked in
+            below = doctext_net.check(CODE_DIR)
+        self.assertEqual(len(below), 1)
+        self.assertTrue(below[0].endswith(f"lower BUDGET to {doctext_net.count(CODE_DIR)} in harness/nets/doctext_net.py "
+                                          "(it only goes down)"))
         over = "class T:\n" + "".join(ONE.format(n=n) for n in range(doctext_net.BUDGET + 1))
         found = doctext_net.check(tree(self, {"harness/tests/utils/test_a.py": over}))
         self.assertEqual(len(found), 1)

@@ -2,6 +2,7 @@
 ledger and the memory, ended by a drop row; nothing is deleted. The sessions.rule action is their door."""
 import shutil
 import unittest
+from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
 from harness.mcp.actions.sessions import Rule
@@ -39,6 +40,15 @@ class RulesTest(unittest.TestCase):
         for bad in ("   ", "x" * (rules.MOST + 1)):
             with self.assertRaises(ValueError):
                 rules.keep(self.port, "s1", bad)
+
+    def test_s3_rules_kept_in_the_same_second_list_in_the_order_they_were_kept(self):
+        """s3.rules.keep-drop: rules kept in one second (a fast machine, as GitHub's runner) list in the order they were
+        kept, never by their random ids."""
+        texts = [f"Rule number {k}" for k in range(6)]
+        with mock.patch.object(rules, "now", return_value=1_800_000_000):
+            for text in texts:
+                rules.keep(self.port, "s1", text)
+        self.assertEqual([r["text"] for r in rules.in_force(self.port)], texts)
 
     def test_s3_a_rule_of_an_older_session_in_the_memory_is_in_force_and_can_be_ended_here(self):
         """s3.rules.keep-drop: a rule the memory holds (an older session's copy) is in force until a drop here."""
