@@ -50,6 +50,11 @@ Each child costs a whole cloud session. Four children at most, three running at 
      refused to the child; a test file never is (a file in a `tests`, `test` or `__tests__` folder, or named
      `test_*`, `*_test.*`, `*.test.*`, `*.spec.*`: `files.is_test`).
    - `tests` names the test files you expect; the child may write any other test of its unit too.
+   - `features` (at most 8) names the features of the map the card works on (`module.feature`, or a short name;
+     `run("context", "where", {"words"})` finds them). Spawn then puts each one's meaning (does, why, ac) and code
+     layer (files, importers, the tests a change reaches) in the child's brief, from the context folder (spawn's
+     `path`, else `HARNESS_CONTEXT`) and your clone of the unit, so the child starts without searching; the brief tells
+     it to run `context impact` and those tests before its handback. A name the map lacks, or no map, is said.
    - `model` is the child's model type: `sonnet` (the default when not named), `haiku`, `opus` or `fable`. Form 1
      shows it on every child line (`model: haiku`), so the user's Approve is the consent for it: the child opens on
      it with no second form. Another type is refused with the list. Pick the cheapest model that can do the card.
@@ -182,7 +187,11 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    compared with the card: a file outside its `change` list that is not a test file of its unit is named
    `outside its card: <path>` and the check is red. Its code is judged against the card the user approved, not
    against an order (a child spawned before plan 136 holds the key that signs its orders). A child whose card misses
-   a file asks a question; a revision then adds the file.
+   a file asks a question; a revision then adds the file. **What the change reaches**: the files the branch's own
+   commits added or changed give the tests they reach (imports, test names, the fast map:
+   `utils/context/layers.check_impact`); those run with the AC tests, and a red one makes the check red. The last
+   lines name them and the features the change touched with their ac, from the context folder (check's `path`, else
+   `HARNESS_CONTEXT`; the autopilot uses the setting): read those rules before you accept.
 2. Not green: `run("orchestra", "reject", {"name", "why"})` with the check's words. It posts the words as a comment on
    the child's draft and posts the signed order (fix, its round) as a review there; only when that post fails does the
    answer give the `send_message` call to make. Only if the child's session ended, spawn opens a fresh one. `answer` works the same. Three rounds at

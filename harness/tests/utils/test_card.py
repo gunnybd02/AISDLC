@@ -25,6 +25,20 @@ def faults(**over):
     return card.card_problems([{**DOCS, **over}])
 
 
+class FeaturesTest(unittest.TestCase):
+    def test_s2_orchestra_card_features_a_card_names_at_most_eight_features_of_the_map(self):
+        """s2.orchestra.card-features: features is kept as a list of names, each once and on one line; more than 8, a
+        value that is no text, an empty name or a long one is refused; no features is fine."""
+        cleaned = card.clean_card({**GOOD, "features": ["plan.steps", " plan.steps ", "where\nnow"]})
+        self.assertEqual(cleaned["features"], ["plan.steps", "where now"])
+        self.assertEqual(card.card_problems([cleaned]), [])
+        self.assertEqual(faults(), [])
+        for bad in ([f"f{n}" for n in range(9)], [3], [""], ["x" * 121], "plan.steps"):
+            found = faults(features=bad)
+            self.assertEqual(len(found), 1, bad)
+            self.assertIn("docs: features is at most 8 names of the map", found[0])
+
+
 class GateTest(unittest.TestCase):
     def test_ac1_gate_is_true_or_false_and_nothing_else(self):
         """p133.gatecard.ac1: AC1: a card may hold gate: true or false (false when not named), any other value is

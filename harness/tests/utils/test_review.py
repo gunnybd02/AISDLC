@@ -243,6 +243,30 @@ class LockedCheckTest(LockedScenario):
         self.assertIn("Not green", text)
         self.assertIn("test_hello_ac.py", text)
 
+    def test_s3_orchestra_check_impact_the_tests_a_change_reaches_run_and_its_lines_are_said(self):
+        """s3.orchestra.check-impact: check gives reach the child's own changed files; the tests it names run with
+        the AC test (one that is not there is left out), a red one makes the check not green, and its lines are said
+        after the faults. With no reach the check is as before (the other tests)."""
+        (self.repo / "orch-probe").mkdir()
+        (self.repo / "orch-probe" / "test_far.py").write_text(AC_TEST.replace("Ann", "Bo"), encoding="utf-8")
+        for args in (("add", "-A"), ("commit", "-q", "-m", "far"), ("push", "-q", "origin", "work")):
+            git(self.repo, *args)  # a test of the base that the child's change reaches
+        seen, said = [], ["tests the change reaches (2): orch-probe/test_far.py", "  orch-probe.hello ac: greets"]
+
+        def reach(root, files):
+            seen.append(files)
+            return ["orch-probe/test_far.py", "orch-probe/test_gone.py"], said
+        self.hand_back()
+        text = review.check(self.port, "s1", "hello", LOCKED_UNITS, [], self.gh, reach=reach)
+        self.assertIn("Check of hello: Green", text)
+        self.assertTrue(text.endswith("\n".join(said)))
+        self.assertEqual(seen, [["orch-probe/hello.py", "orch-probe/test_hello_ac.py"]])
+        self.hand_back(code="def hello(name):\n    return 'Hello, Ann'\n")  # its AC test green, the far test red
+        text = review.check(self.port, "s1", "hello", LOCKED_UNITS, [], self.gh, reach=reach)
+        self.assertIn("Not green", text)
+        self.assertIn("test_far", text)
+        self.assertNotIn("AC1 has no green test", text)
+
     def test_the_check_has_no_own_copy_branch_and_reruns_no_actests(self):
         """p141.lockparent.ac3: AC3: review.py judges every card by its AC tests (proof.py): no own copy, no acTests."""
         import inspect

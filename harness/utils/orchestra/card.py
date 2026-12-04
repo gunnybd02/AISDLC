@@ -21,6 +21,7 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 SESSION = re.compile(r"^[A-Za-z0-9 ._-]{1,60}$")
 HOME = "home"
 MAX_GOAL, MAX_AC, MAX_ACS, MAX_PATHS = 200, 120, 6, 8
+MAX_FEATURES, MAX_FEATURE = 8, 120  # the features of the map a card names (utils/context: the brief carries them)
 PATHS = ("read", "change", "tests")
 ACTIONS = ("push",)
 FILLER = frozenset(
@@ -70,6 +71,8 @@ def clean_card(raw: Any) -> Any:
     for key in PATHS + ("actions",):
         if isinstance(raw.get(key), list):
             out[key] = list(dict.fromkeys(strings(raw[key])))
+    if isinstance(raw.get("features"), list):
+        out["features"] = list(dict.fromkeys(one_line(f) if isinstance(f, str) else f for f in raw["features"]))
     return out
 
 
@@ -153,13 +156,18 @@ def card_faults(card: Card, units: Collection[str]) -> list[str]:
         out.append(f"{name}: model is one of {', '.join(MODELS)} ({DEFAULT_TYPE} when not named)")
     if "gate" in card and not isinstance(card["gate"], bool):
         out.append(f"{name}: gate is true or false (false when not named)")
+    features = card.get("features", [])
+    if not isinstance(features, list) or len(features) > MAX_FEATURES or any(
+            not isinstance(f, str) or not f.strip() or len(f) > MAX_FEATURE for f in features):
+        out.append(f"{name}: features is at most {MAX_FEATURES} names of the map (module.feature, or a short name), "
+                   f"each at most {MAX_FEATURE} characters")
     return out + agent_path_faults(card)
 
 
 def card_problems(value: Any, units: Collection[str] = ()) -> list[str]:
     """Every fault of a children item at once: each card {name, unit, goal, ac, read?, change?, tests?, session?,
-    actions?, model?, gate?} by the rules of docs/05-orchestra.md section 5.1; names unique, a session named by one card
-    only; a card that names acTests (the old locked-test way) is refused since plan 140.
+    actions?, model?, gate?, features?} by the rules of docs/05-orchestra.md section 5.1; names unique, a session named
+    by one card only; a card that names acTests (the old locked-test way) is refused.
 
     Args:
         value: the children item, cleaned (clean_cards).
@@ -170,7 +178,7 @@ def card_problems(value: Any, units: Collection[str] = ()) -> list[str]:
     """
     if not isinstance(value, list) or not value:
         return ["children is a list of cards {name, unit, goal, ac, read, change, tests, session, actions, model, "
-                "gate}"]
+                "gate, features}"]
     out, names, sessions = [], set(), set()
     for card in value:
         if not isinstance(card, dict) or not isinstance(card.get("name"), str) or not NAME.match(card["name"]):

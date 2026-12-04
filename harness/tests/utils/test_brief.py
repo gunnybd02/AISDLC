@@ -23,6 +23,15 @@ class BriefControlTest(unittest.TestCase):
         self.assertIn("its orders come as reviews", prompt)
         self.assertIn("#9 in o/r", prompt)
 
+    def test_s2_orchestra_brief_features_the_features_part_sits_after_the_cards_paths(self):
+        """s2.orchestra.brief-features: the features lines come right after the card's Read, Change and Tests; with
+        none the brief has no such part."""
+        lines = ["Your features: what each is for", "plan.steps: ends a step", "Before your handback: run impact"]
+        prompt = brief.brief(4, "pd-1", CARD, "s1", rounds=3, features=lines)
+        self.assertIn("Tests: tests/test_orders.py\n\nYour features: what each is for\nplan.steps: ends a step\n"
+                      "Before your handback: run impact\n\n", prompt)
+        self.assertNotIn("Your features", brief.brief(4, "pd-1", CARD, "s1", rounds=3))
+
     def test_without_a_control_pr_the_record_and_the_brief_say_nothing_of_it(self):
         prompt = brief.brief(4, "pd-1", CARD, "s1", rounds=3)
         self.assertNotIn("control", block_of(prompt))

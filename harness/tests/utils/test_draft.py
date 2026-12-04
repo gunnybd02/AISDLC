@@ -3,11 +3,13 @@ one empty start commit, opens one draft pull request into the base (a fake GitHu
 call that watches it. The plan is registered by its issues alone."""
 import json
 import unittest
+from unittest import mock
 
 from harness.mcp.actions.orchestra import Spawn, Tickets
 from harness.utils.contracts import ActionContext
 from harness.utils.forge import fill
 from harness.utils.orchestra import draft, talk
+from harness.utils.plan import home as homes
 from harness.utils.plan import tickets as plan_tickets
 from harness.tests import tree
 from harness.tests.utils.test_review import LOCKED_UNITS, UNITS, LockedScenario, Scenario, git
@@ -54,7 +56,42 @@ class DraftScenario(LockedScenario):
         return head + "\n" + json.dumps(fill.call_in(self.port, text), ensure_ascii=False, indent=1)
 
 
+FEATURE_MAP = """\
+repo: https://github.com/o/r
+modules:
+  orch-probe:
+    features:
+      hello:
+        does: greets a person by name
+        why: the probe proves a child's work end to end
+        ac: [hello with an empty name raises ValueError]
+        code: [orch-probe/hello.py]
+"""
+
+
 class DraftTest(DraftScenario):
+    def test_s2_orchestra_brief_features_spawn_gives_a_card_its_features_both_layers(self):
+        """s2.orchestra.brief-features: the real spawn of a card that names features puts each one's meaning and
+        code layer, and what to run before the handback, in the child's brief, from the context folder and the
+        parent's clone; a card without features gets no such part."""
+        bare = fill.call_in(self.port, Spawn().run(self.ctx_of(), {"name": "hello"}))["prompt"]
+        self.assertNotIn("Your features", bare)
+        ticket = self.port.ticket("s1")
+        plan = {**ticket["plan"], "children": [{**c, "features": ["hello"]} for c in ticket["plan"]["children"]]}
+        self.port.write(lambda con, rec: plan_tickets.save(con, {**ticket, "plan": plan, "crew": {}}))
+        context = tree(self, {"repos.yaml": "probe:\n  url: https://github.com/o/r\n", "probe/semantic.yaml": FEATURE_MAP})
+        named = {"probe": {**LOCKED_UNITS["probe"], "repo": "https://github.com/o/r"}}  # a unit named by its URL
+        ctx = ActionContext({**self.ctx_of().ports, "units": lambda: named})
+        with mock.patch.object(homes, "clone_of", return_value=str(self.repo)):  # the parent's clone of that URL
+            text = Spawn().run(ctx, {"name": "hello", "path": str(context)})
+        prompt = fill.call_in(self.port, text)["prompt"]
+        for line in ("Your features: what each is for", "orch-probe.hello: greets a person by name",
+                     "  why: the probe proves a child's work end to end", "  code: orch-probe/hello.py",
+                     "  ac: hello with an empty name raises ValueError",
+                     "  Tests a change reaches (0 of 0 test modules): none", "Before your handback: run('context', "
+                     "'impact', {}) on your branch."):
+            self.assertIn(line, prompt)
+
     def test_spawn_opens_one_draft_after_an_empty_start_commit_and_gives_the_watch_call(self):
         """p141.lockparent.ac4: AC4: the start commit is cut from the base and is always empty; then one draft into
         the base, kept. No plan branch. The brief holds no locks."""

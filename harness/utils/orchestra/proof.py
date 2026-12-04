@@ -1,10 +1,12 @@
-"""Proof: what the parent's check keeps and runs for a child (since plan 140 every card: the parent writes no test).
+"""Proof: what the parent's check keeps and runs for a child (for every card: the parent writes no test).
 A child is registered by its issue; it writes its own tests, and each AC is proved by the active
 behaviour whose description starts "AC<n>:" and the tests it names (the receipt). The check
 - keeps the text and the hash of each of those tests in the parent's ledger (keep: pl_notes of kind TEST, the hashes
   also in the ticket's PROOF), taken from the child's branch before the base is merged in;
 - names each older test file the child changed (older: a test file the base already had, edited on the branch) and
   runs it too when the unit's command has {test} (a suite command runs it already);
+- lists the files the child's own commits added or changed (changed), from which the check action's reach finds the
+  tests the change reaches; they run too, as the older ones do;
 - runs each AC's tests apart (judge) so a red AC is named: an AC with no green test makes the check red."""
 from __future__ import annotations
 
@@ -84,6 +86,20 @@ def held(ticket: Ticket, name: str) -> dict[str, dict[str, str]]:
     return dict(((ticket or {}).get(PROOF) or {}).get(name) or {})
 
 
+def own_changes(folder: str, base_sha: str, tip: str) -> list[tuple[str, str]]:
+    """(status letter, path from the repository root) of each file the child's own commits touched: from its fork off
+    the base to its tip, never the base's changes. Raises GitError when git cannot tell."""
+    fork = git(folder, "merge-base", base_sha, tip).strip()
+    rows = git(folder, "diff", "--name-status", "--no-renames", fork, tip).splitlines()
+    return [(r[:1], r.split("\t", 1)[1]) for r in rows if "\t" in r]
+
+
+def in_unit(paths: list[str], unit_path: str) -> list[str]:
+    """The paths inside the unit's folder, cut to it, sorted."""
+    top = str(unit_path or ".").strip("/")
+    return sorted(paths if top in ("", ".") else [p[len(top) + 1:] for p in paths if p.startswith(top + "/")])
+
+
 def older(folder: str, base_sha: str, tip: str, unit_path: str = ".") -> list[str]:
     """The older test files the child changed: test files (files.is_test, the one owner of what a test file is) that
     the base's commit already had, edited on the branch (not new files). GitError is not raised: when git cannot tell,
@@ -99,14 +115,31 @@ def older(folder: str, base_sha: str, tip: str, unit_path: str = ".") -> list[st
         The paths from the unit's folder, sorted.
     """
     try:
-        fork = git(folder, "merge-base", base_sha, tip).strip()
-        rows = git(folder, "diff", "--name-status", "--no-renames", fork, tip).splitlines()
+        rows = own_changes(folder, base_sha, tip)
     except GitError:
         return []
-    top = str(unit_path or ".").strip("/")
-    paths = [r.split("\t", 1)[1] for r in rows if r[:1] in ("M", "D") and "\t" in r]
-    return sorted(p[len(top) + 1:] if top not in ("", ".") else p for p in paths if is_test(p)
-                  and (top in ("", ".") or p.startswith(top + "/")))
+    return in_unit([p for kind, p in rows if kind in ("M", "D") and is_test(p)], unit_path)
+
+
+def changed(folder: str, base_sha: str, tip: str, unit_path: str = ".") -> list[str]:
+    """The files of its unit the child's own commits added or changed, still there at its tip: where the check's
+    reach starts (a deleted file has no place in the code's graph). GitError is not raised: when git cannot tell, none
+    are named, and the check runs the AC tests and the older ones only.
+
+    Args:
+        folder: the checkout (it holds both commits).
+        base_sha: the newest base's commit.
+        tip: the child's tip commit.
+        unit_path: the unit's folder in the repository; only its files count, and paths are cut to it.
+
+    Returns:
+        The paths from the unit's folder, sorted.
+    """
+    try:
+        rows = own_changes(folder, base_sha, tip)
+    except GitError:
+        return []
+    return in_unit([p for kind, p in rows if kind in ("A", "M")], unit_path)
 
 
 def outside(folder: str, base_sha: str, tip: str, card: Card, unit_path: str = ".") -> list[str]:
@@ -125,15 +158,13 @@ def outside(folder: str, base_sha: str, tip: str, card: Card, unit_path: str = "
         The paths, sorted: from the unit's folder when inside it, else from the repository root.
     """
     try:
-        fork = git(folder, "merge-base", base_sha, tip).strip()
-        rows = git(folder, "diff", "--name-status", "--no-renames", fork, tip).splitlines()
+        rows = own_changes(folder, base_sha, tip)
     except GitError:
         return [UNLISTED]  # a gate fails closed: nothing compared is not green
     top = str(unit_path or ".").strip("/")
     own = {str(p).replace("\\", "/").lstrip("/") for k in ("change", "tests") for p in card.get(k) or []}
     found = set()
-    for row in rows:
-        path = row.split("\t", 1)[1] if "\t" in row else ""
+    for _, path in rows:
         inside = top in ("", ".") or path.startswith(top + "/")
         rel = path[len(top) + 1:] if inside and top not in ("", ".") else path
         # files.matches, as the door (grants): a card path ending in / covers every file under that folder
