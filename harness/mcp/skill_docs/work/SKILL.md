@@ -150,7 +150,9 @@ check out is ignored. Never AskUserQuestion, a plan of its own, a merge or a clo
 2. Write the step's tests: each behaviour of the step needs its test file to exist.
 3. Verify: `run("verify", "run", {"plan": "<pd-id>"})`, or `python3 <core>/anchor.py cli verify` (another command:
    add `-- <command>`; a longer run: `--timeout <seconds>`). It runs the tests in the plan's root and keeps a receipt
-   of each file as the tests saw it.
+   of each file as the tests saw it. Through MCP the run is a process of its own (plan 253): a suite longer than
+   15 seconds answers that it runs; call it again about a minute later, changing no file meanwhile, until it says
+   passed or failed (a change starts it again). The CLI waits for the end.
    Run tests only this way, never `python3 -m unittest` or `npm test` by hand: the harness cannot read those, and
    outside auto mode each one asks the user.
 4. Red: fix and verify again. A file changed after a green verify needs a new verify.
