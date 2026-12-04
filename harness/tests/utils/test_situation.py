@@ -1,10 +1,11 @@
 """now (harness/utils/context/situation.py): the repository, its map, the session's plan and open step, the last
 verify, and the next calls, in a few lines; with no plan or no map it names the first call."""
+import subprocess
 import unittest
 from unittest import mock
 
 from harness.tests import tree
-from harness.utils.context import situation
+from harness.utils.context import checkpoints, situation
 
 RMAP = {"name": "shop", "file": "/ctx/shop/semantic.yaml", "map": {"modules": {"plan": {}, "verify": {}}}}
 BASE = {"url": "https://github.com/acme/shop", "clone": "/work/shop", "branch": "plan/p7-abc", "head": "0123456789ab"}
@@ -77,6 +78,32 @@ class SituationTest(unittest.TestCase):
                                  "owed": [("s2.greet.hello", True), ("s2.greet.bye", False)], "verified": False,
                                  "changed": ["src/greet.py"]})
         self.assertIsNone(closed["plan"])
+
+
+class CheckpointTest(unittest.TestCase):
+    def test_p246_stepsync_ac4_now_names_the_last_checkpoint_and_how_far_the_branch_is_ahead(self):
+        """AC4: now names the last checkpoint's commit and how many commits the branch is ahead of it."""
+        url = "https://github.com/acme/shop"
+        clone = tree(self, {"a.py": "X = 1\n"})
+        context = tree(self, {})
+
+        def run_git(*words):
+            return subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", *words],
+                                  check=True, capture_output=True, text=True).stdout.strip()
+        run_git("init", "-q", "-b", "main")
+        run_git("add", "-A")
+        run_git("commit", "-q", "-m", "one")
+        first = run_git("rev-parse", "HEAD")
+        rmap = {**RMAP, "folder": str(context)}
+        self.assertIsNone(situation.checkpoint(rmap, url, str(clone), "main"))  # no sync yet
+        checkpoints.add(context / checkpoints.FILE, "acme/shop", "main", first, "sha", "me")
+        (clone / "a.py").write_text("X = 2\n")
+        run_git("commit", "-q", "-a", "-m", "two")
+        mark = situation.checkpoint(rmap, url, str(clone), "main")
+        self.assertEqual(mark, {"commit": first[:12], "ahead": 1})
+        lines = situation.lines({**BASE, "map": rmap, "problem": "", "plan": None, "checkpoint": mark})
+        self.assertIn(f"Checkpoint: {first[:12]}, the branch is 1 commit(s) ahead of it", lines)
+        self.assertIsNone(situation.checkpoint(None, url, str(clone), "main"))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """plan steps: step_done commits the current step of the session's plan (the harness checks it, then commits; the last
 step delivers the plan), step_skip gives the current step up, test_add registers a test of a behaviour (the CLI's add
-test door, for a caller that runs no CLI: a lane, plan 195), undo deletes files the session made outside its plan
+test door, for a caller that runs no CLI: a lane), undo deletes files the session made outside its plan
 . git commit from the shell is refused."""
 from __future__ import annotations
 
@@ -8,14 +8,60 @@ import os
 from typing import Any
 
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, session_of
+from harness.utils.context import semantic, sync
+from harness.utils.git.facts import top
+from harness.utils.git.run import GitError
 from harness.utils.ledger.writes import wrote
 from harness.utils.orchestra import child
-from harness.utils.plan import grants, undo
+from harness.utils.plan import grants, home, undo
 from harness.utils.plan.closing import close_question
-from harness.utils.plan.steps import step_done, step_skip
+from harness.utils.plan.steps import StepError, in_force, step_behaviors, step_done, step_skip
 
 ACTIONS = [("plan.step_done", "StepDone"), ("plan.step_skip", "StepSkip"), ("plan.plan_close", "PlanClose"),
            ("plan.test_add", "TestAdd"), ("plan.undo", "Undo")]
+
+
+def step_owed(port: Any, sid: str) -> tuple[list[dict[str, Any]], str]:
+    """(the open step's behaviours as {id, what, why, tests}, the plan's root) read before the step ends; ([], "") when
+    no step is open (step_done then says why itself)."""
+    try:
+        ticket, plan = in_force(port, sid)
+    except StepError:
+        return [], ""
+    registry = port.registry(plan)
+    given = [{"id": b["id"], "what": b.get("what") or b["id"], "why": b.get("why") or "",
+              "tests": list(registry.get(b["id"], {}).get("tests") or ([b["test"]] if b.get("test") else []))}
+             for b in step_behaviors(plan, int(ticket.get("step") or 0))]
+    return given, str(plan["root"])
+
+
+def map_sync_line(root: str, given: list[dict[str, Any]], sid: str) -> str:
+    """Sync the repository's map (the HARNESS_CONTEXT folder) at the step's commit with the step's behaviours.
+
+    Args:
+        root: the plan's root, in the repository.
+        given: the step's behaviours ({id, what, why, tests}).
+        sid: the session, named in the checkpoint row.
+
+    Returns:
+        "" with no context folder or no map of the repository (step_done answers as before); else one line saying what
+        was synced, or one line why it could not be (the step stays done).
+    """
+    url, clone = home.origin_of(root), top(root)
+    if not clone:
+        return ""
+    try:
+        rmap = semantic.repo_map("", url)
+    except semantic.ContextError:
+        return ""
+    try:
+        done = sync.sync(rmap, clone, url, f"step_done {sid[:12]}", given, "HEAD")
+    except (semantic.ContextError, GitError, OSError, ValueError) as e:
+        return f"Map sync failed (the step stays done): {str(e).splitlines()[0][:200] if str(e) else repr(e)}"
+    return (f"Map synced at {done['commit'][:12]} ({len(done['ac'])} rules drafted, {len(done['added'])} features "
+            f"added, {done['files']} files read).")
+
+
 class StepDone(McpAction):
     """plan.step_done: the harness checks the current step and commits it."""
     block, name, effect = "plan", "step_done", WRITE
@@ -27,8 +73,11 @@ class StepDone(McpAction):
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
         """End the current step of the session's plan (utils/plan/steps.step_done): the harness checks and commits
         it, then pushes the plan's branch; answer what was done and what comes next."""
-        return step_done(ctx.ports["plans"], session_of(ctx), args["message"], ctx.ports["commit_judge"],
-                         ctx.ports["git_judge"])
+        port, sid = ctx.ports["plans"], session_of(ctx)
+        given, root = step_owed(port, sid)
+        said = step_done(port, sid, args["message"], ctx.ports["commit_judge"], ctx.ports["git_judge"])
+        line = map_sync_line(root, given, sid) if root else ""
+        return f"{said}\n{line}" if line else said
 
 
 class StepSkip(McpAction):

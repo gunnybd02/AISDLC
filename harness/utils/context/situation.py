@@ -5,10 +5,14 @@ agent needs no whole skill to know its next move."""
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any, Optional
 
+from harness.utils.context import checkpoints
 from harness.utils.git.branches import current
 from harness.utils.git.facts import head
+from harness.utils.git.github import repo_key
+from harness.utils.git.run import GitError, git
 from harness.utils.plan import tickets
 from harness.utils.plan.steps import step_behaviors
 from harness.utils.plan.stop import unverified
@@ -51,9 +55,26 @@ def facts(port: PlanStore, ticket: Optional[Ticket], url: str, clone: str, rmap:
     """
     open_plan = ticket and ticket.get("state") == "open" and ticket.get("plan") \
         and ticket.get("phase") in (tickets.EXECUTE, tickets.DELIVER)
-    return {"url": url, "clone": clone, "branch": current(clone) if clone else "",
+    branch = current(clone) if clone else ""
+    return {"url": url, "clone": clone, "branch": branch,
             "head": (head(clone) or "")[:12] if clone else "", "map": rmap, "problem": problem,
+            "checkpoint": checkpoint(rmap, url, clone, branch),
             "plan": plan_facts(port, ticket) if open_plan else None}
+
+
+def checkpoint(rmap: Optional[dict[str, Any]], url: str, clone: str, branch: str) -> Optional[dict[str, Any]]:
+    """The map's last sync of this repository: {commit (12 characters), ahead (commits of HEAD after it, None when the
+    clone does not know the commit)}; None with no map, no clone or no sync yet."""
+    if not rmap or not clone:
+        return None
+    row = checkpoints.last(Path(rmap["folder"]) / checkpoints.FILE, repo_key(url) or url, branch or "")
+    if not row or not row.get("commit"):
+        return None
+    try:
+        ahead: Optional[int] = int(str(git(clone, "rev-list", "--count", f"{row['commit']}..HEAD")).strip())
+    except (GitError, ValueError):
+        ahead = None
+    return {"commit": row["commit"][:12], "ahead": ahead}
 
 
 def next_calls(f: dict[str, Any]) -> list[str]:
@@ -85,6 +106,10 @@ def lines(f: dict[str, Any]) -> list[str]:
         names = list((rmap["map"].get("modules") or {}))
         more = f" (+{len(names) - MODULES} more)" if len(names) > MODULES else ""
         out.append(f"Map: {rmap['file']}, {len(names)} modules: {', '.join(names[:MODULES])}{more}")
+        mark = f.get("checkpoint")
+        if mark:
+            ahead = "unknown commits" if mark["ahead"] is None else f"{mark['ahead']} commit(s)"
+            out.append(f"Checkpoint: {mark['commit']}, the branch is {ahead} ahead of it")
     else:
         out.append(f"Map: none ({f['problem']})")
     plan = f["plan"]
