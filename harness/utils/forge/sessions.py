@@ -16,7 +16,7 @@ import re
 from typing import Any
 
 from harness.utils.shapes import PlanStore
-from harness.utils.ledger import passes
+from harness.utils import passes
 
 TOOL = "__create_session"  # the cloud tool that opens a session, whatever its server is named
 DEFAULT_MODEL = "claude-sonnet-5-5"  # the model every session opens on unless the user allows another

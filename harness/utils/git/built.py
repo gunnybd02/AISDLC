@@ -8,14 +8,22 @@ from __future__ import annotations
 import re
 from typing import Any, Callable
 
-from harness.utils.report.repostats import plan_of
-
+# a plan's number: plan/p5-, orch/p6/, harness/p99-, [p7], or the word Plan and a number
+PLAN = re.compile(r"/p(\d+)[-/]|\[p(\d+)\]|\b[Pp]lan (\d+)\b")
 PAGES = 10  # pages of 100 closed pull requests read at most
 LAST = 20  # pull requests told by default
 PART = 1500  # characters of a body told
 HEAD = re.compile(r"^#{1,6}\s+(.*?)\s*$")
 FIRST_LINES = 8  # lines of a body with no "What changed" heading
 FROZEN = 411  # the last PR handover.md tells
+
+
+def plan_of(message: str) -> int:
+    """The plan number a merge or a pull request names: in its subject first, then in the rest; 0 for none (the one
+    owner: the report's history numbers read it too)."""
+    subject, _, rest = message.partition("\n")
+    found = PLAN.search(subject) or PLAN.search(rest)
+    return int(next(g for g in found.groups() if g)) if found else 0
 
 
 def merged(github: Callable[..., Any], repo: str, since: int = 0) -> list[dict[str, Any]]:

@@ -14,7 +14,7 @@ from typing import Optional
 
 from harness.utils.git.asks import take
 from harness.utils.shapes import PlanStore, Revision
-from harness.utils.ledger import passes
+from harness.utils import passes
 
 DEAD_AFTER = 6 * 3600 * 1000  # a session the hook has not seen for 6 hours no longer runs
 ALLOW_LABEL, NO_LABEL = "Allow", "Deny"

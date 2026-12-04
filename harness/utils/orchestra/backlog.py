@@ -1,4 +1,4 @@
-"""Backlog: the harness issues and drafts left open before plan 179 (96 issues and 9 drafts, as nothing closed them),
+"""Backlog: the harness issues and drafts left open while nothing closed them (96 issues and 9 drafts at the time),
 closed by the user's word, group by group (orchestra.tidy):
 - merged: an open harness issue whose child's pull request (orch/p<N>/<name>) was merged: closed as completed;
 - unmerged: an open harness issue whose child was never merged: closed as not planned;
@@ -20,7 +20,7 @@ from harness.utils.orchestra import tidy
 from harness.utils.orchestra.issues import ISSUE_OPEN
 from harness.utils.plan import tickets
 from harness.utils.shapes import PlanStore
-from harness.utils.ledger import passes
+from harness.utils import passes
 
 QUESTION = re.compile(r"^Close the old harness issues and drafts of (?P<repos>[^\[\]]+) \[(?P<code>t[0-9a-f]{12})\]\?$")
 TITLE = re.compile(r"^\[p(?P<plan>\d+)\] (?P<name>[a-z0-9][a-z0-9-]{0,39}): ")

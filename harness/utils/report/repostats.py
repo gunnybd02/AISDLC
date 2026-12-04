@@ -20,11 +20,11 @@ from collections import Counter, defaultdict
 from datetime import date
 from typing import Any, Iterable
 
+from harness.utils.git.built import plan_of  # the one owner of how a merge names its plan
 from harness.utils.git.run import run_git
 
 PR = re.compile(r"(?:Merge pull request #|\(pull request #)(\d+)")  # a merge, or a child's: Merge <name> (pull request #N)
-PLAN = re.compile(r"/p(\d+)[-/]|\[p(\d+)\]|\b[Pp]lan (\d+)\b")  # plan/p5-, orch/p6/, harness/p99-, [p7], Plan 8
-OLD = ((".claude/harness/", "harness/"), (".claude/tests/", "harness/tests/"))
+OLD =((".claude/harness/", "harness/"), (".claude/tests/", "harness/tests/"))
 ROLES = (("handover", (".claude/docs/handover.md", "harness/tests/nets/test_handover")),
          ("tests", ("harness/tests/",)),
          ("docs", (".claude/docs/", "harness/mcp/skill_docs/")),
@@ -67,13 +67,6 @@ def role(path: str) -> str:
     return next((name for name, heads in ROLES if path.startswith(heads)), "other")
 
 
-def plan_of(message: str) -> int:
-    """The plan number a merge names: in its subject first, then in the rest; 0 for none."""
-    subject, _, rest = message.partition("\n")
-    found = PLAN.search(subject) or PLAN.search(rest)
-    return int(next(g for g in found.groups() if g)) if found else 0
-
-
 def prs(repo: str, branch: str = "main", skip_paths: Iterable[str] = ()) -> list[dict[str, Any]]:
     """Each PR merged on the branch's first-parent line, oldest first.
 
@@ -83,7 +76,7 @@ def prs(repo: str, branch: str = "main", skip_paths: Iterable[str] = ()) -> list
         skip_paths: path prefixes left out of every PR's files.
 
     Returns:
-        {pr, plan, date, files, commits} per PR; plan 0 when it names none.
+        {pr, plan, date, files, commits} per PR; its plan is 0 when it names none.
     """
     code, out = run_git(repo, ["log", "--reverse", "--first-parent", "--merges",
                                f"--format=%H{FIELD}%cs{FIELD}%B{RECORD}", branch])

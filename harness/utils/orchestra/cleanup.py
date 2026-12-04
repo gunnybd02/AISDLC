@@ -20,7 +20,7 @@ from harness.utils.orchestra.review import ReviewError, child_of, set_entry
 from harness.utils.plan import tickets
 from harness.utils.sessions import cloud, registry
 from harness.utils.shapes import PlanStore, Ticket
-from harness.utils.ledger import passes
+from harness.utils import passes
 
 if TYPE_CHECKING:
     from harness.utils.ledger.recorder import Recorder

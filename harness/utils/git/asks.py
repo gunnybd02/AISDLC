@@ -12,9 +12,9 @@ import uuid
 from collections.abc import Sequence
 from pathlib import Path
 
+from harness.utils import passes
 from harness.utils.contracts import YES
 from harness.utils.shapes import PlanStore
-from harness.utils.ledger import passes
 
 QUESTION = re.compile("^Approve git (?P<command>.+) in (?P<repo>.+) \\[(?P<code>g[0-9a-f]{12})\\]\\?$")
 ACCEPTED = "GATE: the user accepted git {command} [{code}]; run it now with run('git', 'run', ...), once."

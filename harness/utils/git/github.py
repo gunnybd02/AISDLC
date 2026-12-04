@@ -34,6 +34,23 @@ def repo_of(url: str) -> str:
     return f"{m['owner']}/{m['name']}"
 
 
+def repo_key(url: str) -> str:
+    """The owner/name of a repository URL or remote, lower case, with ".git" and a trailing slash left out: how two
+    names of one repository compare (an https URL, an ssh remote, a proxy remote).
+
+    Args:
+        url: a repository URL or a git remote.
+
+    Returns:
+        "owner/name", or "" when the URL has fewer than two path parts.
+    """
+    parts = [p for p in str(url or "").strip().replace("\\", "/").replace(":", "/").split("/") if p]
+    if len(parts) < 3:
+        return ""
+    name = parts[-1][:-4] if parts[-1].endswith(".git") else parts[-1]
+    return f"{parts[-2]}/{name}".lower()
+
+
 def words_of(method: str, path: str, fields: dict[str, Any] | None = None) -> list[str]:
     """The gh command of one call: a text field as text (-f), a bool or a number typed (-F), as GitHub wants it.
 

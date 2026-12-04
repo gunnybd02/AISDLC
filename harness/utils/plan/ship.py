@@ -15,13 +15,12 @@ from collections.abc import Callable
 from typing import Any, Optional
 
 from harness.utils.contracts import asked, refused
-from harness.utils.git.github import GitHubError, repo_of
+from harness.utils.git.github import GitHubError, repo_key, repo_of
 from harness.utils.ledger import plannotes
 from harness.utils.orchestra import land
 from harness.utils.orchestra.doorbell import GREEN, NONE, RED, ci_state
 from harness.utils.orchestra.draft import ready_pr
 from harness.utils.plan import branching, home
-from harness.utils.plan.item_checks import repo_key
 from harness.utils.git.asks import take
 from harness.utils.git.branches import current
 from harness.utils.git.commit import commit
@@ -35,7 +34,7 @@ from harness.utils.plan.stop import is_code
 from harness.utils.plan import tickets
 from harness.utils.plan.tickets import DELIVER
 from harness.utils.shapes import ApprovedPlan, CommitJudge, GitJudge, PlanStore, Ticket
-from harness.utils.ledger import passes
+from harness.utils import passes
 
 ALLOW_LABEL, NO_LABEL = "Allow", "Deny"
 MR_HEAD = "Open MR"
@@ -187,7 +186,7 @@ def head_of(found: dict) -> str:
 def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any], folder: str = "",
                into: str = "") -> str:
     """Merge the plan's own pull request on green CI, or with no CI at all (each step's green verify in the session is
-    then the check: plan 106), at the plan's last commit, into the plan's base; a plan without children then closes
+    then the check), at the plan's last commit, into the plan's base; a plan without children then closes
     delivered (the merge is its delivery), and a delegated parent's plan stays open for orchestra close. The user's
     approval of the plan covers this merge: it runs in harness code, as accept's does.
 

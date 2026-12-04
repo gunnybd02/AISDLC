@@ -14,7 +14,7 @@ from pathlib import Path
 
 from harness.utils.git import github
 from harness.utils.git.run import GitError, git
-from harness.utils.plan.item_checks import repo_key
+from harness.utils.git.github import repo_key
 from harness.utils.shapes import PlanStore
 
 TTL_MS = 10 * 60 * 1000

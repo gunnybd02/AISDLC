@@ -10,7 +10,7 @@ from typing import Optional
 
 from harness.utils.git.facts import top
 from harness.utils.git.run import GitError, git
-from harness.utils.plan.item_checks import repo_key
+from harness.utils.git.github import repo_key
 
 HOME_ENV = "HARNESS_HOME"  # the harness home the server runs for (its .claude folder)
 HOME_FILES = ".claude/"  # the home's own files: agent files, committed only in the home's clone

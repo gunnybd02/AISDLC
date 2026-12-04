@@ -1,8 +1,8 @@
-"""The one-use pass (harness/utils/ledger/passes.py): granted, free once, taken, granted again."""
+"""The one-use pass (harness/utils/passes.py): granted, free once, taken, granted again."""
 import sqlite3
 import unittest
 
-from harness.utils.ledger import passes
+from harness.utils import passes
 
 
 class PassesTest(unittest.TestCase):
