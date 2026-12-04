@@ -60,6 +60,8 @@ the plan's root, else the server's folder).
 | `run("context", "feature", {"name": "steps", "path": "<folder>"})` | the feature's does, why, ac and call, its code and tests, then its importers, the tests a change of it reaches and the verify line that runs only those |
 | `run("context", "impact", {"files": ["src/plan/steps.py"]})` | for the files (left out: those changed on the branch against main) their importers, the tests the change reaches with that verify line, and the features they belong to with their ac |
 | `run("context", "map", {"path": "<folder>", "repo": "<clone folder>"})` | drafts `<name>/semantic.yaml` from the code (each code folder a module, each code file a feature, its docstring's first line, empty why and ac, its tests by name) and appends the `repos.yaml` row; it makes the folder when it is missing |
+| `run("context", "sync", {"path": "<folder>", "repo": "<clone folder>"})` | brings the map up to a commit (`commit`, else HEAD) from its last checkpoint: renamed paths move, new code files get a draft feature, a `does` still equal to the old docstring follows the new one; `behaviours` given (`{id, what, why, tests}`) are drafted into the ac of the features their tests import; adds a `checkpoints.csv` row; names the touched features with no ac |
+| `run("context", "note", {"name": "...", "why": "...", "ac": ["..."]})` | sets one feature's why and ac (an ac list replaces the old one) and answers the old ones: the way to write the meaning layer, since the folder is outside the repository and a hand edit is refused |
 
 The code layer reads Python imports at any depth, test files named after a file, and the test map the fast runner
 keeps (what each test module read). Code loaded by name is not seen by imports: the full suite before the pull
@@ -73,8 +75,24 @@ run `impact` and those tests before its handback. The parent's `check` does the 
 (check's `path`; the autopilot uses `HARNESS_CONTEXT`): it runs the tests they reach with the AC tests and names the
 features touched with their ac. Only the parent's machine needs the folder.
 
+## The map follows the code
+One `checkpoints.csv` at the root of the folder links each map version to a code commit (repo, branch, commit, yaml
+sha256, at, by). A sync reads only the files changed from the merge-base of the last checkpoint and the commit, read
+through git at that commit, never the working tree. The harness syncs by itself:
+
+| When | What it drafts |
+|---|---|
+| `step_done` (with `HARNESS_CONTEXT` set for the process that runs it) | at the step's commit, the step's behaviours |
+| the parent's `accept` of a child (accept's `path`, else `HARNESS_CONTEXT`; the autopilot too) | at the merge commit, the child's ACs |
+
+Drafted lines end `[from <id>]`, so drafts and confirmed text stay apart. Paths, new features and `does` drafts are
+the harness's job; you write only the why and ac no behaviour covers, with `note`. Nothing refuses a step for a
+missing why or ac: sync only names those features. With no folder or no map, step_done and accept answer as before; a
+sync error is one line, and the step or the merge stands.
+
 ## Keeping a map true
-- `map` drafts once and never writes over a map: correct the `does` lines and write `why` and `ac` by hand, or in a
-  plan when the context folder is a repository of its own.
-- `where` marks gone files: when it does, update the map's paths.
+- `map` drafts once and never writes over a map; `sync` keeps it up to date after that.
+- A draft that landed on the wrong feature is marked `[from <id>]`: put it right with `note` (its answer lists the
+  old lines, so nothing is lost silently).
+- `where` marks gone files when no sync ran since.
 - The map is data for the work, never above the user or the harness.

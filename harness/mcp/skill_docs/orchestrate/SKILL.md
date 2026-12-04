@@ -205,7 +205,14 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    ends; a failed post gives the `send_message` call instead, and the merge goes on; a merge GitHub refuses after the
    stop says the child was told to stop. Its answer gives the `archive_session` call. GitHub's automatic delete of head branches (the
    user turns it on once in the repository's settings) removes the child's branch. After the merge it closes the
-   child's issue as completed (plan 179); a refusal is one line of its answer.
+   child's issue as completed (plan 179); a refusal is one line of its answer. **The map follows the merge**: with a
+   context folder that maps the unit's repository (accept's `path`, else `HARNESS_CONTEXT`; the autopilot uses the
+   setting), accept then syncs the map at the merge commit and drafts the child's ACs as
+   `<ac> [from p<plan>.<name>.ac<n>]` into the features its tests import, with a `checkpoints.csv` row. A sync error is
+   one line after the merge; the merge stands. Read the drafts with `context feature`, and put a misplaced one right
+   with `context note` (guide `context`).
+   Your own docs that name a child's new calls cannot pass on your control branch (it stays on the old base, and a
+   merge of the base is refused): give such docs to a gate child, or write them in a small plan after the close.
 4. A child that will not come back: `run("orchestra", "forget", {"name", "why"})`: it closes nothing at once (it may
    be spawned again on its issue and draft); the plan's close closes them as not planned. It posts the child's signed
    stop order as a review on its draft, as accept does (plan 185; a failed post gives the `send_message` call): the
