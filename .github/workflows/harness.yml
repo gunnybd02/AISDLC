@@ -1,0 +1,27 @@
+# The harness's own check: every pull request and every push to main runs the whole suite and the doctor.
+# main is protected on GitHub: it changes only through a pull request whose run of this check is green.
+name: harness
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: A git identity for the tests that commit
+        run: |
+          git config --global user.name "harness-ci"
+          git config --global user.email "harness-ci@users.noreply.github.com"
+          git config --global init.defaultBranch main
+      - name: The suite, every module on every core
+        run: python3 harness/tests/parallel.py
+      - name: The doctor
+        run: python3 harness/entry/doctor.py

@@ -49,8 +49,8 @@ release that no longer reads it is in force.
 Plan text and commands that hold the word git as a word of their own (a plan's points, a `grep` pattern) are read as
 git run by another program and refused: write "a push", "the branch", or use the Grep tool. Run the suite through
 `anchor.py cli verify`, not `python3 -m unittest`. A harness plan names the parallel runner as its repo's verify
-(above): every test module on every core, about 70 s instead of about 4 minutes in one process; CI keeps the plain
-serial run. In auto mode a command the reader cannot see whole is checked after
+(above): every test module on every core, about 70 s instead of about 4 minutes in one process; CI runs the same
+parallel suite and the doctor on every pull request (`.github/workflows/harness.yml`). In auto mode a command the reader cannot see whole is checked after
 it ran (`utils/shell/after.py`, the rows `shell.after`, `plan.outside_after`, `plan.none_after`, `stop.outside`); in
 the other modes it asks the user. The hook (`entry/hook.py`, standard library only) keeps its own copy of the secret
 shapes of `utils/ledger/mask.py` for the trace while the guards are off; `tests/utils/test_grant.py` keeps them equal.
