@@ -195,6 +195,31 @@ class ContextActionTest(unittest.TestCase):
         with self.assertRaises(ActionError):
             Note().run(ctx, {"name": "billing", **sync_args})
 
+    def test_p249_backfill_sync_registry_true_fills_ac_and_lists_at_most_twenty_names(self):
+        """sync with registry true drafts the registry's rule onto a feature with no ac; its answer lists 20 names of
+        a kind, then (+N more); with no registry it says so."""
+        ctx, context, clone = self.layered()
+        (clone / ".claude" / "project").mkdir(parents=True)
+        (clone / ".claude" / "project" / "behaviors.json").write_text(
+            '{"behaviors": {"b.v": {"what": "verify runs", "status": "active", "tests": ["tests/test_verify.py"]}}}')
+        (clone / "tests" / "test_verify.py").write_text("from plan import verify\n")
+        for i in range(25):
+            (clone / "src" / "plan" / f"gen{i:02}.py").write_text("Z = 1\n")
+        git(clone, "add", "-A")
+        git(clone, "commit", "-q", "-m", "more")
+        args = {"path": str(context), "repo": str(clone)}
+        bare = Sync().run(ctx, {**args, "registry": True})
+        self.assertIn("  ac added: plan.verify <- b.v", bare)
+        self.assertNotIn("no ac yet: plan.verify", bare)
+        self.assertEqual(sum(1 for line in bare.splitlines() if line.startswith("  drafted: ")), 20)
+        self.assertIn("  (+6 more)", bare)
+        (clone / "src" / "plan" / "late.py").write_text("W = 1\n")
+        git(clone, "rm", "-q", "-f", ".claude/project/behaviors.json")
+        git(clone, "add", "-A")
+        git(clone, "commit", "-q", "-m", "no registry")
+        self.assertIn("registry: no registry (.claude/project/behaviors.json) at", Sync().run(
+            ctx, {**args, "registry": True}))
+
 
 if __name__ == "__main__":
     unittest.main()

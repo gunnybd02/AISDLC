@@ -7,9 +7,12 @@ utils/context/layers.py owns."""
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
-from harness.utils.context import semantic, situation, sketch, sync
+from harness.utils.context import backfill, checkpoints, semantic, situation, sketch, sync
+from harness.utils.git.github import repo_key
+from harness.utils.git.run import git
 from harness.utils.context.layers import code_lines, full_name, meaning, some
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE
 from harness.utils.plan import home
@@ -156,6 +159,8 @@ class Sync(McpAction):
     args_schema = {"type": "object", "properties": {
         "path": PATH, "repo": REPO, "by": {"type": "string"},
         "commit": {"type": "string", "description": "the commit the code is read at; else HEAD"},
+        "registry": {"type": "boolean", "description": "true: fill empty ac from the repository's behaviour "
+                                                       "registry (.claude/project/behaviors.json) at the commit"},
         "behaviours": {"type": "array", "description": "behaviours {id, what, why, tests} to draft into ac and why",
                        "items": {"type": "object"}}}, "required": []}
     needs = ("plans", "session")
@@ -171,13 +176,25 @@ class Sync(McpAction):
                              str(args.get("commit") or "HEAD"))
         except semantic.ContextError as e:
             raise ActionError(str(e)) from None
+        note = ""
+        if args.get("registry") is True:
+            added, note = backfill.fill(rmap["map"], Path(clone), done["commit"])
+            if added:
+                sha = semantic.save(rmap)
+                branch = str(git(Path(clone), "rev-parse", "--abbrev-ref", "HEAD")).strip()
+                checkpoints.add(Path(rmap["folder"]) / checkpoints.FILE, repo_key(url) or url, branch, done["commit"],
+                                sha, str(args.get("by") or ctx.ports["session"]() or "agent"))
+                done["ac"] = done["ac"] + added
+                done["uncovered"] = [n for n in done["uncovered"] if not any(a.startswith(n + " <- ") for a in added)]
         out = [f"Synced {done['file']} from {(done['since'] or 'the start')[:12]} to {done['commit'][:12]}: "
                f"{done['files']} file(s) read, {len(done['renamed'])} renamed, {len(done['added'])} feature(s) drafted."]
-        out += [f"  moved: {old} -> {new}" for old, new in done["renamed"]]
-        out += [f"  drafted: {name}" for name in done["added"]]
-        out += [f"  ac added: {line}" for line in done["ac"]]
-        out += [f'  no ac yet: {name}: run("context", "note", {{"name": "{name}", "why": "...", "ac": ["..."]}})'
-                for name in done["uncovered"]]
+        out += backfill.capped([f"  moved: {old} -> {new}" for old, new in done["renamed"]])
+        out += backfill.capped([f"  drafted: {name}" for name in done["added"]])
+        out += backfill.capped([f"  ac added: {line}" for line in done["ac"]])
+        out += backfill.capped([f'  no ac yet: {name}: run("context", "note", {{"name": "{name}", "why": "...", "ac": ["..."]}})'
+                                for name in done["uncovered"]])
+        if note:
+            out.append(f"  registry: {note}")
         return "\n".join(out)
 
 
