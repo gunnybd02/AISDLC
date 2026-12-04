@@ -24,12 +24,15 @@ class ContextError(ValueError):
     """A context folder, file or row is missing or broken: the message says what to make."""
 
 
-def folder_of(path: str = "") -> Path:
-    """The context folder: the path given, else the HARNESS_CONTEXT setting; it must be a folder on this machine."""
+def folder_of(path: str = "", make: bool = False) -> Path:
+    """The context folder: the path given, else the HARNESS_CONTEXT setting; it must be a folder on this machine, or,
+    with make (map's own call), a missing one is made with its parents (never over a file)."""
     raw = str(path or os.environ.get(SETTING, "")).strip()
     if not raw:
         raise ContextError(f"no context folder: give path, or set {SETTING} to a folder on this machine")
     folder = Path(raw).expanduser()
+    if make and not folder.exists():
+        folder.mkdir(parents=True)
     if not folder.is_dir():
         raise ContextError(f"{folder} is no folder on this machine: bring the context folder here (a clone, a Drive "
                            "download or a copy), then give its path")

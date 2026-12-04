@@ -45,7 +45,7 @@ the plan's root, else the server's folder).
 |---|---|
 | `run("context", "now", {"path": "<folder>"})` | the repository and branch, its map's modules, the plan and open step (files it may change, behaviours it owes, the last verify), and `Next:` the calls to make. It answers with no folder or map too, and says how to get one. |
 | `run("context", "where", {"words": "step done", "path": "<folder>"})` | the matching modules and features, best first: does, path, code, tests, call; a file the clone no longer holds is marked `(gone)` |
-| `run("context", "map", {"path": "<folder>", "repo": "<clone folder>"})` | drafts `<name>/semantic.yaml` from the code (each code folder a module, each code file a feature, its docstring's first line, its tests by name) and appends the `repos.yaml` row; `name` picks another folder name |
+| `run("context", "map", {"path": "<folder>", "repo": "<clone folder>"})` | drafts `<name>/semantic.yaml` from the code (each code folder a module, each code file a feature, its docstring's first line, its tests by name) and appends the `repos.yaml` row; it makes the folder when it is missing; `name` picks another folder name |
 
 ## Keeping a map true
 - `map` drafts once and never writes over a map: correct the `does` lines by hand, or in a plan when the context
