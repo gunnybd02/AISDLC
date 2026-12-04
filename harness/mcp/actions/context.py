@@ -2,23 +2,22 @@
 is given by path (else the HARNESS_CONTEXT setting) on the machine the agent works on; the block fetches nothing and
 is tied to no repository: the repository is the one named (a clone's folder or a URL), else the plan's root, else the
 server's folder. Two layers: the semantic one (does, why, ac) from the map, the code one (importers, the tests a
-change reaches) computed from the clone (utils/context/codemap.py); feature and impact give both."""
+change reaches) computed from the clone (utils/context/codemap.py); feature and impact give both, in the lines
+utils/context/layers.py owns."""
 from __future__ import annotations
 
 import os
-from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
-from harness.utils.context import codemap, semantic, situation, sketch
+from harness.utils.context import semantic, situation, sketch
+from harness.utils.context.layers import code_lines, full_name, meaning, some
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE
 from harness.utils.plan import home
-from harness.utils.plan.files import is_test
 from harness.utils.plan.verify import MAIN, changed_files
 
 ACTIONS = [("context.now", "Now"), ("context.where", "Where"), ("context.map", "Map"), ("context.feature", "Feature"),
            ("context.impact", "Impact")]
-SHOWN = 12  # the most paths a list line names
-PATH = {"type": "string", "description": "the context folder on this machine; else the HARNESS_CONTEXT setting"}
+PATH ={"type": "string", "description": "the context folder on this machine; else the HARNESS_CONTEXT setting"}
 REPO = {"type": "string", "description": "a clone's folder or a repository URL; else the plan's root"}
 
 
@@ -45,42 +44,6 @@ def mapped(ctx: ActionContext, args: dict[str, Any]) -> tuple[dict[str, Any], st
         raise ActionError(str(e)) from None
 
 
-def some(paths: list[str]) -> str:
-    """The paths joined, at most SHOWN of them, with how many more."""
-    more = f" (+{len(paths) - SHOWN} more)" if len(paths) > SHOWN else ""
-    return (", ".join(paths[:SHOWN]) or "none") + more
-
-
-def verify_line(clone: str, tests: list[str]) -> str:
-    """The one verify call that runs only these test files, through the harness's door."""
-    anchor = Path(clone) / "anchor.py"
-    door = str(anchor) if anchor.is_file() else "<core>/anchor.py"
-    modules = " ".join(t[:-3].replace("/", ".") for t in tests if t.endswith(".py"))
-    return f"python3 {door} cli verify -- python3 -m unittest {modules}"
-
-
-def code_lines(clone: str, files: list[str], g: Optional[dict[str, set[str]]] = None) -> list[str]:
-    """The code layer of files: their importers, the tests a change of them reaches, and the verify line for those."""
-    g = codemap.graph(clone) if g is None else g
-    users = sorted({u for f in files for u in codemap.importers(g, f)} - set(files))
-    tests = codemap.impacted_tests(clone, g, files)
-    total = sum(1 for f in g if is_test(f) and Path(f).name.startswith("test_"))
-    out = [f"Imported by ({len(users)}): {some(users)}",
-           f"Tests a change reaches ({len(tests)} of {total} test modules): {some(tests)}"]
-    if tests:
-        out.append(f"Run only these: {verify_line(clone, tests)}")
-    return out
-
-
-def meaning(name: str, entry: dict[str, Any]) -> list[str]:
-    """The semantic layer of one feature: does, why, ac and call."""
-    out = [f"{name}: {entry.get('does') or '(no does line)'}",
-           f"  why: {entry.get('why') or '(not written yet: add why to the map)'}"]
-    rules = semantic.listed(entry.get("ac"))
-    out += [f"  ac: {r}" for r in rules] or ["  ac: (none written yet: add the rules it keeps to the map)"]
-    return out + ([f"  call: {entry['call']}"] if entry.get("call") else [])
-
-
 class Feature(McpAction):
     """context.feature: both layers of one feature."""
     block, name, effect = "context", "feature", READ
@@ -97,7 +60,7 @@ class Feature(McpAction):
         if entry is None:
             raise ActionError(f"the map of {rmap['name']} has no one feature {args['name']} (module.feature, or a "
                               "short name only one module holds): run context where first")
-        name = next(n for n, e in semantic.entries(rmap) if e is entry)
+        name = full_name(rmap, entry)
         code = semantic.listed(entry.get("code"))
         out = meaning(name, entry) + [f"  code: {semantic.paths(code, clone)}",
                                       f"  tests: {semantic.paths(semantic.listed(entry.get('tests')), clone)}"]
