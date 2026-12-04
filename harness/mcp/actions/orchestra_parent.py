@@ -27,13 +27,13 @@ from __future__ import annotations
 import os
 from typing import Any, Callable
 
-from harness.utils.context import layers
+from harness.utils.context import layers, sync
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE, answered, session_of
 from harness.utils.git.github import GitHubError
 from harness.utils.git.run import GitError
 from harness.utils.orchestra import autopilot, backlog, cleanup, doorbell, land, orders, review
-from harness.utils.orchestra.card import card_of, gate_of, in_force, plan_units
-from harness.utils.plan import home
+from harness.utils.orchestra.card import behaviour_id, card_of, gate_of, in_force, plan_units, unit_spec
+from harness.utils.plan import home, tickets
 from harness.utils.plan.item_checks import run_limits
 from harness.utils.orchestra.fetch import FetchError
 
@@ -83,6 +83,38 @@ def reach_of(path: str) -> Callable[[str, list[str]], tuple[list[str], list[str]
     return lambda root, files: layers.check_impact(path, home.origin_of(root), root, files)
 
 
+def accept_and_sync(ctx: ActionContext, sid: str, name: str, path: str) -> str:
+    """Accept a child (utils/orchestra/land.accept), then sync the map of its repository at the merge commit with the
+    child's AC behaviours; the merge stands whatever the sync does.
+
+    Args:
+        ctx: the action's ports.
+        sid: the parent's session.
+        name: the child.
+        path: the context folder ("" for the HARNESS_CONTEXT setting).
+
+    Returns:
+        land.accept's answer, then one line about the map when there is a map or the sync failed.
+    """
+    port, units_ = ctx.ports["plans"], units(ctx)
+    said = land.accept(port, sid, name, units_, ctx.ports["github"])
+    try:
+        ticket, card, entry = review.child_of(port, sid, name, live=False)
+        spec = unit_spec(card, units_)
+        clone = home.clone_of(str(spec.get("repo") or ""))
+        sha = str((entry.get(land.MERGED) or {}).get("sha") or "")
+        if not clone or not sha:
+            return said
+        number = tickets.number(ticket)
+        given = [{"id": behaviour_id(number, name, n), "what": text, "why": f"{card.get('goal', '')} [from p{number}.{name}]",
+                  "tests": list(card.get("tests") or [])} for n, text in enumerate(card.get("ac") or [], 1)]
+        line = sync.after_merge(path, str(spec.get("repo") or ""), clone, sha, f"p{number}.{name}", given,
+                                str(spec.get("base") or "main"))
+    except (review.ReviewError, GitError, OSError, ValueError) as e:
+        line = f"Map sync failed after the merge (the merge stands): {str(e)[:200]}"
+    return f"{said}\n{line}" if line else said
+
+
 class Check(McpAction):
     """orchestra.check: a handed-back child checked by its receipt and a rerun of its tests."""
     block, name, effect = "orchestra", "check", WRITE
@@ -108,14 +140,15 @@ class Accept(McpAction):
     block, name, effect = "orchestra", "accept", WRITE
     summary = ("Accept a child whose check is green this round: merge its pull request into its base at the tested "
                "commit, then the stop order")
-    args_schema = {"type": "object", "properties": {"name": NAME}, "required": ["name"]}
+    args_schema = {"type": "object", "properties": {"name": NAME, "path": {
+        "type": "string", "description": "the context folder whose map follows the merge; else the HARNESS_CONTEXT "
+                                         "setting"}}, "required": ["name"]}
     needs = ("plans", "session", "units", "github")
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
-        """Merge the child's pull request (utils/orchestra/land.accept)."""
+        """Merge the child's pull request (utils/orchestra/land.accept), then sync the map (accept_and_sync)."""
         sid = session_of(ctx)
-        return answered(PARENT_ERRORS, lambda: land.accept(ctx.ports["plans"], sid, args["name"], units(ctx),
-                                                ctx.ports["github"]))
+        return answered(PARENT_ERRORS, lambda: accept_and_sync(ctx, sid, args["name"], str(args.get("path") or "")))
 
 
 def with_order(done: str, ctx: ActionContext, name: str, kind: str, body: str) -> str:
@@ -317,7 +350,7 @@ class Doorbell(McpAction):
             if autopilot.green(checked, name):
                 if gate_of(card_of(in_force(port, sid), name)):
                     return f"Autopilot: {checked}\n" + autopilot.gate_stop(name)
-                return f"Autopilot: {checked}\n" + land.accept(port, sid, name, units(ctx), github)
+                return f"Autopilot: {checked}\n" + accept_and_sync(ctx, sid, name, "")  # path: HARNESS_CONTEXT
             why = autopilot.why_of(checked)
             return f"Autopilot: {checked}\n" + with_order(review.reject(port, sid, name, why, rounds, github), ctx,
                                                           name, "fix", why)

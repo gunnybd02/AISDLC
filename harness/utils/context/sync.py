@@ -199,3 +199,35 @@ def sync(rmap: dict[str, Any], clone: str, url: str, by: str, behaviours_given: 
     return {"file": rmap["file"], "since": since, "commit": sha, "files": len(rows),
             "renamed": [(o, n) for s, o, n in rows if s == "R"], "added": drafted, "ac": lines,
             "uncovered": uncovered, "row": row}
+
+
+def after_merge(path: str, url: str, clone: str, sha: str, by: str, given: list[dict[str, Any]], base: str = "main") -> str:
+    """Sync a repository's map at a merge commit with a child's behaviours, for accept.
+
+    Args:
+        path: the context folder ("" for the HARNESS_CONTEXT setting).
+        url: the repository's URL.
+        clone: its clone on this machine.
+        sha: the merge commit.
+        by: who syncs (the row's by: the plan and the child).
+        given: the child's behaviours ({id, what, why, tests}).
+        base: the branch the merge went into (fetched first, so the clone holds the commit).
+
+    Returns:
+        "" when there is no context folder or no map of the repository (nothing is changed); else one line saying what
+        was synced, or why it could not be (the merge itself stands).
+    """
+    try:
+        rmap = semantic.repo_map(path, url)
+    except semantic.ContextError:
+        return ""
+    try:
+        try:
+            git(Path(clone), "fetch", "origin", base)
+        except GitError:
+            pass  # the commit may already be here; sync names it when it is not
+        done = sync(rmap, clone, url, by, given, sha)
+    except (semantic.ContextError, GitError, OSError, ValueError) as e:
+        return f"Map sync failed after the merge (the merge stands): {str(e).splitlines()[0][:200] if str(e) else e!r}"
+    return (f"Map synced at {sha[:12]} ({len(done['ac'])} rules drafted, {len(done['added'])} features added; "
+            f"by {by}).")
