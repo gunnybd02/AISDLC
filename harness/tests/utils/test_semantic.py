@@ -58,6 +58,23 @@ class SemanticTest(unittest.TestCase):
         hits = [line.split(":")[0] for line in semantic.where(rmap, "step done") if not line.startswith(" ")]
         self.assertEqual(hits, ["plan.steps", "gear.commit", "gear.stepcount"])
 
+    def test_s1_context_why_ac_a_feature_is_found_by_name_by_code_and_by_its_why_and_ac(self):
+        """s1.context.why-ac: a feature is found by its full or short name (a short name two modules share finds
+        none), by a path of its code, and where finds words in its why and ac."""
+        steps = {"does": "ends a step", "why": "every step is proven before it is kept",
+                 "ac": ["a step with no test is refused"], "code": ["src/plan/steps.py"]}
+        rmap = {"name": "shop", "file": "f", "map": {"modules": {
+            "plan": {"features": {"steps": steps, "verify": {"code": ["src/plan/verify.py"]}}},
+            "web": {"features": {"verify": {"code": ["web/verify.js"]}}}}}}
+        self.assertIs(semantic.feature(rmap, "plan.steps"), steps)
+        self.assertIs(semantic.feature(rmap, "steps"), steps)
+        self.assertIsNone(semantic.feature(rmap, "verify"))  # two modules hold one
+        self.assertIsNone(semantic.feature(rmap, "nothing"))
+        self.assertEqual([n for n, _ in semantic.features_of(rmap, ["src/plan/steps.py", "web/verify.js"])],
+                         ["plan.steps", "web.verify"])
+        self.assertTrue(semantic.where(rmap, "proven")[0].startswith("plan.steps: ends a step"))
+        self.assertTrue(semantic.where(rmap, "refused")[0].startswith("plan.steps: ends a step"))
+
 
 if __name__ == "__main__":
     unittest.main()

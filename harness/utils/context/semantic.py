@@ -2,7 +2,11 @@
 HARNESS_CONTEXT setting; how it got there is the situation's own: a clone, a Drive download, a copy) holds:
 
     repos.yaml            name: {url, base?, verify?} per repository
-    <name>/semantic.yaml  repo, modules: {module: {path?, does?, features?: {feature: {does?, code?, tests?, call?}}}}
+    <name>/semantic.yaml  repo, modules: {module: {path?, does?, features?: {feature: {does?, why?, ac?, code?,
+                          tests?, call?}}}}
+
+This is the semantic layer, written by people: what a feature does, why it exists, the rules it keeps (ac). The code
+layer (importers, the tests a change reaches) is computed from the clone (utils/context/codemap.py), never written.
 
 A repository is found by its URL in any form (utils/git/github.repo_key). Only these two files are read."""
 from __future__ import annotations
@@ -113,9 +117,25 @@ def entries(rmap: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     return out
 
 
+def feature(rmap: dict[str, Any], name: str) -> dict[str, Any] | None:
+    """The module or feature named exactly (module.feature, or a module), else the one feature whose short name it is;
+    None for none or more than one."""
+    found = dict(entries(rmap))
+    if name in found:
+        return found[name]
+    short = [e for n, e in found.items() if "." in n and n.rsplit(".", 1)[1] == name]
+    return short[0] if len(short) == 1 else None
+
+
+def features_of(rmap: dict[str, Any], files: list[str]) -> list[tuple[str, dict[str, Any]]]:
+    """(name, entry) of each feature whose code holds one of files, in the map's order."""
+    wanted = {str(f) for f in files}
+    return [(n, e) for n, e in entries(rmap) if "." in n and wanted & set(listed(e.get("code")))]
+
+
 def where(rmap: dict[str, Any], words: str, clone: str = "") -> list[str]:
     """The modules and features that match words, best first: a word in an entry's name counts 2 (the name is its
-    owner), in its does, call, path or code 1; ties keep the map's order.
+    owner), in its does, why, ac, call, path or code 1; ties keep the map's order.
 
     Args:
         rmap: a repository's map (repo_map).
@@ -128,8 +148,8 @@ def where(rmap: dict[str, Any], words: str, clone: str = "") -> list[str]:
     terms = [t for t in str(words).lower().split() if t]
     scored = []
     for name, entry in entries(rmap):
-        text = " ".join([str(entry.get("does") or ""), str(entry.get("call") or "")]
-                        + listed(entry.get("path")) + listed(entry.get("code"))).lower()
+        text = " ".join([str(entry.get("does") or ""), str(entry.get("why") or ""), str(entry.get("call") or "")]
+                        + listed(entry.get("ac")) + listed(entry.get("path")) + listed(entry.get("code"))).lower()
         score = sum(2 if t in name.lower() else 1 if t in text else 0 for t in terms)  # its name is its owner
         if score:
             scored.append((-score, len(scored), name, entry))

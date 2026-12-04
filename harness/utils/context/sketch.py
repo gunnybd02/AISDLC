@@ -1,6 +1,6 @@
 """map: a first draft of a repository's map, from its code alone: each folder that holds code files is a module, each
 code file a feature, its does line the first line of its Python docstring (empty for other languages: people and
-agents fill it), its tests the test files named after it. The draft goes to <name>/semantic.yaml of the context folder
+agents fill it), its why and ac empty (only people know them), its tests the test files named after it. The draft goes to <name>/semantic.yaml of the context folder
 only when the repository has no map there, and its repos.yaml row is appended; an existing map is never written
 over (utils/context/semantic.py owns the folder's shape)."""
 from __future__ import annotations
@@ -61,7 +61,7 @@ def draft(clone: str | Path, url: str) -> dict[str, Any]:
         name = folder if folder != "." else "(root)"
         module = modules.setdefault(name, {"path": f"{folder}/" if folder != "." else "./",
                                            "does": first_line(clone / folder / "__init__.py"), "features": {}})
-        feature: dict[str, Any] = {"does": first_line(clone / rel), "code": [rel]}
+        feature: dict[str, Any] = {"does": first_line(clone / rel), "why": "", "ac": [], "code": [rel]}
         if tests.get(stem):
             feature["tests"] = tests[stem]
         module["features"][stem if stem not in module["features"] else Path(rel).name] = feature
@@ -96,7 +96,8 @@ def write(path: str, url: str, clone: str, name: Optional[str] = None) -> dict[s
         raise semantic.ContextError(f"{file} exists: map never writes over a map; correct it by hand")
     data = draft(clone, url)
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(f"# A first draft from the code: correct each does line.\n{yamlite.dump(data)}", encoding="utf-8")
+    file.write_text("# A first draft from the code: correct each does line, and write why and ac (its rules).\n"
+                    f"{yamlite.dump(data)}", encoding="utf-8")
     if not found:
         repos = folder / semantic.REPOS
         before = repos.read_text(encoding="utf-8") if repos.is_file() else ""
