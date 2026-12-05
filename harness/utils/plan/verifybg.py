@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import signal
 import subprocess
 import sys
@@ -16,14 +15,11 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from harness.utils.plan.verify import MAX_TIMEOUT, blobs
+from harness.utils.plan.verify import ERROR_LINE, FAIL_LINE, MAX_FAILS, MAX_TIMEOUT, blobs
 from harness.utils.shapes import ApprovedPlan, PlanStore
 
 WAIT = 15  # seconds a call waits for its run: a few calls in a row stay inside the MCP door's 60 seconds
 POLL = 0.5
-MAX_FAILS = 10  # the FAIL:/ERROR: lines a red answer names
-FAIL_LINE = re.compile(r"^(FAIL|ERROR): ")
-ERROR_LINE = re.compile(r"^[\w.]*(Error|Exception)\b")
 CLI = Path(__file__).resolve().parents[2] / "entry" / "cli.py"  # the CLI of this code (a release, or the work tree)
 RUNS: dict[str, subprocess.Popen] = {}  # the runs this process started, by plan id: polled, so none is left a zombie
 State = dict[str, Any]  # {pid, started, files, log, sid}
@@ -146,8 +142,12 @@ def failing(state: State) -> list[str]:
 def said(ok: bool, plan_id: str, state: State) -> str:
     """The answer of a run that ended with its receipt, in the words of the waiting door: red names the failing
     tests (FAIL:/ERROR: lines with their first error line), then the log's last lines."""
-    return f"verify passed for plan {plan_id}." if ok else "\n".join([f"verify failed for plan {plan_id}.",
-                                                                       *failing(state), *tail(state)])
+    if ok:
+        return f"verify passed for plan {plan_id}."
+    named = failing(state)
+    seen = {line.strip() for line in named}
+    return "\n".join([f"verify failed for plan {plan_id}.", *named,
+                      *[line for line in tail(state) if line.strip() not in seen]])
 
 
 def answer(port: PlanStore, plan_id: str, sid: str, full: bool = False, words: Optional[list[str]] = None,
