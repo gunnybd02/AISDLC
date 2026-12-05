@@ -1,10 +1,12 @@
 """The map's sync (harness/utils/context/sync.py): the map follows the clone's code from its last checkpoint."""
 import json
+import os
 import subprocess
 import unittest
 
 from harness.tests import tree
 from harness.utils.context import checkpoints, semantic, sync
+from harness.utils.plan.verify import map_path
 
 URL = "https://github.com/acme/shop"
 MAP = """\
@@ -207,6 +209,34 @@ class SyncTest(unittest.TestCase):
         self.assertEqual([r["repo"] for r in rows], ["acme/shop", "acme/bill"])
         self.assertFalse((self.context / "shop" / "checkpoints.csv").exists())
         self.assertFalse((self.context / "bill" / "checkpoints.csv").exists())
+
+    def fast_map(self, reads):
+        path = map_path(self.clone)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"tests.test_steps": {"reads": reads, "process": False}}, f)
+        self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+
+    def test_p262_readmap_ac1_imports_at_adds_the_files_the_fast_map_saw_read(self):
+        """AC1: imports_at gives a test the files the fast map saw it read, besides those it imports."""
+        self.fast_map(["src/plan/verify.py", "gone.py"])
+        files = sync.files_at(self.clone, "HEAD")
+        got = sync.imports_at(self.clone, "HEAD", files, ["tests/test_steps.py"])
+        self.assertEqual(got["tests/test_steps.py"], {"src/plan/steps.py", "src/plan/verify.py"})
+
+    def test_p262_readmap_ac2_a_test_reaching_a_changed_file_only_by_the_map_is_drafted(self):
+        """AC2: at a sync, an AC whose test reaches a changed file only through the fast map is drafted onto it."""
+        self.fast_map(["src/plan/verify.py"])
+        (self.clone / "src/plan/verify.py").write_text('"""Runs the tests."""\nY = 2\n')
+        self.commit()
+        done = self.run_sync(BEHAVIORS)
+        self.assertEqual(done["ac"], ["src/plan.verify <- s1.steps"])
+        self.assertIn("a step with no test is refused [from s1.steps]", self.entry("verify")["ac"])
+
+    def test_p262_readmap_ac3_with_no_fast_map_imports_at_gives_the_imports_alone(self):
+        """AC3: with no fast map, imports_at gives the imports alone."""
+        files = sync.files_at(self.clone, "HEAD")
+        got = sync.imports_at(self.clone, "HEAD", files, ["tests/test_steps.py"])
+        self.assertEqual(got["tests/test_steps.py"], {"src/plan/steps.py"})
 
 
 if __name__ == "__main__":

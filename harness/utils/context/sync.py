@@ -112,7 +112,10 @@ def link_tests(data: dict[str, Any], added: list[str]) -> None:
 
 
 def imports_at(clone: Path, commit: str, files: list[str], tests: list[str]) -> dict[str, set[str]]:
-    """The files of the commit each given test file imports directly (read with git show at the commit)."""
+    """The files of the commit each given test file imports directly (read with git show at the commit), and the files
+    the fast runner's map (codemap.fast_reads) saw it read; with no map, the imports alone."""
+    fast = codemap.fast_reads(clone)
+    present = set(files)
     py = [f for f in files if f.endswith(".py")]
     by_name = {n: r for r in py for n in codemap.module_names(r)}
     out: dict[str, set[str]] = {}
@@ -121,8 +124,11 @@ def imports_at(clone: Path, commit: str, files: list[str], tests: list[str]) -> 
             named = codemap.targets(ast.parse(show(clone, commit, rel)), rel)
         except (SyntaxError, ValueError):
             named = []
-        out[rel] = {by_name[n] for n in named if n in by_name
-                    and not any(m.startswith(n + ".") and m in by_name for m in named)} - {rel}
+        seen = fast.get(rel[:-3].replace("/", ".")) if rel.endswith(".py") else None
+        read = ({r for r in (seen.get("reads") or []) if isinstance(r, str) and r in present}
+                if isinstance(seen, dict) else set())
+        out[rel] = ({by_name[n] for n in named if n in by_name
+                     and not any(m.startswith(n + ".") and m in by_name for m in named)} | read) - {rel}
     return out
 
 
