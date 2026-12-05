@@ -66,6 +66,17 @@ class SketchTest(unittest.TestCase):
         self.assertIn("is no folder on this machine", str(onto_file.exception))
         self.assertEqual((base / "afile").read_text(), "x\n")
 
+    def test_doesline_first_sentence_joined_cut_and_plain(self):
+        """p262.doesline: a wrapped first sentence is joined; one over 200 characters is cut with ...; a one-line
+        docstring with no period is kept."""
+        clone = tree(self, {"a/one.py": '"""Wraps over\ntwo lines. Then more."""\n',
+                            "a/two.py": '"""' + "word " * 60 + 'end."""\n',
+                            "a/three.py": '"""No period here"""\n'})
+        feats = sketch.draft(clone, URL)["modules"]["a"]["features"]
+        self.assertEqual(feats["one"]["does"], "Wraps over two lines.")
+        self.assertEqual(feats["two"]["does"], ("word " * 60)[:200] + "...")
+        self.assertEqual(feats["three"]["does"], "No period here")
+
 
 if __name__ == "__main__":
     unittest.main()
