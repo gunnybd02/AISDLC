@@ -73,6 +73,10 @@ When a lane's report comes back:
 - `run("orchestra", "status", {})` lists the lanes with the children's states.
 
 ## Close
+Your own files: a lane plan has no control branch, and `step_done` on `main` is refused once the lanes merged; the
+refusal names the plan's base (the HEAD of the last approval) and the command that cuts the plan's branch there.
+Commit each step on that branch, push it yourself, open its pull request, and merge it with
+`run("plan", "merge", {"pr"})`.
 When every lane is merged or forgotten and your own files are committed: `run("orchestra", "close", {})`. It waits
 for no lane copy (a lane's rows are in your ledger), archives no lane, ends a forgotten lane's card plan abandoned and
 removes the lanes' clones. Then the plan-close copy, as for any plan.
