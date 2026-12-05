@@ -125,7 +125,9 @@ MAP2 = MAP + """\
 CODE2 = {**CODE, "src/shop.py": '"""Sells items."""\nY = 1\n', "tests/test_shop.py": "from src import shop\n"}
 
 
-class ExactAcTest(unittest.TestCase):
+class ExactAc:
+    """The scene the exact-AC tests share: a shop clone and its map (no tests of its own)."""
+
     def setUp(self):
         self.context = tree(self, {"repos.yaml": f"shop:\n  url: {URL}\n", "shop/semantic.yaml": "# draft\n" + MAP2})
         self.clone = tree(self, CODE2)
@@ -147,6 +149,8 @@ class ExactAcTest(unittest.TestCase):
     def ac(self, name):
         return semantic.feature(semantic.repo_map(str(self.context), URL), name)["ac"]
 
+
+class ExactAcTest(ExactAc, unittest.TestCase):
     def test_p256_acexact_ac1_each_ac_goes_only_to_a_feature_the_child_changed_and_its_tests_import(self):
         """AC1: an AC is drafted only into features whose files the child changed and its own tests import."""
         self.merge(["src/cart.py"])
@@ -176,7 +180,7 @@ class ExactAcTest(unittest.TestCase):
         self.assertEqual(checkpoints.rows(self.context / "checkpoints.csv")[-1]["branch"], "main")
 
 
-class ExactAcAcceptTest(ExactAcTest):
+class ExactAcAcceptTest(ExactAc, unittest.TestCase):
     def test_p256_acexact_ac1_accept_gives_each_ac_its_own_kept_tests_from_the_proof(self):
         """AC1: accept_and_sync passes each AC the tests the check kept for it, so two ACs land on different features
         and an AC with none kept is drafted nowhere."""
