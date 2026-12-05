@@ -89,6 +89,46 @@ def source_of(path: str) -> str:
     return path
 
 
+class Recorder:
+    """What a test module reads and whether it starts a process, seen by one audit hook that a process installs once
+    (hooks cannot be removed, so a worker that runs many modules resets this one, never adds another)."""
+
+    def __init__(self) -> None:
+        """An empty record, with no hook installed yet."""
+        self.root, self.reads, self.process, self.installed = Path("."), set(), [], False
+
+    def hook(self, event: str, args: tuple) -> None:
+        """The audit hook: note a file opened under the root and a process that may read the tree.
+
+        Args:
+            event: the audit event.
+            args: the event's arguments.
+        """
+        if event == "open" and isinstance(args[0], (str, bytes, os.PathLike)):
+            try:
+                path = Path(os.fsdecode(args[0]))
+                path = path if path.is_absolute() else Path.cwd() / path
+                self.reads.add(Path(source_of(str(path))).resolve().relative_to(self.root).as_posix())
+            except (ValueError, OSError):
+                pass
+        elif event in PROCESS_EVENTS and may_read_tree(event, args, self.root):
+            self.process.append(event)
+
+    def reset(self, top: str) -> None:
+        """Start a fresh record for one module (the hook is installed on the first call only).
+
+        Args:
+            top: the top folder.
+        """
+        self.root, self.reads, self.process = Path(top).resolve(), set(), []
+        if not self.installed:
+            self.installed = True
+            sys.addaudithook(self.hook)
+
+
+RECORDER = Recorder()
+
+
 def run_one(name: str, top: str) -> dict[str, Any]:
     """Run one test module in this process and say how it went, what it read and whether it started a process.
 
@@ -99,20 +139,7 @@ def run_one(name: str, top: str) -> dict[str, Any]:
     Returns:
         {name, run, failures, errors, skipped, ok, seconds, output, reads, process}.
     """
-    root, reads, process = Path(top).resolve(), set(), []
-
-    def hook(event: str, args: tuple) -> None:
-        if event == "open" and isinstance(args[0], (str, bytes, os.PathLike)):
-            try:
-                path = Path(os.fsdecode(args[0]))
-                path = path if path.is_absolute() else Path.cwd() / path
-                reads.add(Path(source_of(str(path))).resolve().relative_to(root).as_posix())
-            except (ValueError, OSError):
-                pass
-        elif event in PROCESS_EVENTS and may_read_tree(event, args, root):
-            process.append(event)
-
-    sys.addaudithook(hook)
+    RECORDER.reset(top)
     stream, started = io.StringIO(), time.monotonic()
     with contextlib.redirect_stdout(stream):
         suite = unittest.defaultTestLoader.loadTestsFromName(name)
@@ -120,7 +147,7 @@ def run_one(name: str, top: str) -> dict[str, Any]:
     return {"name": name, "run": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
             "skipped": len(result.skipped), "ok": result.wasSuccessful(),
             "seconds": round(time.monotonic() - started, 1), "output": stream.getvalue(),
-            "reads": sorted(reads), "process": bool(process)}
+            "reads": sorted(RECORDER.reads), "process": bool(RECORDER.process)}
 
 
 def worker(name: str, top: Path) -> dict[str, Any]:
@@ -225,6 +252,25 @@ def load(path: Path) -> dict[str, Any]:
     return data.get("modules", {}) if isinstance(data, dict) else {}
 
 
+def keep(map_path: Path, names: list[str], results: list[dict[str, Any]], known: Optional[dict[str, Any]] = None) -> None:
+    """Merge what the run saw into the map and write it: a module not run keeps its entry, one run gets its new reads.
+
+    Args:
+        map_path: the map file.
+        names: every test module (one that is gone leaves the map).
+        results: one result per module run (name, reads, process).
+        known: the map as it was read (None: read it now).
+    """
+    known = load(map_path) if known is None else known
+    for r in results:
+        known[r["name"]] = {"reads": r["reads"], "process": r["process"]}
+    known = {n: known[n] for n in names if n in known}
+    try:
+        map_path.write_text(json.dumps({"modules": known}, indent=1, sort_keys=True), encoding="utf-8")
+    except OSError as e:
+        print(f"Could not keep the map: {e}", file=sys.stderr)
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     """Run the test modules a change touches (all with --full or with no map) and print one summary.
 
@@ -262,13 +308,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 results.append(result)
                 if not result["ok"]:  # a failing module is shown whole, as unittest shows it
                     print(f"=== {result['name']} ===\n{result['output']}", flush=True)
-    for r in results:
-        known[r["name"]] = {"reads": r["reads"], "process": r["process"]}
-    known = {n: known[n] for n in names if n in known}  # a module that is gone leaves the map
-    try:
-        map_path.write_text(json.dumps({"modules": known}, indent=1, sort_keys=True), encoding="utf-8")
-    except OSError as e:
-        print(f"Could not keep the map: {e}", file=sys.stderr)
+    keep(map_path, names, results, known)
     text, ok = summary(results, time.monotonic() - began, jobs)
     print(text, flush=True)
     return 0 if ok else 1
