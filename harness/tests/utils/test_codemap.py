@@ -44,5 +44,16 @@ class CodemapTest(unittest.TestCase):
         self.assertEqual(codemap.impacted_tests(clone, g, ["pkg/named.py"]), [])
 
 
+class FastModulesTest(unittest.TestCase):
+    def test_s3_codemap_fast_modules_the_runners_map_is_read_under_its_modules_key(self):
+        """s3.codemap.fast-modules: a map written as the fast runner writes it, {"modules": {...}}, gives its modules,
+        so a test that reads a file only by name (no import) is found as a test the change of that file reaches."""
+        clone = tree(self, FILES)
+        Path(map_path(clone)).write_text(json.dumps({"modules": {
+            "tests.test_other": {"reads": ["pkg/core.py"], "process": False}}}), encoding="utf-8")
+        self.assertEqual(codemap.fast_reads(clone), {"tests.test_other": {"reads": ["pkg/core.py"], "process": False}})
+        self.assertIn("tests/test_other.py", codemap.impacted_tests(clone, codemap.graph(clone), ["pkg/core.py"]))
+
+
 if __name__ == "__main__":
     unittest.main()

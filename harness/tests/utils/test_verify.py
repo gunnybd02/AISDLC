@@ -69,5 +69,26 @@ class VerifyBlockTest(unittest.TestCase):
         self.assertIn("passed", verify(port, ["{python}", "-c", "raise SystemExit(1)"], plan_id))
 
 
+
+class KeptLinesTest(unittest.TestCase):
+    def test_s2_verify_failing_lines_each_failed_test_is_kept_ahead_of_the_last_lines(self):
+        """s2.verify.failing-lines: each FAIL: or ERROR: line of the whole output (at most 10) is kept with its first
+        error line, ahead of the last lines, even when the run printed far more than those last lines."""
+        from harness.utils.plan.verify import LAST, MAX_FAILS, kept_lines
+        blocks = []
+        for n in range(12):
+            blocks += ["=" * 70, f"FAIL: test_{n} (pkg.mod.Case.test_{n})", "-" * 70, "Traceback (most recent call last):",
+                       f'  File "x.py", line {n}, in test_{n}', f"AssertionError: {n} != 0"]
+        out = "\n".join(blocks + [f"noise {n}" for n in range(100)] + ["Ran 12 tests", "FAILED (failures=12)"])
+        kept = kept_lines(out)
+        named = [k for k in kept if k.startswith("FAIL: ")]
+        self.assertEqual(named, [f"FAIL: test_{n} (pkg.mod.Case.test_{n})" for n in range(MAX_FAILS)])
+        self.assertEqual(kept[kept.index(named[0]) + 1], "AssertionError: 0 != 0")
+        self.assertEqual(kept[-1], "FAILED (failures=12)")
+        self.assertEqual(kept[-LAST:], out.splitlines()[-LAST:])
+        quiet = "\n".join([f"line {n}" for n in range(40)])
+        self.assertEqual(kept_lines(quiet), quiet.splitlines()[-LAST:])
+
+
 if __name__ == "__main__":
     unittest.main()
