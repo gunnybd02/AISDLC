@@ -61,7 +61,8 @@ class LaneStartTest(unittest.TestCase):
             said = Lane().run(ctx, {"name": "hello", "into": str(self.work), "path": str(context)})  # a local path
         short = json.loads(said[said.index("\n{") + 1:])
         prompt = fill.kept(self.port, fill.TAG.match(short["prompt"]).group("code"))["call"]["prompt"]
-        for part in ("greet: says hello", "why: people like it", "ac: a name is greeted", layers.BEFORE_HANDBACK,
+        for part in ("greet: says hello", "why: people like it", "ac: a name is greeted",
+                     layers.before_handback(str(context)),
                      "nope: not in the map of r; work from your card's paths."):
             self.assertIn(part, prompt)
         said = self.lane("bye")  # no features: no part, whatever the path
@@ -69,6 +70,32 @@ class LaneStartTest(unittest.TestCase):
         prompt = fill.kept(self.port, fill.TAG.match(short["prompt"]).group("code"))["call"]["prompt"]
         self.assertNotIn("Your features", prompt)
         self.assertIn(f"plan {plan}", prompt)
+
+    def prompt_of(self, said):
+        short = json.loads(said[said.index("\n{") + 1:])
+        return fill.kept(self.port, fill.TAG.match(short["prompt"]).group("code"))["call"]["prompt"]
+
+    def test_p262_lanepath_ac1_ac2_ac3_the_lane_brief_names_the_folder_in_its_impact_call(self):
+        """p262.lanepath.ac1: a lane given path (or HARNESS_CONTEXT) names run('context', 'impact', {"path": folder});
+        ac2: a child's brief from spawn keeps the call with no path; ac3: a lane with no folder keeps it with none."""
+        context = tree(self, {"repos.yaml": f"r:\n  url: {URL}\n", "r/semantic.yaml": (
+            f"repo: {URL}\nmodules:\n  m:\n    features:\n      greet:\n        does: says hello\n"
+            "        why: w\n        ac: [a]\n        code: [src/greet.py]\n        tests: []\n")})
+        self.approve([{**CARD, "features": ["greet"]}], {"mode": "own", "atOnce": 2})
+        ctx = ActionContext({"plans": self.port, "session": lambda: "s1", "units": lambda: UNITS, "github": self.gh,
+                             "limits": lambda: {"children": 3, "rounds": 3}})
+        call = "run('context', 'impact', " + json.dumps({"path": str(context)}) + ")"
+        with mock.patch("harness.mcp.actions.orchestra_lane.source_url", return_value=URL):
+            with mock.patch.dict("os.environ", {"HARNESS_CONTEXT": ""}):
+                said = Lane().run(ctx, {"name": "hello", "into": str(self.work), "path": str(context)})
+                self.assertIn(call, self.prompt_of(said))
+            with mock.patch.dict("os.environ", {"HARNESS_CONTEXT": str(context)}):
+                said = Lane().run(ctx, {"name": "hello", "into": str(self.work)})
+                self.assertIn(call, self.prompt_of(said))
+            with mock.patch.dict("os.environ", {"HARNESS_CONTEXT": ""}):
+                said = Lane().run(ctx, {"name": "hello", "into": str(self.work)})
+                self.assertIn("run('context', 'impact', {})", self.prompt_of(said))
+        self.assertIn("run('context', 'impact', {})", layers.brief_lines("", URL, "", ["x"])[-1])  # spawn's call
 
     def test_s4_lane_start_opens_the_draft_the_folder_and_the_ticket_and_keeps_the_agent_call(self):
         """s4.lane.start: in mode own with one lane at once, lane makes the draft, the lane's clone (origin as the

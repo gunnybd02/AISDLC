@@ -87,7 +87,9 @@ class Lane(McpAction):
         except ValueError as e:
             raise ActionError(str(e)) from e
         mapped = url or home.origin_of(clone)  # any form of the URL finds the map's row
-        featured = layers.brief_lines(str(args.get("path") or ""), mapped, clone, list(card.get("features") or []))
+        folder_path = str(args.get("path") or os.environ.get("HARNESS_CONTEXT") or "").strip()  # the lane's impact call
+        featured = layers.brief_lines(str(args.get("path") or ""), mapped, clone, list(card.get("features") or []),
+                                      folder_path)
         call = {"description": f"Lane {name} of plan {number}", "subagent_type": AGENT_TYPE, "model": model_of(card),
                 "run_in_background": True,
                 "prompt": lanebrief.brief(number, card, str(folder), lane_role["branch"], lane_role["behaviours"], url, featured)}
