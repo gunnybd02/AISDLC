@@ -64,8 +64,23 @@ def capped(lines: list[str]) -> list[str]:
     return lines[:LIMIT] + [f"  (+{len(lines) - LIMIT} more)"]
 
 
-def fill(rmap: dict[str, Any], clone: str, url: str, sha: str, by: str) -> tuple[list[str], str]:
-    """Fill the empty ac of the map (just synced to the commit sha) from the registry at that commit and save it.
+def from_ledger(found: dict[str, Any], files: list[str], skip: set[str]) -> list[dict[str, Any]]:
+    """The ledger behaviours (grants.replay of pl_behaviors: {id: behaviour}) that may be drafted: active, not in skip
+    (the ids the registry file holds), with tests and every test a file at the commit."""
+    have = set(files)
+    out = []
+    for bid, b in sorted(found.items()):
+        tests = [str(t).split("#")[0] for t in b.get("tests") or []]
+        if bid in skip or b.get("status") != "active" or not tests or any(t not in have for t in tests):
+            continue
+        out.append({"id": bid, "what": b.get("what"), "why": b.get("why"), "tests": b.get("tests") or []})
+    return out
+
+
+def fill(rmap: dict[str, Any], clone: str, url: str, sha: str, by: str,
+         ledger: Optional[dict[str, Any]] = None) -> tuple[list[str], str, dict[str, int]]:
+    """Fill the empty ac of the map (just synced to the commit sha) from the registry at that commit, then from the
+    ledger's behaviours, and save it.
 
     Args:
         rmap: the repository's map, already synced to sha.
@@ -73,21 +88,28 @@ def fill(rmap: dict[str, Any], clone: str, url: str, sha: str, by: str) -> tuple
         url: its URL.
         sha: the commit the registry and the code are read at.
         by: who syncs (the checkpoint row's by).
+        ledger: {id: behaviour} replayed from the ledger's pl_behaviors; None reads none.
 
     Returns:
-        (the lines '<feature> <- <id>' drafted, the sentence saying why nothing was: "" when a registry was read).
+        (the lines '<feature> <- <id>' drafted, the sentence saying why the file drafted nothing: "" when a registry
+        was read, {"file": n, "ledger": n}: the behaviours taken from each source; an id in both counts once, in the file).
         When the map changed, a checkpoint row of the commit with the new map's digest is added.
     """
     root = Path(clone)
-    found = active(sync.show(root, sha, REGISTRY))
-    if found is None:
-        return [], f"no registry {REGISTRY} at {sha[:12]}: nothing drafted from it"
+    file = active(sync.show(root, sha, REGISTRY))
+    said = "" if file is not None else f"no registry {REGISTRY} at {sha[:12]}: nothing drafted from it"
+    file = file or []
+    files = sync.files_at(root, sha)
+    more = from_ledger(ledger or {}, files, {str(b["id"]) for b in file})
+    counts = {"file": len(file), "ledger": len(more)}
+    if not file and not more:
+        return [], said, counts
     data = rmap["map"]
     before = json.dumps(data, sort_keys=True)
-    imported = sync.imports_at(root, sha, sync.files_at(root, sha), tests_of(found))
-    lines = draft(sync.entries(data), found, imported)
+    imported = sync.imports_at(root, sha, files, tests_of(file + more))
+    lines = draft(sync.entries(data), file + more, imported)
     if json.dumps(data, sort_keys=True) != before:
         digest = semantic.save(rmap)
         branch = str(git(root, "rev-parse", "--abbrev-ref", "HEAD")).strip()
         checkpoints.add(Path(rmap["folder"]) / checkpoints.FILE, repo_key(url) or url, branch, sha, digest, by)
-    return lines, ""
+    return lines, said, counts

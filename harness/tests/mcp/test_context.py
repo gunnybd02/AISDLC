@@ -1,5 +1,6 @@
 """The context block (harness/mcp/actions/context.py): it reads a repository's map from a context folder given by path,
 for the repository named (a clone's folder or a URL), else the plan's root."""
+import json
 import subprocess
 import unittest
 from unittest import mock
@@ -227,6 +228,16 @@ class ContextActionTest(unittest.TestCase):
         self.assertEqual(len([x for x in said if x.startswith("  drafted: ")]), 20)
         self.assertIn("  (+6 more)", said)  # the 25 new files and ship.py, drafted by the first sync
         self.assertTrue(any(x.startswith("  registry: no registry .claude/project/behaviors.json at") for x in said))
+
+    def test_p262_ledgerfill_ac4_sync_says_how_many_behaviours_came_from_the_file_and_the_ledger(self):
+        """AC4: with registry true sync says the behaviours from the registry file and from the ledger (rows of the
+        plans port, replayed: the latest entry per id)."""
+        ctx, context, clone = self.layered()
+        rows = [{"op": "add", "id": "p1.steps", "entry": json.dumps({"what": "old", "tests": ["tests/test_steps.py"]})},
+                {"op": "add", "id": "p1.steps", "entry": json.dumps({"what": "a step ends", "tests": ["tests/test_steps.py"]})}]
+        ctx.ports["plans"].rows = lambda sql, args=(): rows
+        said = Sync().run(ctx, {"path": str(context), "repo": str(clone), "registry": True})
+        self.assertIn("  behaviours: 0 from the registry file, 1 from the ledger", said)
 
 
 if __name__ == "__main__":
