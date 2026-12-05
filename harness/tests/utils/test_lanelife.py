@@ -108,6 +108,14 @@ class LaneSweepTest(unittest.TestCase):
         self.run_git(self.root, "clone", "-q", str(self.origin), str(folder))
         return folder
 
+    def closed(self, *numbers):
+        """Closure rows (pl_plan_closures) for these plan numbers."""
+        def change(con, rec):
+            for n in numbers:
+                con.execute("INSERT INTO pl_plan_closures (uid, sid, plan_id, plan_no, choice, at) "
+                            "VALUES (?, 's', ?, ?, 'delivered', 1)", (f"u{n}", f"pd-{n}", n))
+        self.port.write(change)
+
     def ticket(self):
         mine = self.lanes / "p9-mine"
         return {"plan": {"id": 9}, "rootId": 9, "crew": {"mine": {"sid": "x", "lane": {"folder": str(mine)}}}}
@@ -116,6 +124,7 @@ class LaneSweepTest(unittest.TestCase):
         """p276.lanesweep.ac1: close removes a lanes-folder clone of an older closed plan with no change and nothing
         unpushed."""
         old = self.clone("p3-old")
+        self.closed(3)
         said = lanelife.finish(self.port, self.ticket())
         self.assertFalse(old.exists())
         self.assertTrue(any("p3-old" in line and "removed" in line for line in said))
@@ -131,6 +140,7 @@ class LaneSweepTest(unittest.TestCase):
         self.run_git(ahead, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "y")
         loose = self.clone("p5-loose")
         self.run_git(loose, "checkout", "-q", "-b", "nowhere")
+        self.closed(3, 4, 5)
         said = "\n".join(lanelife.finish(self.port, self.ticket()))
         for folder, why in ((dirty, "a change"), (ahead, "not pushed"), (loose, "no upstream")):
             with self.subTest(folder=folder.name):
@@ -141,13 +151,15 @@ class LaneSweepTest(unittest.TestCase):
         """p276.lanesweep.ac3: a folder of a plan still open, or not named p<plan>-<name>, is kept untouched."""
         open_plan = self.clone("p7-live")
         odd = self.clone("scratch")
+        unknown = self.clone("p8-unknown")  # a clean pushed clone of a plan with no closure row
+        self.closed(7)
         self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank("s7"), "state": tickets.OPEN,
                                                             "phase": "execute", "rootId": 7,
                                                             "plan": {"id": 7, "type": tickets.APPROVED_PLAN}}))
         self.assertIn(7, lanelife.open_numbers(self.port))
         said = lanelife.finish(self.port, self.ticket())
-        self.assertTrue(open_plan.exists() and odd.exists())
-        self.assertFalse(any("p7-live" in line or "scratch" in line for line in said))
+        self.assertTrue(open_plan.exists() and odd.exists() and unknown.exists())
+        self.assertFalse(any(w in line for line in said for w in ("p7-live", "scratch", "p8-unknown")))
 
 
 if __name__ == "__main__":

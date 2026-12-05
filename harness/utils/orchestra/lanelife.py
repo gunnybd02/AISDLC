@@ -267,16 +267,20 @@ def sweep(port: PlanStore, ticket: Any) -> list[str]:
     if not roots:
         return []
     skip = open_numbers(port) | {tickets.number(ticket)}
+    closed = {int(r["plan_no"]) for r in port.rows("SELECT DISTINCT plan_no FROM pl_plan_closures")}
     out = []
     for root in sorted(roots):
         for child in sorted(root.iterdir()):
             found = re.fullmatch(r"p(\d+)-.+", child.name)
-            if not found or int(found.group(1)) in skip or not (child / ".git").exists():
+            if (not found or int(found.group(1)) in skip or int(found.group(1)) not in closed
+                    or not (child / ".git").exists()):
                 continue
             why = unsafe(child)
+            if not why:
+                shutil.rmtree(child, ignore_errors=True)
+                why = "it could not be removed" if child.exists() else ""
             if why:
                 out.append(f"The clone {child} of an older plan is kept: {why}.")
             else:
-                shutil.rmtree(child, ignore_errors=True)
                 out.append(f"The clone {child} of an older closed plan is removed.")
     return out
