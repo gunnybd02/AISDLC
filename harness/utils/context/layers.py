@@ -3,6 +3,7 @@ code layer of files (importers, the tests a change reaches: codemap.py). The con
 and the parent's check of a child all say them this way."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Optional
 
@@ -13,6 +14,14 @@ SHOWN = 12  # the most paths a list line names
 BEFORE_HANDBACK = ("Before your handback: run('context', 'impact', {}) on your branch. It names the tests your change "
                    "reaches and the rules (ac) of the features it touches: run those tests with verify, and keep "
                    "those rules. The orchestrator's check runs the same tests again.")
+
+
+def before_handback(path: str = "") -> str:
+    """The closing line of a brief: the impact call to run before the handback, with the context folder when one is
+    given (a lane's own clone has no folder of its own to find), else the call with no path (a child's)."""
+    if not path:
+        return BEFORE_HANDBACK
+    return BEFORE_HANDBACK.replace("{})", json.dumps({"path": path}, ensure_ascii=False) + ")", 1)
 
 
 def some(paths: list[str]) -> str:
@@ -57,7 +66,7 @@ def full_name(rmap: dict[str, Any], entry: dict[str, Any]) -> str:
     return next(n for n, e in semantic.entries(rmap) if e is entry)
 
 
-def brief_lines(path: str, url: str, clone: str, names: list[str]) -> list[str]:
+def brief_lines(path: str, url: str, clone: str, names: list[str], impact_path: str = "") -> list[str]:
     """The features part of a child's brief: each named feature's meaning and code layer, then what to run before the
     handback; [] for a card that names none.
 
@@ -66,6 +75,7 @@ def brief_lines(path: str, url: str, clone: str, names: list[str]) -> list[str]:
         url: the unit's repository URL.
         clone: the parent's clone of it ("" for none: no code layer).
         names: the card's features.
+        impact_path: the context folder the closing impact call names ("" for the call with no path).
 
     Returns:
         The lines; an unknown name, or no map, is said and the child works from its card's paths.
@@ -76,7 +86,7 @@ def brief_lines(path: str, url: str, clone: str, names: list[str]) -> list[str]:
         rmap = semantic.repo_map(path, url)
     except semantic.ContextError as e:
         return [f"Your features ({', '.join(names)}): no map at the orchestrator ({e}); work from your card's paths.",
-                BEFORE_HANDBACK]
+                before_handback(impact_path)]
     g = codemap.graph(clone) if clone else None
     out = ["Your features: what each is for, the rules it keeps and what a change of it reaches (from the "
            "orchestrator's map and code: no search needed)."]
@@ -90,7 +100,7 @@ def brief_lines(path: str, url: str, clone: str, names: list[str]) -> list[str]:
                                                          f"  tests: {some(semantic.listed(entry.get('tests')))}"]
         if g is not None:
             out += [f"  {line}" for line in code_lines(clone, code, g, run=False)]
-    return out + [BEFORE_HANDBACK]
+    return out + [before_handback(impact_path)]
 
 
 def check_impact(path: str, url: str, root: str, files: list[str]) -> tuple[list[str], list[str]]:

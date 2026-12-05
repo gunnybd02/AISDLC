@@ -1,5 +1,6 @@
 """The two layers as lines (harness/utils/context/layers.py): one owner for the context actions, a child's brief and the
 parent's check."""
+import json
 import unittest
 
 from harness.tests import tree
@@ -48,6 +49,18 @@ class LayersTest(unittest.TestCase):
                                 "  plan.step_done ac: a step with no test is refused"])
         _, nomap = layers.check_impact(str(tree(self, {})), URL, str(clone), ["src/plan/steps.py"])
         self.assertIn("features it touched: no map", nomap[-1])
+
+    def test_p262_lanepath_ac1_ac3_brief_lines_name_the_folder_in_the_impact_call_only_when_given(self):
+        """p262.lanepath.ac1, ac3: with an impact path the closing line names run('context', 'impact', {"path": ...});
+        without one it is the call with no path."""
+        context, clone = tree(self, {"repos.yaml": f"shop:\n  url: {URL}\n", "shop/semantic.yaml": MAP}), tree(self, CODE)
+        given = layers.brief_lines(str(context), URL, str(clone), ["step_done"], str(context))[-1]
+        self.assertIn("run('context', 'impact', " + json.dumps({"path": str(context)}) + ")", given)
+        none = layers.brief_lines(str(context), URL, str(clone), ["step_done"])[-1]
+        self.assertEqual(none, layers.BEFORE_HANDBACK)
+        self.assertIn("run('context', 'impact', {})", none)
+        nomap = layers.brief_lines(str(tree(self, {})), URL, str(clone), ["step_done"], "/ctx")[-1]
+        self.assertIn('{"path": "/ctx"}', nomap)
 
 
 if __name__ == "__main__":
