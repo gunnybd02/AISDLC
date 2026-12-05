@@ -22,14 +22,19 @@ STEM = re.compile(r"^test_|_test$|\.(test|spec)$")
 
 
 def first_line(path: Path) -> str:
-    """The first line of a Python file's docstring; "" for another language, none, or a file that does not parse."""
+    """The first sentence of a Python file's docstring, wrapped lines joined by a space, cut at 200 with "..."; "" for another language, none, or a file that does not parse."""
     if path.suffix != ".py" or not path.is_file():
         return ""
     try:
         doc = ast.get_docstring(ast.parse(path.read_text(encoding="utf-8", errors="replace"))) or ""
     except (SyntaxError, ValueError):
         return ""
-    return doc.strip().splitlines()[0].strip() if doc.strip() else ""
+    paragraph = re.split(r"\n\s*\n", doc.strip())[0]
+    text = " ".join(paragraph.split())
+    found = re.search(r"\.(\s|$)", text)
+    if found:
+        text = text[:found.start() + 1]
+    return text[:200] + "..." if len(text) > 200 else text
 
 
 def files_of(clone: Path) -> tuple[list[str], dict[str, list[str]]]:
