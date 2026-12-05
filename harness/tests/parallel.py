@@ -89,14 +89,20 @@ def run_one(name: str) -> dict[str, Any]:
         {name, run, failures, errors, skipped, ok, seconds, output}; a module that does not import is one error.
     """
     RECORDER = fast().RECORDER
+    state = fast().top_state(TOP_DIR)
     RECORDER.reset(str(TOP_DIR))
     stream, started = io.StringIO(), time.monotonic()
     suite = unittest.defaultTestLoader.loadTestsFromName(name)
     result = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
-    return {"name": name, "run": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
-            "skipped": len(result.skipped), "ok": result.wasSuccessful(),
-            "seconds": round(time.monotonic() - started, 1), "output": stream.getvalue(),
-            "reads": sorted(RECORDER.reads), "process": bool(RECORDER.process)}
+    reads, process = sorted(RECORDER.reads), bool(RECORDER.process)
+    row = {"name": name, "run": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
+           "skipped": len(result.skipped), "ok": result.wasSuccessful(),
+           "seconds": round(time.monotonic() - started, 1), "output": stream.getvalue(),
+           "reads": reads, "process": process}
+    moved = fast().guard(TOP_DIR, state)  # after the record is read, so git's own process is not counted
+    if moved:
+        row.update(errors=row["errors"] + 1, ok=False, output=row["output"] + "\n" + moved + "\n")
+    return row
 
 
 def summary(results: list[dict[str, Any]], seconds: float, jobs: int) -> tuple[str, bool]:

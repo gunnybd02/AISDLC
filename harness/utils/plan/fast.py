@@ -129,6 +129,67 @@ class Recorder:
 RECORDER = Recorder()
 
 
+def git_out(top: Path, *words: str) -> tuple[int, str]:
+    """Run git in top and return (exit code, its output, trimmed).
+
+    Args:
+        top: the folder git runs in.
+        words: git's arguments.
+
+    Returns:
+        (exit code, stdout, or the error text on failure).
+    """
+    p = subprocess.run(["git", "-C", str(top), *words], capture_output=True, text=True)
+    return p.returncode, (p.stdout if p.returncode == 0 else p.stderr or p.stdout).strip()
+
+
+def top_state(top: Path) -> Optional[tuple[Optional[str], str]]:
+    """Where the repository at top stands: its branch (None when detached) and HEAD.
+
+    Args:
+        top: the top folder.
+
+    Returns:
+        (branch, head), or None when top is not the root of a git repository.
+    """
+    try:
+        code, root = git_out(top, "rev-parse", "--show-toplevel")
+        if code or Path(root).resolve() != Path(top).resolve():
+            return None
+        code, head = git_out(top, "rev-parse", "HEAD")
+        _, branch = git_out(top, "symbolic-ref", "--short", "-q", "HEAD")
+        return None if code else (branch or None, head)
+    except OSError:
+        return None
+
+
+def guard(top: Path, before: Optional[tuple[Optional[str], str]]) -> str:
+    """Compare the top's branch and HEAD with before; put a switched branch back with a plain switch.
+
+    Args:
+        top: the top folder.
+        before: top_state taken before the module (None: nothing to compare).
+
+    Returns:
+        "" when nothing moved, else a line naming the move (before -> after), and a failed switch back.
+    """
+    if before is None:
+        return ""
+    after = top_state(top)
+    if after is None or after == before:
+        return ""
+
+    def name(s: tuple[Optional[str], str]) -> str:
+        return f"{s[0] or 'detached'} @ {s[1][:12]}"
+
+    note = f"the test run moved the repository: {name(before)} -> {name(after)}"
+    if after[0] != before[0]:  # a plain switch only, never a reset or a forced checkout
+        words = ("switch", before[0]) if before[0] else ("switch", "--detach", before[1])
+        code, out = git_out(top, *words)
+        note += "; put back with git switch" if not code else f"; git switch back failed: {out}"
+    return note
+
+
 def run_one(name: str, top: str) -> dict[str, Any]:
     """Run one test module in this process and say how it went, what it read and whether it started a process.
 
@@ -139,15 +200,21 @@ def run_one(name: str, top: str) -> dict[str, Any]:
     Returns:
         {name, run, failures, errors, skipped, ok, seconds, output, reads, process}.
     """
+    state = top_state(Path(top))
     RECORDER.reset(top)
     stream, started = io.StringIO(), time.monotonic()
     with contextlib.redirect_stdout(stream):
         suite = unittest.defaultTestLoader.loadTestsFromName(name)
         result = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
-    return {"name": name, "run": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
-            "skipped": len(result.skipped), "ok": result.wasSuccessful(),
-            "seconds": round(time.monotonic() - started, 1), "output": stream.getvalue(),
-            "reads": sorted(RECORDER.reads), "process": bool(RECORDER.process)}
+    reads, process = sorted(RECORDER.reads), bool(RECORDER.process)
+    row = {"name": name, "run": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
+           "skipped": len(result.skipped), "ok": result.wasSuccessful(),
+           "seconds": round(time.monotonic() - started, 1), "output": stream.getvalue(),
+           "reads": reads, "process": process}
+    moved = guard(Path(top), state)  # after the record is read, so git's own process is not counted
+    if moved:
+        row.update(errors=row["errors"] + 1, ok=False, output=row["output"] + "\n" + moved + "\n")
+    return row
 
 
 def worker(name: str, top: Path) -> dict[str, Any]:
