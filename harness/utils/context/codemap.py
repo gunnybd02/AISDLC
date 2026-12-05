@@ -105,12 +105,15 @@ def reach(g: dict[str, set[str]], paths: list[str]) -> set[str]:
 
 
 def fast_reads(clone: str | Path) -> dict[str, Any]:
-    """The fast runner's map of the clone, {test module: {reads, process}}; {} when there is none."""
+    """The fast runner's map of the clone, {test module: {reads, process}}; {} when there is none. The runner writes
+    the modules under the key modules ({"modules": {...}}); a map written flat reads as it is."""
     try:
         data = json.loads(Path(map_path(clone)).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    return data["modules"] if isinstance(data.get("modules"), dict) else data
 
 
 def impacted_tests(clone: str | Path, g: dict[str, set[str]], paths: list[str]) -> list[str]:
