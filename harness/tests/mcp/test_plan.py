@@ -124,6 +124,10 @@ class PlanBlockTest(unittest.TestCase):
         self.assertEqual((after["rev"], after["sha"], after["items"]), (before["rev"], before["sha"], before["items"]))
 
     def test_a_running_plan_takes_no_revision_of_record_items_or_files(self):
+        repo = git_repo(self, {"a.py": "X = 1\n"})  # the approval cuts a plan branch in the process folder: a temp one
+        here = os.getcwd()
+        os.chdir(repo)
+        self.addCleanup(os.chdir, here)
         plan_id, _ = self.present()
         approvals(self.port, "s1", {self.port.waiting()[0]["question"]: YES})
         with self.assertRaises(ValueError) as caught:
