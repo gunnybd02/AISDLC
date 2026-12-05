@@ -127,6 +127,32 @@ def owed(port: PlanStore, plan: ApprovedPlan, n: int, files: Sequence[str]) -> l
     return out
 
 
+def moved_text(repo: str, ticket: Ticket, plan: ApprovedPlan, expected: Optional[str]) -> str:
+    """The refusal for a moved repository: the commit the plan expects, the head found (12 characters each), and the
+    move: for a parent with children and no commit yet, a branch cut at the expected commit.
+
+    Args:
+        repo: the repository's top folder.
+        ticket: the session's ticket.
+        plan: the approved plan.
+        expected: the commit the plan expects, or None when it has none.
+
+    Returns:
+        The refusal text; it starts with "the repository moved".
+    """
+    try:
+        found = head(repo)
+    except GitError:
+        found = ""
+    text = "the repository moved since the approval or the plan's last commit (or had no commit)"
+    if not expected:
+        return text + ": present a new plan"
+    text += f": the plan expects {expected[:12]}, HEAD is {found[:12] or 'no commit'}"
+    if plan.get("children") and not ticket["commits"]:
+        return text + f"; work on a branch cut at that commit: git switch -c {branching.name(ticket)} {expected[:12]}, then run it again"
+    return text + ": present a new plan"
+
+
 def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional[CommitJudge] = None,
               git_judge: Optional[GitJudge] = None) -> str:
     """Commit the current step of the session's plan (or adopt the commits git.commit made) and open the next; then
@@ -165,8 +191,7 @@ def step_done(port: PlanStore, sid: str, message: Optional[str], judge: Optional
     expected = control_start(repo, ticket, expected) if expected and not ticket["commits"] else expected
     first = not expected and new_repo(repo)  # the root commit of a new repository: nothing before it to protect
     if not first and (not expected or head(repo) != expected):
-        raise StepError("the repository moved since the approval or the plan's last commit (or had no commit): "
-                        "present a new plan")
+        raise StepError(moved_text(repo, ticket, plan, expected))
     fixing = bool(ticket.get("stepCommits", {}).get(str(n)))
     changed_files = dirty(plan)
     if not changed_files and noted:  # the step's commits were made by git.commit: adopt them once proven

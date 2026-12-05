@@ -175,6 +175,36 @@ class StepsTest(unittest.TestCase):
         self.write("a.py", "X = 2\n")
         self.refused("repository moved")
 
+    def moved_head(self):
+        self.approve(LIGHT)
+        base = git(self.repo, "rev-parse", "HEAD").strip()
+        git(self.repo, "commit", "--allow-empty", "-q", "-m", "moved")
+        self.write("a.py", "X = 2\n")
+        return base, git(self.repo, "rev-parse", "HEAD").strip()
+
+    def test_moved_names_expected_and_found_head(self):  # p262.movedbase.ac1
+        base, found = self.moved_head()
+        with self.assertRaises(StepError) as caught:
+            step_done(self.port, "s1", "Set X")
+        self.assertIn(f"expects {base[:12]}, HEAD is {found[:12]}", str(caught.exception))
+
+    def test_moved_parent_names_the_branch(self):  # p262.movedbase.ac2
+        from unittest import mock
+        from harness.utils.plan import steps as steps_mod, tickets
+        base, _ = self.moved_head()
+        ticket, plan = tickets.in_force(self.port, "s1")
+        with mock.patch.object(steps_mod, "in_force", lambda p, s: (ticket, {**plan, "children": [{"name": "c"}]})):
+            with self.assertRaises(StepError) as caught:
+                step_done(self.port, "s1", "Set X")
+        self.assertIn(f"git switch -c {steps_mod.branching.name(ticket)} {base[:12]}", str(caught.exception))
+        with self.assertRaises(StepError) as plain:  # no children: no branch named
+            step_done(self.port, "s1", "Set X")
+        self.assertNotIn("git switch", str(plain.exception))
+
+    def test_moved_still_says_the_repository_moved(self):  # p262.movedbase.ac3
+        self.moved_head()
+        self.refused("the repository moved")
+
     def ask_with(self, rel, text):
         """A child's question commit (wip, plan 116) holding rel, kept in the ticket's asks as work.ask keeps it."""
         from harness.utils.plan import tickets
