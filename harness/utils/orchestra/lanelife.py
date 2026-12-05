@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sqlite3
 import time
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.utils.git.facts import top
-from harness.utils.git.run import git
+from harness.utils.git.run import GitError, git
 from harness.utils.orchestra import crew
 from harness.utils.orchestra.brief import branch
 from harness.utils.orchestra.card import HOME_SPEC, behaviour_id
@@ -208,4 +209,74 @@ def finish(port: PlanStore, ticket: Any) -> list[str]:
         if folder and Path(folder, ".git").exists() and Path(folder).parent.name == FOLDER:
             shutil.rmtree(folder, ignore_errors=True)
             out.append(f"The clone of lane {name} ({folder}) is removed.")
+    return out + sweep(port, ticket)
+
+
+def open_numbers(port: PlanStore) -> set[int]:
+    """The numbers of the plans in force in any session.
+
+    Args:
+        port: the ledger port.
+
+    Returns:
+        Each open plan's number (tickets.number).
+    """
+    rows = port.rows("SELECT body FROM pl_tickets t WHERE seq = (SELECT MAX(seq) FROM pl_tickets WHERE sid = t.sid)")
+    bodies = [json.loads(r["body"]) for r in rows]
+    return {tickets.number(b) for b in bodies if tickets.approved_plan(b)}
+
+
+def unsafe(folder: Path) -> str:
+    """Why a lane clone may not be removed: a change, an unpushed commit or no upstream.
+
+    Args:
+        folder: the clone.
+
+    Returns:
+        The reason, or "" when it is clean and pushed.
+    """
+    try:
+        if str(git(folder, "status", "--porcelain")).strip():
+            return "it has a change"
+        try:
+            git(folder, "rev-parse", "--abbrev-ref", "@{upstream}")
+        except GitError:
+            return "its branch has no upstream"
+        if int(str(git(folder, "rev-list", "--count", "@{upstream}..HEAD")).strip() or 0):
+            return "it has a commit not pushed"
+    except (GitError, ValueError) as e:
+        return f"git cannot tell: {e}"
+    return ""
+
+
+def sweep(port: PlanStore, ticket: Any) -> list[str]:
+    """Remove the lane folders left by older closed plans: a folder p<plan>-<name> in the lanes folder of this plan's lanes
+    whose plan is not open and not this one, when clean and pushed. A folder with a change, an unpushed commit or no
+    upstream is kept and named with why; a folder of an open plan, or not named p<plan>-<name>, is untouched.
+
+    Args:
+        port: the ledger port.
+        ticket: the parent's ticket (its lanes' folders say where the lanes folder is).
+
+    Returns:
+        One line per folder removed or kept with its reason.
+    """
+    roots = {Path(str((e.get("lane") or {}).get("folder"))).parent
+             for e in ((ticket or {}).get("crew") or {}).values() if (e.get("lane") or {}).get("folder")}
+    roots = {r for r in roots if r.name == FOLDER and r.is_dir()}
+    if not roots:
+        return []
+    skip = open_numbers(port) | {tickets.number(ticket)}
+    out = []
+    for root in sorted(roots):
+        for child in sorted(root.iterdir()):
+            found = re.fullmatch(r"p(\d+)-.+", child.name)
+            if not found or int(found.group(1)) in skip or not (child / ".git").exists():
+                continue
+            why = unsafe(child)
+            if why:
+                out.append(f"The clone {child} of an older plan is kept: {why}.")
+            else:
+                shutil.rmtree(child, ignore_errors=True)
+                out.append(f"The clone {child} of an older closed plan is removed.")
     return out
