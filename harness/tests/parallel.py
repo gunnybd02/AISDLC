@@ -35,14 +35,32 @@ def modules(start: Path, top: Path) -> list[str]:
     return [".".join(p.relative_to(top).with_suffix("").parts) for p in files]
 
 
+TOP_DIR = TOP  # the top folder this worker reads relative to (set by prepare)
+
+
 def prepare(top: str) -> None:
     """A worker's start: the top folder first on the import path, as unittest's -t gives it.
 
     Args:
         top: the top folder.
     """
+    global TOP_DIR
+    TOP_DIR = Path(top)
     if top not in sys.path:
         sys.path.insert(0, top)
+
+
+def fast():
+    """The fast module (it holds the reads recorder and the map), imported from this repository even when the tests run
+    on another top folder.
+
+    Returns:
+        The module harness.utils.plan.fast.
+    """
+    if str(TOP) not in sys.path:
+        sys.path.append(str(TOP))
+    import harness.utils.plan.fast as module
+    return module
 
 
 def run_one(name: str) -> dict[str, Any]:
@@ -54,12 +72,15 @@ def run_one(name: str) -> dict[str, Any]:
     Returns:
         {name, run, failures, errors, skipped, ok, seconds, output}; a module that does not import is one error.
     """
+    RECORDER = fast().RECORDER
+    RECORDER.reset(str(TOP_DIR))
     stream, started = io.StringIO(), time.monotonic()
     suite = unittest.defaultTestLoader.loadTestsFromName(name)
     result = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
     return {"name": name, "run": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
             "skipped": len(result.skipped), "ok": result.wasSuccessful(),
-            "seconds": round(time.monotonic() - started, 1), "output": stream.getvalue()}
+            "seconds": round(time.monotonic() - started, 1), "output": stream.getvalue(),
+            "reads": sorted(RECORDER.reads), "process": bool(RECORDER.process)}
 
 
 def summary(results: list[dict[str, Any]], seconds: float, jobs: int) -> tuple[str, bool]:
@@ -101,6 +122,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--top", default=str(TOP))
     parser.add_argument("--start", default=str(START))
+    parser.add_argument("--map", default=None, help="the fast map to keep (default: <top>/.fast-map.json)")
     args = parser.parse_args(argv)
     top, start = Path(args.top).resolve(), Path(args.start).resolve()
     sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != START]  # the tests folder is no top package
@@ -114,6 +136,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             results.append(result)
             if not result["ok"]:  # a failing module is shown whole, as unittest shows it
                 print(f"=== {result['name']} ===\n{result['output']}", flush=True)
+    fast().keep(Path(args.map) if args.map else top / ".fast-map.json", names, results)
     text, ok = summary(results, time.monotonic() - began, jobs)
     print(text, flush=True)
     return 0 if ok else 1
