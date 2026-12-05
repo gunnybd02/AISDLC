@@ -1,5 +1,6 @@
 """fast: picking the test modules a change touches, and reading a path as the map keeps it."""
 import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -7,7 +8,7 @@ from pathlib import Path
 from harness.tests import tree
 from harness.tests.e2e import git_repo, run
 from harness.utils.plan.verify import map_path
-from harness.utils.plan.fast import RECORDER, keep, may_read_tree, pick, relative, source_of, summary
+from harness.utils.plan.fast import RECORDER, guard, keep, may_read_tree, pick, relative, source_of, summary, top_state
 
 RUNNER = Path(__file__).resolve().parents[1] / "parallel.py"
 READER = ("import unittest\nfrom pathlib import Path\n\nclass A(unittest.TestCase):\n    def test_one(self):\n"
@@ -116,6 +117,69 @@ class FastTest(unittest.TestCase):
         RECORDER.process.append("os.system")
         RECORDER.reset("/")
         self.assertEqual((RECORDER.reads, RECORDER.process), (set(), []))
+
+
+MOVER = ("import subprocess, unittest\nfrom pathlib import Path\n\nclass M(unittest.TestCase):\n    def test_one(self):\n"
+         "        top = Path(__file__).resolve().parents[2]\n"
+         "        subprocess.run(['git', '-C', str(top), 'switch', '-q', '-c', 'moved'], check=True)\n")
+
+
+def git(top, *words):
+    return subprocess.run(["git", "-C", str(top), *words], capture_output=True, text=True, check=True).stdout.strip()
+
+
+class GuardTest(unittest.TestCase):
+    def repo(self, files=None):
+        return git_repo(self, {"fakepkg/__init__.py": "", "fakepkg/tests/__init__.py": "",
+                               **(files or {"fakepkg/tests/test_b.py": PLAIN})})
+
+    def test_ac1_a_moved_branch_or_head_fails_naming_the_move(self):
+        """p271.fastguard.ac1: a module after which branch or HEAD differs fails, naming before -> after."""
+        top = self.repo()
+        before = top_state(top)
+        self.assertEqual(before[0], "work")
+        git(top, "commit", "-q", "--allow-empty", "-m", "more")
+        note = guard(top, before)
+        self.assertIn(f"work @ {before[1][:12]} -> work @ {top_state(top)[1][:12]}", note)
+        top = self.repo({"fakepkg/tests/test_m.py": MOVER})
+        code, out, err = run(RUNNER, "", ["--top", str(top), "--start", str(top / "fakepkg" / "tests"), "-j", "1"])
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("moved the repository: work @", out)
+        self.assertIn("-> moved @", out)
+
+    def test_ac2_a_switched_branch_is_put_back_by_a_plain_switch(self):
+        """p271.fastguard.ac2: the branch is put back with git switch (the work stays); a failed switch is named."""
+        top = self.repo()
+        before = top_state(top)
+        git(top, "switch", "-q", "-c", "other")
+        (top / "keep.txt").write_text("x")
+        git(top, "add", "keep.txt")
+        self.assertIn("put back with git switch", guard(top, before))
+        self.assertEqual(git(top, "symbolic-ref", "--short", "HEAD"), "work")
+        self.assertEqual(top_state(top), before)
+        self.assertEqual((top / "keep.txt").read_text(), "x")  # no reset: the staged file survives
+        git(top, "switch", "-q", "-c", "third")
+        note = guard(top, ("gone-branch", before[1]))
+        self.assertIn("git switch back failed", note)
+        self.assertEqual(git(top, "symbolic-ref", "--short", "HEAD"), "third")
+
+    def test_ac3_both_runners_check_and_a_quiet_run_reports_as_before(self):
+        """p271.fastguard.ac3: parallel.py and fast.py check after each module; nothing moved, nothing reported."""
+        from harness.utils.plan import fast as fast_module
+        script = Path(fast_module.__file__)
+        top = self.repo({"fakepkg/tests/test_m.py": MOVER})
+        code, out, err = run(script, "", ["--top", str(top), "--start", str(top / "fakepkg" / "tests"),
+                                          "--map", str(top / "m.json"), "-j", "1"])
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("moved the repository", out)
+        self.assertEqual(top_state(top)[0], "work")  # put back
+        quiet = self.repo()
+        self.assertEqual(guard(quiet, top_state(quiet)), "")
+        for runner, args in ((script, ["--map", str(quiet / "m.json")]), (RUNNER, [])):
+            code, out, err = run(runner, "", ["--top", str(quiet), "--start", str(quiet / "fakepkg" / "tests"),
+                                              "-j", "1", *args])
+            self.assertEqual(code, 0, out + err)
+            self.assertNotIn("moved the repository", out)
 
 
 if __name__ == "__main__":
