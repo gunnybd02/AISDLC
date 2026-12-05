@@ -74,13 +74,41 @@ def use(port: Any, plan: Any, child: str) -> Optional[dict[str, Any]]:
     keys = [k for k in keys if lanes.is_lane(k)]
     if not keys:
         return None
-    marks = ",".join("?" * len(keys))
-    rows = port.rows(f"SELECT model, token_type AS kind, SUM(tokens) AS n FROM pl_usage WHERE sid IN ({marks}) "
-                     "GROUP BY model, token_type", tuple(keys))
+    parts: list[str] = []
+    args: list[Any] = []
+    for key in keys:
+        lo, hi = _window(port, plan, key)
+        cond, vals = "sid = ?", [key]
+        if lo is not None:
+            cond += " AND at >= ?"
+            vals.append(lo)
+        if hi is not None:
+            cond += " AND at < ?"
+            vals.append(hi)
+        parts.append(f"({cond})")
+        args += vals
+    where = " OR ".join(parts)
+    rows = port.rows("SELECT model, token_type AS kind, SUM(tokens) AS n FROM pl_usage WHERE " + where +
+                     " GROUP BY model, token_type", tuple(args))
     if not rows:
         return None
     tokens: dict[str, dict[str, int]] = {}
     for r in rows:
         tokens.setdefault(r["model"] or "", {})[r["kind"]] = r["n"]
-    calls = port.rows(f"SELECT COUNT(*) AS n FROM act_tool_calls WHERE sid IN ({marks})", tuple(keys))[0]["n"]
+    calls = port.rows("SELECT COUNT(*) AS n FROM act_tool_calls WHERE " + where, tuple(args))[0]["n"]
     return {"tokens": tokens, "toolCalls": calls}
+
+
+def _window(port: Any, plan: Any, key: str) -> tuple[Optional[int], Optional[int]]:
+    """The span of a lane key that is this plan's: from its opening of the key until the next opening by another plan.
+    A bound is None when no other plan opened the key on that side, so a key opened once counts all its rows."""
+    mine = [r["at"] for r in port.rows(
+        "SELECT at FROM pl_children WHERE plan_id = ? AND sid = ?", (plan, key)) if r["at"] is not None]
+    if not mine:
+        return None, None
+    start = min(mine)
+    others = [r["at"] for r in port.rows(
+        "SELECT at FROM pl_children WHERE plan_id <> ? AND sid = ?", (plan, key)) if r["at"] is not None]
+    lo = start if any(t < start for t in others) else None
+    later = [t for t in others if t > start]
+    return lo, (min(later) if later else None)

@@ -105,6 +105,56 @@ class LaneCostTest(unittest.TestCase):
         self.assertIsNotNone(lanecost.use(self.port, 7, "kid"))
         self.assertIsNone(lanecost.use(self.port, 8, "kid"))
 
+    def add_card_at(self, plan, name, sid, at):
+        """A card of a plan under lane key sid, opened at time at."""
+        add = ("INSERT INTO pl_children (uid, plan_id, name, unit, state, round, sid, model, goal, ac, at) "
+               "VALUES (?, ?, ?, 'home', 'running', 0, ?, '', '', '[]', ?)")
+        self.port.write(lambda con, rec: con.execute(add, (f"{plan}-{name}-{at}", plan, name, sid, at)))
+
+    def add_row(self, sid, message, tokens, at):
+        """An output row and a tool call of a lane key at time at."""
+        add = ("INSERT INTO pl_usage (sid, message_id, token_type, tokens, model, file, turn, at) "
+               "VALUES (?, ?, 'output', ?, 'claude-sonnet-5-5', 'kid', 1, ?)")
+        call = ("INSERT INTO act_tool_calls (sid, agent, tool, service, at, plan_id, uid) "
+                "VALUES (?, '', 'Read', '', ?, 0, '')")
+
+        def both(con, rec):
+            con.execute(add, (sid, message, tokens, at))
+            con.execute(call, (sid, at))
+        self.port.write(both)
+
+    def test_p271_lanecostplan_ac1_two_plans_of_one_lane_name_count_only_their_own(self):
+        """p271.lanecostplan.ac1: plans 7 and 8 both ran lane s1~kid; each gets only its own window's tokens and
+        calls."""
+        self.add_card_at(7, "kid", "s1~kid", 100)
+        self.add_row("s1~kid", "m1", 5, 110)
+        self.add_row("s1~kid", "m2", 6, 120)
+        self.add_card_at(8, "kid", "s1~kid", 200)
+        self.add_row("s1~kid", "m3", 40, 210)
+        first = lanecost.use(self.port, 7, "kid")
+        second = lanecost.use(self.port, 8, "kid")
+        self.assertEqual(first["tokens"]["claude-sonnet-5-5"]["output"], 11)
+        self.assertEqual(first["toolCalls"], 2)
+        self.assertEqual(second["tokens"]["claude-sonnet-5-5"]["output"], 40)
+        self.assertEqual(second["toolCalls"], 1)
+
+    def test_p271_lanecostplan_ac2_a_lane_key_opened_once_counts_all_its_rows(self):
+        """p271.lanecostplan.ac2: a key opened by one plan counts all its rows, even ones before its opening."""
+        self.add_card_at(7, "kid", "s1~kid", 100)
+        self.add_row("s1~kid", "m1", 5, 50)
+        self.add_row("s1~kid", "m2", 6, 500)
+        got = lanecost.use(self.port, 7, "kid")
+        self.assertEqual(got["tokens"]["claude-sonnet-5-5"]["output"], 11)
+        self.assertEqual(got["toolCalls"], 2)
+
+    def test_p271_lanecostplan_ac3_a_plan_with_no_row_in_its_window_gets_none(self):
+        """p271.lanecostplan.ac3: plan 7's window holds no row (the rows are plan 8's), so it gets None."""
+        self.add_card_at(7, "kid", "s1~kid", 100)
+        self.add_card_at(8, "kid", "s1~kid", 200)
+        self.add_row("s1~kid", "m3", 40, 210)
+        self.assertIsNone(lanecost.use(self.port, 7, "kid"))
+        self.assertIsNotNone(lanecost.use(self.port, 8, "kid"))
+
 
 if __name__ == "__main__":
     unittest.main()
