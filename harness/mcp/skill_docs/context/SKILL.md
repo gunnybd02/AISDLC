@@ -63,9 +63,11 @@ the plan's root, else the server's folder).
 | `run("context", "sync", {"path": "<folder>", "repo": "<clone folder>"})` | brings the map up to a commit (`commit`, else HEAD) from its last checkpoint: renamed paths move, new code files get a draft feature, a `does` still equal to the old docstring follows the new one; `behaviours` given (`{id, what, why, tests}`) are drafted into the ac of the features their tests import; `registry: true` also fills each empty ac from the repository's registry (`.claude/project/behaviors.json` at the commit) and from the plans' behaviours in the ledger (the latest entry of each, active, with its tests files at the commit), by a strict rule: an active behaviour goes only onto a feature whose code file one of its tests is named after and imports (or read, by the fast runner's map); the answer counts the behaviours of each source; adds a `checkpoints.csv` row; names the touched features with no ac; each list of the answer stops at 20 names, then `(+N more)` |
 | `run("context", "note", {"name": "...", "why": "...", "ac": ["..."]})` | sets one feature's why and ac (an ac list replaces the old one) and answers the old ones: the way to write the meaning layer, since the folder is outside the repository and a hand edit is refused |
 
-The code layer reads Python imports at any depth, test files named after a file, and the test map the fast runner
-keeps (what each test module read). Code loaded by name is not seen by imports: the full suite before the pull
-request, and CI, still run everything.
+The code layer reads Python imports at any depth, test files named after a file, and the fast map: what each test
+module read, kept in the clone's own folder (never its work tree) by every full verify and by the fast runner. Code a
+test reaches by name, not by import, is found there once a full verify has run. The full suite before the pull
+request, and CI, still run everything; a test module that moves the repository's branch or HEAD fails, named, and a
+switched branch is put back.
 
 ## Children
 A card of an orchestra plan may name `features` (at most 8). Spawn gives the child both layers of each in its brief,
