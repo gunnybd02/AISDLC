@@ -79,7 +79,10 @@ Commit each step on that branch, push it yourself, open its pull request, and me
 `run("plan", "merge", {"pr"})`.
 When every lane is merged or forgotten and your own files are committed: `run("orchestra", "close", {})`. It waits
 for no lane copy (a lane's rows are in your ledger), archives no lane, ends a forgotten lane's card plan abandoned and
-removes the lanes' clones. Then the plan-close copy, as for any plan.
+removes the lanes' clones. It also removes a folder `p<plan>-<name>` left in the lanes folder by an older closed
+plan when that clone is clean and pushed; one with a change, an unpushed commit or no upstream is kept and named,
+and a folder of an open plan, or of a plan the ledger has not closed, is not touched. Then the plan-close copy, as
+for any plan.
 
 ## Cost
 A lane's tokens are read from its own transcript (beside this session's, under `subagents/`) into its own rows, and
