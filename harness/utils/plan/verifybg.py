@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -20,6 +21,9 @@ from harness.utils.shapes import ApprovedPlan, PlanStore
 
 WAIT = 15  # seconds a call waits for its run: a few calls in a row stay inside the MCP door's 60 seconds
 POLL = 0.5
+MAX_FAILS = 10  # the FAIL:/ERROR: lines a red answer names
+FAIL_LINE = re.compile(r"^(FAIL|ERROR): ")
+ERROR_LINE = re.compile(r"^[\w.]*(Error|Exception)\b")
 CLI = Path(__file__).resolve().parents[2] / "entry" / "cli.py"  # the CLI of this code (a release, or the work tree)
 RUNS: dict[str, subprocess.Popen] = {}  # the runs this process started, by plan id: polled, so none is left a zombie
 State = dict[str, Any]  # {pid, started, files, log, sid}
@@ -115,10 +119,35 @@ def result(port: PlanStore, plan: ApprovedPlan, files: dict[str, Optional[str]])
     return bool(receipt["ok"]) if receipt and receipt.get("files") == files else None
 
 
+def failing(state: State) -> list[str]:
+    """The FAIL: and ERROR: lines of a run's log (at most MAX_FAILS), each with the first error line after it."""
+    try:
+        lines = Path(state["log"]).read_text(encoding="utf-8", errors="replace").splitlines()
+    except (OSError, KeyError):
+        return []
+    found: list[str] = []
+    count = 0
+    for i, line in enumerate(lines):
+        if not FAIL_LINE.match(line):
+            continue
+        if count >= MAX_FAILS:
+            break
+        count += 1
+        found.append(line.strip())
+        for after in lines[i + 1:]:
+            if FAIL_LINE.match(after):
+                break
+            if ERROR_LINE.match(after):
+                found.append("    " + after.strip())
+                break
+    return found
+
+
 def said(ok: bool, plan_id: str, state: State) -> str:
-    """The answer of a run that ended with its receipt, in the words of the waiting door."""
+    """The answer of a run that ended with its receipt, in the words of the waiting door: red names the failing
+    tests (FAIL:/ERROR: lines with their first error line), then the log's last lines."""
     return f"verify passed for plan {plan_id}." if ok else "\n".join([f"verify failed for plan {plan_id}.",
-                                                                       *tail(state)])
+                                                                       *failing(state), *tail(state)])
 
 
 def answer(port: PlanStore, plan_id: str, sid: str, full: bool = False, words: Optional[list[str]] = None,
