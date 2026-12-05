@@ -109,6 +109,42 @@ class BackgroundTest(unittest.TestCase):
         self.assertTrue(text.startswith("verify failed for plan pd-1."))
         self.assertIn("the last line of the run", text)
 
+    def red_text(self, log: str) -> str:
+        """The red answer of a run whose log is the given text."""
+        port = FakePort(tree(self, {}))
+        run = starter(0.1, ok=False)
+
+        def with_log(*args, **kw):
+            state = run(*args, **kw)
+            Path(state["log"]).write_text(log, encoding="utf-8")
+            return state
+        verifybg.answer(port, "pd-1", "s1", wait=0.1, starter=with_log, files_of=lambda plan: dict(FILES))
+        finish()
+        return verifybg.answer(port, "pd-1", "s1", wait=0.1, starter=starter(9), files_of=lambda plan: dict(FILES))
+
+    def test_p262_redverify_ac1_fail_and_error_lines_are_answered_with_first_error_line(self):
+        """AC1: a red log's FAIL: and ERROR: lines are answered (at most 10), each with its first error line."""
+        log = ("=" * 20 + "\nFAIL: test_a (m.C)\n" + "-" * 20 + "\nTraceback (most recent call last):\n"
+               "  File x\nAssertionError: 1 != 2\n\nERROR: test_b (m.C)\nTraceback\nKeyError: 'k'\n")
+        text = self.red_text(log)
+        self.assertIn("FAIL: test_a (m.C)\n    AssertionError: 1 != 2", text)
+        self.assertIn("ERROR: test_b (m.C)\n    KeyError: 'k'", text)
+        many = "".join(f"FAIL: test_{n} (m.C)\nValueError: v{n}\n" for n in range(15)) + "Ran 15 tests\n" * 5
+        text = self.red_text(many)
+        self.assertEqual(text.count("FAIL: test_"), 10)
+        self.assertNotIn("test_10", text)
+
+    def test_p262_redverify_ac2_red_without_fail_lines_answers_last_lines(self):
+        """AC2: a red run with no FAIL:/ERROR: line answers the log's last lines."""
+        text = self.red_text("boom\nthe real last line\n")
+        self.assertTrue(text.startswith("verify failed for plan pd-1."))
+        self.assertEqual(text.splitlines()[1:], ["boom", "the real last line"])
+
+    def test_p262_redverify_ac3_green_answers_passed_alone(self):
+        """AC3: a green run answers 'verify passed for plan <id>.' alone."""
+        text = self.ask(starter(0.1), wait=10)
+        self.assertEqual(text, "verify passed for plan pd-1.")
+
 
 if __name__ == "__main__":
     unittest.main()
