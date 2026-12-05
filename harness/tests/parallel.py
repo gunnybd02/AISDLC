@@ -63,6 +63,22 @@ def fast():
     return module
 
 
+def default_map(top: Path) -> Optional[str]:
+    """The map verify keeps for top: in the clone's own folder; None when top is in no repository (the map would land
+    in the work tree).
+
+    Args:
+        top: the top folder.
+
+    Returns:
+        The map path, or None.
+    """
+    fast()  # puts this repository on the import path
+    from harness.utils.plan.verify import map_path
+    path = Path(map_path(top))
+    return None if path.parent.resolve() == top.resolve() else str(path)
+
+
 def run_one(name: str) -> dict[str, Any]:
     """Run one test module and say how it went.
 
@@ -122,7 +138,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--top", default=str(TOP))
     parser.add_argument("--start", default=str(START))
-    parser.add_argument("--map", default=None, help="the fast map to keep (default: <top>/.fast-map.json)")
+    parser.add_argument("--map", default=None, help="the fast map to keep (default: verify.map_path(top), in the clone's own folder)")
     args = parser.parse_args(argv)
     top, start = Path(args.top).resolve(), Path(args.start).resolve()
     sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != START]  # the tests folder is no top package
@@ -136,7 +152,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             results.append(result)
             if not result["ok"]:  # a failing module is shown whole, as unittest shows it
                 print(f"=== {result['name']} ===\n{result['output']}", flush=True)
-    fast().keep(Path(args.map) if args.map else top / ".fast-map.json", names, results)
+    map_path = args.map or default_map(top)
+    if map_path:
+        fast().keep(Path(map_path), names, results)
     text, ok = summary(results, time.monotonic() - began, jobs)
     print(text, flush=True)
     return 0 if ok else 1

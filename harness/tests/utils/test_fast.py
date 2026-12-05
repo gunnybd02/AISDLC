@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 
 from harness.tests import tree
-from harness.tests.e2e import run
+from harness.tests.e2e import git_repo, run
+from harness.utils.plan.verify import map_path
 from harness.utils.plan.fast import RECORDER, keep, may_read_tree, pick, relative, source_of, summary
 
 RUNNER = Path(__file__).resolve().parents[1] / "parallel.py"
@@ -66,6 +67,22 @@ class FastTest(unittest.TestCase):
         self.assertIn("fakepkg/tests/data.txt", modules["fakepkg.tests.test_a"]["reads"])
         self.assertNotIn("fakepkg/tests/data.txt", modules["fakepkg.tests.test_b"]["reads"])
         self.assertIs(modules["fakepkg.tests.test_a"]["process"], False)
+
+    def test_ac1_a_plain_run_keeps_the_map_in_the_clone_folder_not_the_work_tree(self):
+        """p271.parallelmap.ac1: with no --map the map is at verify.map_path(top); the work tree gets no file."""
+        top = git_repo(self, {"fakepkg/__init__.py": "", "fakepkg/tests/__init__.py": "",
+                              "fakepkg/tests/test_b.py": PLAIN})
+        before = sorted(p.name for p in top.iterdir())
+        code, out, err = run(RUNNER, "", ["--top", str(top), "--start", str(top / "fakepkg" / "tests"), "-j", "1"])
+        self.assertEqual(code, 0, out + err)
+        kept = Path(map_path(top))
+        self.assertNotEqual(kept.parent, top)
+        self.assertIn("fakepkg.tests.test_b", json.loads(kept.read_text())["modules"])
+        self.assertEqual(sorted(p.name for p in top.iterdir()), before)
+        plain = self.fake({"test_b.py": PLAIN})  # in no repository: no map at all
+        code, out, err = run(RUNNER, "", ["--top", str(plain), "--start", str(plain / "fakepkg" / "tests")])
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual([p.name for p in plain.iterdir()], ["fakepkg"])
 
     def test_ac2_old_entries_stay_and_run_modules_get_new_reads(self):
         """p271.parallelmap.ac2: a module not run keeps its entry; a module run again gets its new reads."""
