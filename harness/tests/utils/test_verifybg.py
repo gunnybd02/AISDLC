@@ -145,6 +145,24 @@ class BackgroundTest(unittest.TestCase):
         text = self.ask(starter(0.1), wait=10)
         self.assertEqual(text, "verify passed for plan pd-1.")
 
+    def test_p271_verifyone_ac1_verifybg_uses_verifys_patterns_and_keeps_no_copy(self):
+        """AC1: verifybg uses verify's FAIL_LINE and ERROR_LINE and keeps no copy of them."""
+        from harness.utils.plan import verify
+        self.assertIs(verifybg.FAIL_LINE, verify.FAIL_LINE)
+        self.assertIs(verifybg.ERROR_LINE, verify.ERROR_LINE)
+        self.assertIs(verifybg.MAX_FAILS, verify.MAX_FAILS)
+        self.assertNotIn("re.compile", Path(verifybg.__file__).read_text(encoding="utf-8"))
+
+    def test_p271_verifyone_ac2_red_names_no_line_twice(self):
+        """AC2: a red answer whose named failures are also in the log's last lines gives each line once."""
+        text = self.red_text("FAIL: test_a (m.C)\nAssertionError: 1 != 2\n")
+        self.assertEqual(text.splitlines(), ["verify failed for plan pd-1.", "FAIL: test_a (m.C)",
+                                             "    AssertionError: 1 != 2"])
+
+    def test_p271_verifyone_ac3_green_answers_passed_alone(self):
+        """AC3: a green answer stays 'verify passed for plan <id>.' alone."""
+        self.assertEqual(self.ask(starter(0.1), wait=10), "verify passed for plan pd-1.")
+
 
 if __name__ == "__main__":
     unittest.main()
