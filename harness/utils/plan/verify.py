@@ -4,6 +4,7 @@ run is no pass."""
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -21,6 +22,10 @@ from harness.utils.shapes import ApprovedPlan, PlanStore
 VERIFY_TIMEOUT = 600
 MAX_TIMEOUT = 3600
 MAIN = "main"  # the base the branch's changed files are read against
+LAST = 25  # the last lines of a run kept
+MAX_FAILS = 10  # the failed tests a run keeps from the whole output
+FAIL_LINE = re.compile(r"^(FAIL|ERROR): ")
+ERROR_LINE = re.compile(r"^[\w.]*(Error|Exception)\b")
 FAST = str(Path(__file__).with_name("fast.py"))  # the runner a plain unittest discover goes through
 FAST_MAP = "fast_map.json"  # {changed path: [test modules]} in a folder that is in no clone; none: a change the map cannot place runs all
 CLONE_MAP = "harness-fast-map.json"  # the same map, kept in the git folder of a clone (never in its work tree)
@@ -44,6 +49,25 @@ def changed_files(root: str | Path, base: str) -> Optional[list[str]]:
     except GitError:
         return None
     return sorted({p for p in diff + new if p})
+
+
+def kept_lines(out: str) -> list[str]:
+    """The lines a run keeps of its output: each FAIL: or ERROR: line of the whole output (at most MAX_FAILS), each
+    with the first error line after it, then the last LAST lines not kept already. A run with many failures names them
+    all this way, not only the ones that fit in its last lines."""
+    lines = out.strip().splitlines()
+    found: list[str] = []
+    for i, line in enumerate(lines):
+        if len([f for f in found if FAIL_LINE.match(f)]) >= MAX_FAILS:
+            break
+        if not FAIL_LINE.match(line):
+            continue
+        found.append(line)
+        error = next((a for a in lines[i + 1:] if FAIL_LINE.match(a) or ERROR_LINE.match(a)), "")
+        if error and not FAIL_LINE.match(error):
+            found.append(error)
+    seen = set(found)
+    return found + [line for line in lines[-LAST:] if line not in seen]
 
 
 def map_path(root: str | Path) -> str:
@@ -178,7 +202,7 @@ def run(port: PlanStore, plan: ApprovedPlan, command: Sequence[str], timeout: fl
             code, out = 124, f"the run passed its timeout of {timeout} s"
         except OSError as e:
             code, out = 127, f"the command cannot start: {e}"
-        tail = out.strip().splitlines()[-25:]
+        tail = kept_lines(out)
         moved = sorted(p for p, b in blobs(plan).items() if files.get(p) != b)
     if moved and code == 0:  # the receipt is for what the tests saw: a file that changed under them is no pass
         tail.append(f"a file changed while the tests ran: {', '.join(moved)}")
