@@ -1,5 +1,6 @@
 """The life of a lane (plan 196, utils/orchestra/lanelife.py): the order words and the folder of a lane; a stop to a
 lane that ended sends no message (plan 199)."""
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -78,6 +79,87 @@ class LaneForgetTest(review_tests.Scenario):
         self.assertIn("no message is sent", said)  # its stop: a lane taken as ended
         for word in ("spawn", "stays until the user agrees to archive"):
             self.assertNotIn(word, said)
+
+
+class LaneSweepTest(unittest.TestCase):
+    """The close removes lane folders of older closed plans (plan 276)."""
+
+    def setUp(self):
+        self.port = LedgerPort(copy_tree(self))
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.lanes = self.root / "lanes"
+        self.lanes.mkdir()
+        self.origin = self.root / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True)
+        seed = self.root / "seed"
+        self.run_git(self.root, "clone", "-q", str(self.origin), str(seed))
+        (seed / "a.txt").write_text("a")
+        self.run_git(seed, "add", ".")
+        self.run_git(seed, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x")
+        self.run_git(seed, "push", "-q", "origin", "HEAD:main")
+
+    def run_git(self, folder, *words):
+        subprocess.run(["git", "-C", str(folder), *words], check=True, capture_output=True)
+
+    def clone(self, name):
+        folder = self.lanes / name
+        self.run_git(self.root, "clone", "-q", str(self.origin), str(folder))
+        return folder
+
+    def closed(self, *numbers):
+        """Closure rows (pl_plan_closures) for these plan numbers."""
+        def change(con, rec):
+            for n in numbers:
+                con.execute("INSERT INTO pl_plan_closures (uid, sid, plan_id, plan_no, choice, at) "
+                            "VALUES (?, 's', ?, ?, 'delivered', 1)", (f"u{n}", f"pd-{n}", n))
+        self.port.write(change)
+
+    def ticket(self):
+        mine = self.lanes / "p9-mine"
+        return {"plan": {"id": 9}, "rootId": 9, "crew": {"mine": {"sid": "x", "lane": {"folder": str(mine)}}}}
+
+    def test_p276_lanesweep_ac1_close_removes_a_clean_pushed_clone_of_an_older_plan(self):
+        """p276.lanesweep.ac1: close removes a lanes-folder clone of an older closed plan with no change and nothing
+        unpushed."""
+        old = self.clone("p3-old")
+        self.closed(3)
+        said = lanelife.finish(self.port, self.ticket())
+        self.assertFalse(old.exists())
+        self.assertTrue(any("p3-old" in line and "removed" in line for line in said))
+
+    def test_p276_lanesweep_ac2_a_changed_unpushed_or_no_upstream_clone_is_kept_with_why(self):
+        """p276.lanesweep.ac2: a clone with a change, an unpushed commit or no upstream is kept, and close names it
+        with why."""
+        dirty = self.clone("p3-dirty")
+        (dirty / "a.txt").write_text("b")
+        ahead = self.clone("p4-ahead")
+        (ahead / "b.txt").write_text("b")
+        self.run_git(ahead, "add", ".")
+        self.run_git(ahead, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "y")
+        loose = self.clone("p5-loose")
+        self.run_git(loose, "checkout", "-q", "-b", "nowhere")
+        self.closed(3, 4, 5)
+        said = "\n".join(lanelife.finish(self.port, self.ticket()))
+        for folder, why in ((dirty, "a change"), (ahead, "not pushed"), (loose, "no upstream")):
+            with self.subTest(folder=folder.name):
+                self.assertTrue(folder.exists())
+                self.assertRegex(said, f"{folder.name}.*kept: .*{why}")
+
+    def test_p276_lanesweep_ac3_an_open_plan_or_oddly_named_folder_is_untouched(self):
+        """p276.lanesweep.ac3: a folder of a plan still open, or not named p<plan>-<name>, is kept untouched."""
+        open_plan = self.clone("p7-live")
+        odd = self.clone("scratch")
+        unknown = self.clone("p8-unknown")  # a clean pushed clone of a plan with no closure row
+        self.closed(7)
+        self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank("s7"), "state": tickets.OPEN,
+                                                            "phase": "execute", "rootId": 7,
+                                                            "plan": {"id": 7, "type": tickets.APPROVED_PLAN}}))
+        self.assertIn(7, lanelife.open_numbers(self.port))
+        said = lanelife.finish(self.port, self.ticket())
+        self.assertTrue(open_plan.exists() and odd.exists() and unknown.exists())
+        self.assertFalse(any(w in line for line in said for w in ("p7-live", "scratch", "p8-unknown")))
 
 
 if __name__ == "__main__":
