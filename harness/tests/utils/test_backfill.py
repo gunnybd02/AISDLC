@@ -69,10 +69,11 @@ class BackfillTest(unittest.TestCase):
     def rmap(self):
         return semantic.repo_map(str(self.context), URL)
 
-    def run_fill(self, sha):
+    def run_fill(self, sha, ledger=None, counts=False):
         rmap = self.rmap()
         sync.sync(rmap, str(self.clone), URL, "t", None, sha)
-        return backfill.fill(rmap, str(self.clone), URL, sha, "t")
+        got = backfill.fill(rmap, str(self.clone), URL, sha, "t", ledger)
+        return got if counts else got[:2]
 
     def ac(self, name):
         return semantic.listed(semantic.feature(self.rmap(), name)["ac"])
@@ -109,6 +110,44 @@ class BackfillTest(unittest.TestCase):
         self.assertEqual(self.ac("steps"), [])
         later = self.commit()
         self.assertEqual(self.run_fill(later)[0], ["src/plan.steps <- s1.steps"])
+
+    def test_p262_ledgerfill_ac1_registry_true_drafts_an_active_ledger_behaviour_onto_its_feature(self):
+        """AC1: an active ledger behaviour whose test is named after the feature's file and imports it is drafted,
+        with no registry file at the commit."""
+        sha = self.commit()
+        ledger = {"p1.steps": {"what": "a step ends", "tests": ["tests/test_steps.py#test_a"], "status": "active"}}
+        lines, said, counts = self.run_fill(sha, ledger, True)
+        self.assertEqual(lines, ["src/plan.steps <- p1.steps"])
+        self.assertEqual(counts, {"file": 0, "ledger": 1})
+        self.assertIn("no registry", said)
+        self.assertEqual(self.ac("steps"), ["a step ends [from p1.steps]"])
+
+    def test_p262_ledgerfill_ac2_a_retired_skipped_or_missing_test_behaviour_is_drafted_nowhere(self):
+        """AC2: a ledger behaviour retired or skipped, or whose tests are not files at the commit, is drafted
+        nowhere."""
+        sha = self.commit()
+        ok = ["tests/test_steps.py"]
+        ledger = {"p1.a": {"what": "a", "tests": ok, "status": "retired"},
+                  "p1.b": {"what": "b", "tests": ok, "status": "skipped"},
+                  "p1.c": {"what": "c", "tests": ["tests/test_steps.py", "tests/test_gone.py"], "status": "active"}}
+        lines, _, counts = self.run_fill(sha, ledger, True)
+        self.assertEqual((lines, counts["ledger"]), ([], 0))
+        self.assertEqual(self.ac("steps"), [])
+
+    def test_p262_ledgerfill_ac3_an_id_in_the_file_and_the_ledger_is_drafted_once(self):
+        """AC3: an id in both the registry file and the ledger is drafted once, from the file."""
+        sha = self.commit(registry(**{"s1.steps": b("from file", ["tests/test_steps.py"])}))
+        ledger = {"s1.steps": {"what": "from ledger", "tests": ["tests/test_steps.py"], "status": "active"}}
+        lines, _, counts = self.run_fill(sha, ledger, True)
+        self.assertEqual(lines, ["src/plan.steps <- s1.steps"])
+        self.assertEqual(counts, {"file": 1, "ledger": 0})
+        self.assertEqual(self.ac("steps"), ["from file [from s1.steps]"])
+
+    def test_p262_ledgerfill_ac4_the_counts_say_how_many_came_from_each_source(self):
+        """AC4: fill answers the behaviours taken from the file and from the ledger."""
+        sha = self.commit(registry(**{"s1.steps": b("from file", ["tests/test_steps.py"])}))
+        ledger = {"p1.ship": {"what": "ships", "tests": ["tests/test_ship.py"], "status": "active"}}
+        self.assertEqual(self.run_fill(sha, ledger, True)[2], {"file": 1, "ledger": 1})
 
     def test_p256_backfill_ac4_a_list_is_cut_at_twenty_names_then_says_how_many_more(self):
         """AC4: at most 20 lines are named, then '(+N more)'."""

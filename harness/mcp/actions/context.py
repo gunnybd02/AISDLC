@@ -12,7 +12,7 @@ from typing import Any
 from harness.utils.context import backfill, semantic, situation, sketch, sync
 from harness.utils.context.layers import code_lines, full_name, meaning, some
 from harness.utils.contracts import ActionContext, ActionError, McpAction, READ, WRITE
-from harness.utils.plan import home
+from harness.utils.plan import grants, home
 from harness.utils.plan.verify import MAIN, changed_files
 
 ACTIONS = [("context.now", "Now"), ("context.where", "Where"), ("context.map", "Map"), ("context.feature", "Feature"),
@@ -33,6 +33,16 @@ def target(ctx: ActionContext, args: dict[str, Any]) -> tuple[str, str]:
     ticket = ctx.ports["plans"].ticket(sid) if sid else None
     root = ((ticket or {}).get("plan") or {}).get("root") or os.getcwd()
     return home.origin_of(root), root
+
+
+def ledger_behaviours(ctx: ActionContext) -> dict[str, Any]:
+    """{id: behaviour} replayed from the ledger's pl_behaviors rows in the order written (the latest entry per id);
+    {} when the plans port reads no rows."""
+    rows = getattr(ctx.ports["plans"], "rows", None)
+    if rows is None:
+        return {}
+    got = rows("SELECT op, id, entry FROM pl_behaviors ORDER BY rowid", [])
+    return grants.replay([(r["op"], r["id"], r["entry"]) for r in got])
 
 
 def mapped(ctx: ActionContext, args: dict[str, Any]) -> tuple[dict[str, Any], str, str]:
@@ -171,7 +181,8 @@ class Sync(McpAction):
         try:
             done = sync.sync(rmap, clone, url, by, [b for b in args.get("behaviours") or [] if isinstance(b, dict)],
                              str(args.get("commit") or "HEAD"))
-            drafted, said = backfill.fill(rmap, clone, url, done["commit"], by) if args.get("registry") else ([], "")
+            drafted, said, counts = (backfill.fill(rmap, clone, url, done["commit"], by, ledger_behaviours(ctx))
+                                     if args.get("registry") else ([], "", None))
         except semantic.ContextError as e:
             raise ActionError(str(e)) from None
         out = [f"Synced {done['file']} from {(done['since'] or 'the start')[:12]} to {done['commit'][:12]}: "
@@ -183,6 +194,7 @@ class Sync(McpAction):
         out += backfill.capped([f'  no ac yet: {n}: run("context", "note", {{"name": "{n}", "why": "...", "ac": ["..."]}})'
                                 for n in done["uncovered"] if n not in got])
         out += [f"  registry: {said}"] if said else []
+        out += [f"  behaviours: {counts['file']} from the registry file, {counts['ledger']} from the ledger"] if counts else []
         return "\n".join(out)
 
 
