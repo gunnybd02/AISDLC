@@ -216,6 +216,42 @@ class ContextActionTest(unittest.TestCase):
         with self.assertRaises(ActionError):
             Note().run(ctx, {"name": "billing", **sync_args})
 
+    def _noted(self):
+        ctx, context, clone = self.layered()
+        args = {"path": str(context), "repo": str(clone), "name": "plan.step_done"}
+        return ctx, args
+
+    def test_p278_noteclear_ac1_clear_why_empties_why_and_keeps_ac(self):
+        """AC1: clear [why] empties the why and keeps the ac."""
+        ctx, args = self._noted()
+        Note().run(ctx, {**args, "clear": ["why"]})
+        said = Note().run(ctx, args)
+        self.assertIn("  old why: (none)", said)
+        self.assertIn("  old ac: a step with no test is refused", said)
+
+    def test_p278_noteclear_ac2_clear_ac_empties_or_is_replaced_by_given_ac(self):
+        """AC2: clear [ac] alone empties the rules; with ac given the new list replaces the old."""
+        ctx, args = self._noted()
+        Note().run(ctx, {**args, "clear": ["ac"]})
+        self.assertIn("  old ac: (none)", Note().run(ctx, args))
+        Note().run(ctx, {**args, "ac": ["one", "two"], "clear": ["ac"]})
+        self.assertIn("  old ac: one; two", Note().run(ctx, args))
+
+    def test_p278_noteclear_ac3_no_clear_keeps_the_old_ones(self):
+        """AC3: with no clear an empty why or ac changes nothing."""
+        ctx, args = self._noted()
+        Note().run(ctx, {**args, "why": "", "ac": []})
+        said = Note().run(ctx, args)
+        self.assertIn("  old why: every step is proven before it is kept", said)
+        self.assertIn("  old ac: a step with no test is refused", said)
+
+    def test_p278_noteclear_ac4_clear_of_anything_else_is_refused(self):
+        """AC4: a clear naming anything but why or ac is refused, naming the two."""
+        ctx, args = self._noted()
+        with self.assertRaises(ActionError) as caught:
+            Note().run(ctx, {**args, "clear": ["does"]})
+        self.assertIn("why or ac", str(caught.exception))
+
     def test_p256_backfill_sync_answer_lists_at_most_twenty_names_of_each_kind_and_reports_the_registry(self):
         """AC4: sync names at most 20 drafted features, then '(+N more)'; with registry true and none in the clone
         it says so."""

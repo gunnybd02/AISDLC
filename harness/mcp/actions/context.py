@@ -202,9 +202,10 @@ class Note(McpAction):
     """context.note: write a feature's why and ac."""
     block, name, effect = "context", "note", WRITE
     summary = ("Set a feature's why (what it is for) and ac (the rules it keeps) in the repository's map; answers the "
-               "old ones; a name the map does not hold is refused")
+               "old ones; clear [why, ac] empties those first; a name the map does not hold is refused")
     args_schema = {"type": "object", "properties": {"name": {"type": "string"}, "why": {"type": "string"},
                                                     "ac": {"type": "array", "items": {"type": "string"}},
+                                                    "clear": {"type": "array", "items": {"type": "string"}},
                                                     "path": PATH, "repo": REPO}, "required": ["name"]}
     needs = ("plans", "session")
 
@@ -213,7 +214,8 @@ class Note(McpAction):
         rmap, _, _ = mapped(ctx, args)
         ac = [str(a) for a in args.get("ac") or []]
         try:
-            was_why, was_ac = semantic.note(rmap, str(args["name"]), str(args.get("why") or ""), ac)
+            was_why, was_ac = semantic.note(rmap, str(args["name"]), str(args.get("why") or ""), ac,
+                                            [str(c) for c in args.get("clear") or []])
         except semantic.ContextError as e:
             raise ActionError(str(e)) from None
         return "\n".join([f"Noted {args['name']} in {rmap['file']}.", f"  old why: {was_why or '(none)'}",
