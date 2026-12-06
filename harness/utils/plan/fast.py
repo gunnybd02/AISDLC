@@ -143,8 +143,29 @@ def git_out(top: Path, *words: str) -> tuple[int, str]:
     return p.returncode, (p.stdout if p.returncode == 0 else p.stderr or p.stdout).strip()
 
 
+class State(tuple):
+    """(branch, head) as a plain pair, which also carries the local branches ({name: tip}) seen at the same time."""
+
+    branches: Optional[dict[str, str]] = None
+
+
+def local_branches(top: Path) -> Optional[dict[str, str]]:
+    """The local branches of the repository at top.
+
+    Args:
+        top: the top folder.
+
+    Returns:
+        {branch name: tip commit}, or None when git cannot say.
+    """
+    code, out = git_out(top, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads")
+    if code:
+        return None
+    return {line.rsplit(" ", 1)[0]: line.rsplit(" ", 1)[1] for line in out.splitlines() if " " in line}
+
+
 def top_state(top: Path) -> Optional[tuple[Optional[str], str]]:
-    """Where the repository at top stands: its branch (None when detached) and HEAD.
+    """Where the repository at top stands: its branch (None when detached) and HEAD (and its local branches).
 
     Args:
         top: the top folder.
@@ -158,7 +179,11 @@ def top_state(top: Path) -> Optional[tuple[Optional[str], str]]:
             return None
         code, head = git_out(top, "rev-parse", "HEAD")
         _, branch = git_out(top, "symbolic-ref", "--short", "-q", "HEAD")
-        return None if code else (branch or None, head)
+        if code:
+            return None
+        state = State((branch or None, head))
+        state.branches = local_branches(top)
+        return state
     except OSError:
         return None
 
@@ -176,8 +201,10 @@ def guard(top: Path, before: Optional[tuple[Optional[str], str]]) -> str:
     if before is None:
         return ""
     after = top_state(top)
-    if after is None or after == before:
+    if after is None:
         return ""
+    if after == before:
+        return new_branches(top, before, after)
 
     def name(s: tuple[Optional[str], str]) -> str:
         return f"{s[0] or 'detached'} @ {s[1][:12]}"
@@ -187,7 +214,36 @@ def guard(top: Path, before: Optional[tuple[Optional[str], str]]) -> str:
         words = ("switch", before[0]) if before[0] else ("switch", "--detach", before[1])
         code, out = git_out(top, *words)
         note += "; put back with git switch" if not code else f"; git switch back failed: {out}"
-    return note
+    return note + new_branches(top, before, top_state(top) or after)
+
+
+def new_branches(top: Path, before: Any, after: Any) -> str:
+    """Fail a module that left a new local branch: delete one whose tip an older branch holds, keep and name the rest.
+
+    Args:
+        top: the top folder.
+        before: the state before the module (its branches are the older ones).
+        after: the state after the module.
+
+    Returns:
+        "" when no branch is new, else the lines naming each new branch and what became of it.
+    """
+    old, now = getattr(before, "branches", None), getattr(after, "branches", None)
+    if old is None or now is None:
+        return ""
+    lines = []
+    for name in sorted(set(now) - set(old)):
+        holder = next((o for o in old if o in now and not git_out(top, "merge-base", "--is-ancestor", now[name], now[o])[0]),
+                      None)
+        if holder is None:
+            lines.append(f"a new branch {name} holds a commit no older branch holds: kept")
+        elif name == after[0]:
+            lines.append(f"a new branch {name} is checked out, so it was not deleted")
+        else:
+            code, out = git_out(top, "branch", "-D", name)
+            lines.append(f"a new branch {name} (tip held by {holder}) was deleted" if not code
+                         else f"a new branch {name} could not be deleted: {out}")
+    return "".join(f"\n{line}" for line in lines)
 
 
 def run_one(name: str, top: str) -> dict[str, Any]:
