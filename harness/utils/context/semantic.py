@@ -113,7 +113,8 @@ def save(rmap: dict[str, Any]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def note(rmap: dict[str, Any], name: str, why: str, ac: list[str]) -> tuple[str, list[str]]:
+def note(rmap: dict[str, Any], name: str, why: str, ac: list[str],
+         clear: list[str] | None = None) -> tuple[str, list[str]]:
     """Set a feature's why and ac in the map and save it.
 
     Args:
@@ -126,13 +127,20 @@ def note(rmap: dict[str, Any], name: str, why: str, ac: list[str]) -> tuple[str,
         The old (why, ac).
 
     Raises:
-        ContextError: the name is no one feature of the map.
+        ContextError: the name is no one feature of the map, or clear names more than why and ac.
     """
+    clear = [str(c) for c in clear or []]
+    if any(c not in ("why", "ac") for c in clear):
+        raise ContextError(f"clear names only why or ac, not {', '.join(c for c in clear if c not in ('why', 'ac'))}")
     entry = feature(rmap, name)
     if entry is None or name in (rmap["map"].get("modules") or {}):
         raise ContextError(f"the map of {rmap['name']} has no one feature {name} (module.feature, or a short name "
                            "only one module holds): run context where first")
     old = (str(entry.get("why") or ""), listed(entry.get("ac")))
+    if "why" in clear:
+        entry["why"] = ""
+    if "ac" in clear:
+        entry["ac"] = []
     if why:
         entry["why"] = why
     if ac:
