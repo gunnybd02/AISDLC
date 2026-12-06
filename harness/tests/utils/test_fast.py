@@ -123,6 +123,10 @@ MOVER = ("import subprocess, unittest\nfrom pathlib import Path\n\nclass M(unitt
          "        top = Path(__file__).resolve().parents[2]\n"
          "        subprocess.run(['git', '-C', str(top), 'switch', '-q', '-c', 'moved'], check=True)\n")
 
+MADE = ("import subprocess, unittest\nfrom pathlib import Path\n\nclass M(unittest.TestCase):\n    def test_one(self):\n"
+        "        top = Path(__file__).resolve().parents[2]\n"
+        "        subprocess.run(['git', '-C', str(top), 'branch', 'made'], check=True)\n")
+
 
 def git(top, *words):
     return subprocess.run(["git", "-C", str(top), *words], capture_output=True, text=True, check=True).stdout.strip()
@@ -180,6 +184,33 @@ class GuardTest(unittest.TestCase):
                                               "-j", "1", *args])
             self.assertEqual(code, 0, out + err)
             self.assertNotIn("moved the repository", out)
+
+    def test_p278_guardbranch_ac1_a_new_branch_fails_naming_it(self):
+        """p278.guardbranch.ac1: a module after which a new local branch exists fails, naming the branch."""
+        top = self.repo({"fakepkg/tests/test_m.py": MADE})
+        code, out, err = run(RUNNER, "", ["--top", str(top), "--start", str(top / "fakepkg" / "tests"), "-j", "1"])
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("a new branch made", out)
+
+    def test_p278_guardbranch_ac2_a_branch_an_older_one_holds_is_deleted(self):
+        """p278.guardbranch.ac2: a new branch whose tip an older branch holds is deleted, and the failure says so."""
+        top = self.repo()
+        before = top_state(top)
+        git(top, "branch", "dup")
+        note = guard(top, before)
+        self.assertIn("a new branch dup (tip held by work) was deleted", note)
+        self.assertNotIn("dup", git(top, "branch", "--format=%(refname:short)").split())
+
+    def test_p278_guardbranch_ac3_a_branch_with_a_new_commit_is_kept_and_named(self):
+        """p278.guardbranch.ac3: a new branch with a commit no older branch holds is kept, named, and fails."""
+        top = self.repo()
+        before = top_state(top)
+        git(top, "switch", "-q", "-c", "fresh")
+        git(top, "commit", "-q", "--allow-empty", "-m", "new")
+        note = guard(top, before)
+        self.assertIn("a new branch fresh holds a commit no older branch holds: kept", note)
+        self.assertIn("fresh", git(top, "branch", "--format=%(refname:short)").split())
+        self.assertEqual(git(top, "symbolic-ref", "--short", "HEAD"), "work")
 
 
 if __name__ == "__main__":
