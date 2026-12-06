@@ -98,11 +98,34 @@ def run_one(name: str) -> dict[str, Any]:
     row = {"name": name, "run": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
            "skipped": len(result.skipped), "ok": result.wasSuccessful(),
            "seconds": round(time.monotonic() - started, 1), "output": stream.getvalue(),
-           "reads": reads, "process": process}
+           "reads": reads, "process": process, "moved": False}
     moved = fast().guard(TOP_DIR, state)  # after the record is read, so git's own process is not counted
     if moved:
-        row.update(errors=row["errors"] + 1, ok=False, output=row["output"] + "\n" + moved + "\n")
+        row.update(errors=row["errors"] + 1, ok=False, output=row["output"] + "\n" + moved + "\n", moved=True)
     return row
+
+
+def again_alone(results: list[dict[str, Any]]) -> list[str]:
+    """Run each module the guard flagged in the pool again, alone and after the pool; its alone result replaces its pool
+    result. A module that moves nothing alone is cleared (it passes if its tests pass); one that moves the repository
+    again fails, and its output names the move.
+
+    Args:
+        results: one result per module (run_one); flagged rows are replaced in place.
+
+    Returns:
+        The names of the modules cleared.
+    """
+    cleared = []
+    for i, row in enumerate(results):
+        if not row.get("moved"):
+            continue
+        alone = run_one(row["name"])
+        alone["alone"] = True
+        if not alone["moved"]:
+            cleared.append(row["name"])
+        results[i] = alone
+    return cleared
 
 
 def summary(results: list[dict[str, Any]], seconds: float, jobs: int) -> tuple[str, bool]:
@@ -158,6 +181,11 @@ def main(argv: Optional[list[str]] = None) -> int:
             results.append(result)
             if not result["ok"]:  # a failing module is shown whole, as unittest shows it
                 print(f"=== {result['name']} ===\n{result['output']}", flush=True)
+    for name in again_alone(results):
+        print(f"cleared: {name} moved the repository in the pool and moved nothing run alone", flush=True)
+    for result in results:
+        if result.get("alone") and not result["ok"]:
+            print(f"=== {result['name']} (alone) ===\n{result['output']}", flush=True)
     map_path = args.map or default_map(top)
     if map_path:
         fast().keep(Path(map_path), names, results)
