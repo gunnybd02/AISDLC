@@ -88,7 +88,8 @@ class AloneTest(unittest.TestCase):
         self.assertEqual(code, 1, out + err)
         self.assertIn("=== fakepkg.tests.test_m (alone) ===", out)
         self.assertIn("the test run moved the repository", out)
-        self.assertNotIn("cleared", out)
+        # another module may be flagged too, as it ran beside the mover: it is cleared, but the mover never is
+        self.assertNotIn("cleared: fakepkg.tests.test_m", out)
 
     def test_the_alone_result_replaces_the_pool_result_and_a_clean_run_is_as_before(self):
         """p278.guardalone.ac3: counts hold the alone run once; with no flagged module nothing is rerun or cleared."""
