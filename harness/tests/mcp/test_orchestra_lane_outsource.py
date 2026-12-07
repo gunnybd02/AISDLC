@@ -1,0 +1,72 @@
+"""orchestra.lane_outsource (mcp/actions/orchestra_lane_outsource.py): the parent runs an open lane's task on an outside
+model through an endpoint, with a key from the vault; the ledger keeps the lane's calls."""
+import unittest
+
+from harness.assemble.engine.ports import LedgerPort
+from harness.mcp.actions.orchestra_lane_outsource import LaneOutsource
+from harness.tests import tree
+from harness.tests.e2e import copy_tree
+from harness.tests.utils.test_outsource import KEY, Endpoint, answer, read_call
+from harness.utils.contracts import ActionContext, ActionError
+from harness.utils.orchestra import crew
+from harness.utils.plan import tickets
+from harness.utils.secret import vault
+
+ENV = f"# use OPENROUTER_API_KEY: aisdk\nOPENROUTER_API_KEY={KEY}\n# use OTHER_KEY: sh\nOTHER_KEY=other-value-12345\n"
+
+
+class LaneOutsourceTest(unittest.TestCase):
+    def setUp(self):
+        self.port = LedgerPort(copy_tree(self))
+        self.port.touch_session("s1")
+        vault.save(self.port.path.parent, "AISDLC", vault.parse(ENV))
+        self.folder = tree(self, {"a.txt": "hello from the lane\n"})
+        self.ctx = ActionContext({"plans": self.port, "ledger": self.port, "session": lambda: "s1"})
+        self.args = {"name": "hello", "task": "read a.txt", "model": "openai/gpt-6-luna", "project": "AISDLC",
+                     "key": "OPENROUTER_API_KEY"}
+
+    def open_lane(self, state="running"):
+        """Write the lane's crew entry into the parent's ticket, as orchestra.lane does."""
+        entry = {"sid": "s1~hello", "state": state, "lane": {"folder": str(self.folder)}}
+        self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank("s1"), "crew": {"hello": entry}}))
+
+    def serve(self, answers):
+        endpoint = Endpoint(answers)
+        self.addCleanup(endpoint.close)
+        return endpoint
+
+    def test_s2_outsource_refuses_a_lane_not_open_a_missing_endpoint_and_a_key_the_vault_does_not_give(self):
+        """s2.outsource.refuses: each missing piece is an ActionError with a reason, and no call is made."""
+        endpoint = self.serve([])
+        args = {**self.args, "endpoint": endpoint.url}
+        with self.assertRaises(ActionError) as lane:
+            LaneOutsource().run(self.ctx, args)
+        self.assertIn("orchestra.lane first", str(lane.exception))
+        self.open_lane()
+        with self.assertRaises(ActionError) as missing:
+            LaneOutsource().run(self.ctx, {**args, "endpoint": ""})
+        self.assertIn("endpoint", str(missing.exception))
+        with self.assertRaises(ActionError) as wrong:
+            LaneOutsource().run(self.ctx, {**args, "key": "OTHER_KEY"})  # its use line names sh, not aisdk
+        self.assertNotIn("other-value-12345", str(wrong.exception))
+        self.assertEqual(endpoint.seen, [])
+
+    def test_s2_outsource_action_runs_the_loop_and_answers_the_report(self):
+        """s2.outsource.action: the report holds the stop, the answers, the tokens and the final text; the lane's call
+        is in the ledger; the key is in no answer."""
+        endpoint = self.serve([answer("m1", calls=[read_call("a.txt")]), answer("m2", f"it says hello, key {KEY}")])
+        self.open_lane()
+        out = LaneOutsource().run(self.ctx, {**self.args, "endpoint": endpoint.url})
+        self.assertIn("done after 2 answer(s)", out)
+        self.assertIn("it says hello", out)
+        self.assertNotIn(KEY, out)
+        calls = self.port.rows("SELECT sid, agent, tool FROM act_tool_calls")
+        self.assertEqual([(r["sid"], r["agent"], r["tool"]) for r in calls], [("s1~hello", "hello", "read_file")])
+        with self.assertRaises(ActionError) as ended:
+            self.open_lane(crew.ACCEPTED)
+            LaneOutsource().run(self.ctx, {**self.args, "endpoint": endpoint.url})
+        self.assertIn("no open lane", str(ended.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()
