@@ -5,7 +5,7 @@ import unittest
 from harness.assemble.engine.build import items_of
 from harness.assemble.engine.wire_mcp import action_table
 from harness.mcp.actions.table import ActionTable
-from harness.mcp.tools.code_hx import RUN_ONLY, group_of, left_out, library, search
+from harness.mcp.tools.code_hx import RUN_ONLY, describe, group_of, left_out, library, matches, search
 from harness.tests import CODE_DIR
 from harness.utils.contracts import WRITE, McpAction
 
@@ -74,6 +74,17 @@ class CodeHxTest(unittest.TestCase):
         self.assertIn("example: from hx import t_read; print(t_read.look(what=...))", found)
         self.assertNotIn("orchestra", found)
         self.assertIn("nothing", search(lib, "zzzz").lower())
+        self.assertEqual(matches(lib, "zzzz"), "")  # no match is empty here, so a caller can add its own parts
+
+    def test_s2_a_block_is_described_by_group_with_signature_effect_and_its_run_only_functions(self):
+        """s2.search.block: the functions of a block as a script calls them, the run-only ones named, and an unknown
+        block names the known ones."""
+        lib, out = library(small()), left_out(small())
+        text = describe(lib, out, "t")
+        self.assertIn("t_read.look(what: string, deep?: boolean)  [read] - Read the look of a thing", text)
+        self.assertIn("t_write.change()  [write] - Change a thing", text)
+        self.assertIn("orchestra.lane  [run only]", describe(lib, out, "orchestra"))
+        self.assertEqual(describe(lib, out, "nope"), "No block nope; blocks: orchestra, plan, t")
 
 
 if __name__ == "__main__":

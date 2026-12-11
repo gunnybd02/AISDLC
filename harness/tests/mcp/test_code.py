@@ -3,8 +3,12 @@ as run calls, and come back as one envelope."""
 import unittest
 
 from harness.mcp.actions.table import ActionTable
+from harness.mcp.skills.library import Skills
 from harness.mcp.tools.code import Code
+from harness.mcp.tools.find import Find
+from harness.mcp.tools.guide import Guide
 from harness.mcp.tools.run import TOOL, Run
+from harness.tests import tree
 from harness.utils.contracts import ALLOW, ASK, READ, REFUSE, WRITE, ActionError, Finding, McpAction, Verdict
 
 
@@ -35,12 +39,32 @@ class Broken(Quiet):
         raise ActionError("not this")
 
 
-def make(judge):
+class Ledger:
+    """A ledger port that keeps the skill loads and the spans it is told of."""
+
+    def __init__(self):
+        self.loads, self.spans = [], []
+
+    def skill_load(self, session, name, how):
+        self.loads.append((session(), name, how))
+
+    def span(self, session, kind, status, name, detail):
+        self.spans.append((kind, status, name))
+
+
+def make(judge, skills=None, ledger=None):
     table = ActionTable()
     for action in (Look, Change, Broken):
         table.add(action)
-    ports = {"judge": judge, "session": lambda: "s1"}
-    return Code(table, ports, Run(table, ports))
+    ports = {"judge": judge, "session": lambda: "s1", **({"plans": ledger} if ledger else {})}
+    skills = skills or Skills("/no/such/folder")
+    return Code(table, ports, Run(table, ports), Find(skills, table), Guide(skills, table, ports))
+
+
+def skills_of(test, **named):
+    """A library of skills {name: description}, each with a body that names itself."""
+    return Skills(tree(test, {f"{n}/SKILL.md": f"---\nname: {n}\ndescription: {d}\n---\n# {n}\nThe body of {n}.\n"
+                              for n, d in named.items()}))
 
 
 def fine(event):
@@ -113,6 +137,42 @@ class CodeTest(unittest.TestCase):
         self.assertFalse(found.is_error)
         self.assertIn("t_read.look(what?: string)  [read]", found.text)
         self.assertIn("t_write.change", found.text)
+
+    def test_s2_search_finds_a_function_and_a_skill_in_one_search_and_says_how_to_read_the_skill(self):
+        """s2.search.shared: functions first, then skills; the hint names code, not guide; no match says so."""
+        tool = make(fine, skills_of(self, thing_notes="Notes on the thing", other="Nothing alike"))
+        found = tool.call({"search": "thing"}).text
+        self.assertLess(found.index("t_read.look"), found.index("thing_notes"))
+        self.assertIn("thing_notes - Notes on the thing", found)
+        self.assertIn("code(skill=name)", found)
+        self.assertNotIn("guide(", found)
+        self.assertNotIn("other", found)
+        self.assertIn("thing_notes", make(fine, skills_of(self, thing_notes="Notes on the thing")).call({"search": "notes"}).text)
+        self.assertIn("Nothing fits", tool.call({"search": "zzzz"}).text)
+
+    def test_s2_code_with_skill_gives_the_text_and_records_one_load_for_the_session(self):
+        """s2.search.skill: the skill's text; one load recorded by the guide tool; an unknown skill is an error."""
+        ledger = Ledger()
+        tool = make(fine, skills_of(self, thing_notes="Notes on the thing"), ledger)
+        read = tool.call({"skill": "thing_notes"})
+        self.assertFalse(read.is_error)
+        self.assertIn("The body of thing_notes.", read.text)
+        self.assertEqual(ledger.loads, [("s1", "thing_notes", "guide")])
+        missing = tool.call({"skill": "nope"})
+        self.assertTrue(missing.is_error)
+        self.assertIn("No skill nope", missing.text)
+        self.assertEqual(len(ledger.loads), 1)
+
+    def test_s2_code_with_block_lists_its_functions_by_group_and_an_unknown_block_names_the_known_ones(self):
+        """s2.search.block: the block's functions as the script calls them; an unknown block is an error."""
+        listed = make(fine).call({"block": "t"})
+        self.assertFalse(listed.is_error)
+        self.assertIn("t_read.look(what?: string)  [read]", listed.text)
+        self.assertIn("t_write.change", listed.text)
+        unknown = make(fine).call({"block": "nope"})
+        self.assertTrue(unknown.is_error)
+        self.assertIn("No block nope", unknown.text)
+        self.assertIn("t", unknown.text)
 
 
 if __name__ == "__main__":

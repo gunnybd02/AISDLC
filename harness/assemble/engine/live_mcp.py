@@ -11,7 +11,7 @@ import subprocess
 import sys
 from collections.abc import Iterable
 from pathlib import Path
-from typing import TYPE_CHECKING, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 from harness.assemble.engine.build import CODE_ENV
 from harness.utils.gateway.release import current, entry_of, release_dir
@@ -39,6 +39,19 @@ def healthy(home: str | Path, code: str | Path) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return p.returncode == 0
+
+
+def listing_of(server: McpServer) -> list[dict[str, Any]] | None:
+    """The tools a server lists, or None for a server of an older release that cannot say.
+
+    Args:
+        server: the MCP server in force.
+
+    Returns:
+        Its tool listing, name by name; None when the server has no listing.
+    """
+    listing = getattr(server, "listing", None)
+    return listing() if callable(listing) else None
 
 
 def load(home: str | Path, code: str | Path) -> McpServer:
@@ -77,7 +90,11 @@ def serve_live(instream: Iterable[str], outstream: TextIO, home: str | Path) -> 
         if sha and sha != running and sha not in refused:
             code = release_dir(home, sha)
             if healthy(home, code):
+                before = listing_of(server)
                 server, running = load(home, code), sha
+                if before is not None and before != listing_of(server):  # a client asks for the list once: tell it
+                    outstream.write(server.list_changed_line())
+                    outstream.flush()
             else:
                 refused.add(sha)
         server.serve_line(line, outstream)

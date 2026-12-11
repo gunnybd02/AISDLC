@@ -64,6 +64,34 @@ class LiveTest(unittest.TestCase):
         self.assertIn("as the doctor sees it", ask(4))  # its doctor fails: never swapped in
         self.assertEqual(current(self.home), broken)
 
+    def test_s1_a_release_that_changes_the_tool_listing_is_announced_before_the_answer(self):
+        """s1.listchanged.sent: a swap to a release whose tools differ writes the list_changed notice, then the answer; a
+        swap to one with the same tools writes the answer alone; the notice comes once."""
+        server = subprocess.Popen([sys.executable, str(anchor_of(self.home)), "mcp_server"],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        self.addCleanup(server.kill)
+
+        def ask(n):
+            """What the server writes for one request: a notice when it has one (no id), then the answer."""
+            server.stdin.write(call(n, "health"))
+            server.stdin.flush()
+            lines = [json.loads(server.stdout.readline())]
+            while "id" not in lines[-1]:
+                lines.append(json.loads(server.stdout.readline()))
+            return lines
+
+        self.assertEqual(len(ask(1)), 1)
+        self.edit_health_summary("Every problem of the tree, seen by the doctor")  # an action's words, no tool changes
+        publish(self.home, build(self.home))
+        self.assertEqual(len(ask(2)), 1)
+        path = self.home / "harness" / "mcp" / "tools" / "code.py"
+        path.write_text(path.read_text().replace("Write a short Python script", "Write a short Python program"))
+        publish(self.home, build(self.home))
+        lines = ask(3)
+        self.assertEqual([m.get("method") for m in lines], ["notifications/tools/list_changed", None])
+        self.assertIn("seen by the doctor", lines[1]["result"]["content"][0]["text"])
+        self.assertEqual(len(ask(4)), 1)
+
     def test_a_skill_is_part_of_a_release(self):
         def guide(name):
             line = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {

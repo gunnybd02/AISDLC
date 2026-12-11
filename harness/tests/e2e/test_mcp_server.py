@@ -29,15 +29,21 @@ class McpServerEntryTest(unittest.TestCase):
                  call(4, "guide", {"name": "work", "mode": "skills"}),
                  call(5, "guide", {"name": "health", "mode": "mcp"}),
                  call(6, "run", {"block": "health", "action": "items"}),
-                 call(7, "code", {"code": "from hx import health_read\nprint(health_read.items())", "groups": ["health_read"]})]
+                 call(7, "code", {"code": "from hx import health_read\nprint(health_read.items())", "groups": ["health_read"]}),
+                 call(8, "code", {"skill": "work"}),
+                 call(9, "code", {"block": "health"}),
+                 call(10, "code", {"search": "start here in every session"})]
         home = copy_tree(self)  # the server of a copy: its calls are recorded in the copy's ledger, never the real one
         code, out, err = run(entry_of(home, "mcp_server"), "\n".join(lines) + "\n")
         self.assertEqual(code, 0, err)
         answers = {a["id"]: a for a in map(json.loads, out.splitlines())}
-        self.assertEqual(sorted(answers), [1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual(sorted(answers), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
         self.assertEqual(answers[1]["result"]["protocolVersion"], "2025-06-18")
         self.assertEqual([t["name"] for t in answers[2]["result"]["tools"]], ["find", "guide", "run", "code"])
-        text = {i: answers[i]["result"]["content"][0]["text"] for i in (3, 4, 5, 6, 7)}
+        text = {i: answers[i]["result"]["content"][0]["text"] for i in (3, 4, 5, 6, 7, 8, 9, 10)}
+        self.assertIn("name: work", text[8])  # a skill read through code
+        self.assertIn("health_read.items()", text[9])  # a block listed through code
+        self.assertIn("work", text[10])  # one search finds the skill
         self.assertIn("status: ok", text[7])  # a real script in the real sandbox, through the real table
         self.assertIn("gear rule decide", text[7])
         self.assertIn("calls: health_read 1", text[7])

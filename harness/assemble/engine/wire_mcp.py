@@ -34,6 +34,14 @@ class McpServer(Protocol):
         """Answer one JSON-RPC line on outstream."""
         ...
 
+    def listing(self) -> list[dict[str, Any]]:
+        """The tools as tools/list shows them."""
+        ...
+
+    def list_changed_line(self) -> str:
+        """The notice (one JSON line) that tells a client its tool list changed."""
+        ...
+
 
 def git_event(repo: str | Path, words: list[str]) -> Event:
     """The event the git block's command is judged as: a git line in repo, as the git rules read one (HarnessGit: not
@@ -127,9 +135,9 @@ def build_server(claude_dir: str | Path) -> McpServer:
     table = action_table(items, code_of(claude_dir))
     skills = Loader.resolve(items["skills"])(skill_docs(claude_dir))
     ports = ports_of(items, claude_dir)
-    tools = [Loader.resolve(items["find"])(skills, table), Loader.resolve(items["guide"])(skills, table, ports)]
+    find, guide = Loader.resolve(items["find"])(skills, table), Loader.resolve(items["guide"])(skills, table, ports)
     run = Loader.resolve(items["run"])(table, ports)
-    tools += [run, Loader.resolve(items["code"])(table, ports, run)]
+    tools = [find, guide, run, Loader.resolve(items["code"])(table, ports, run, find, guide)]
     return Loader.resolve(items["stdio"])(*SERVER, tools)
 
 
