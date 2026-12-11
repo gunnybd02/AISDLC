@@ -84,5 +84,8 @@ class LaneOutsource(McpAction):
             done = ctx.ports["plans"].write(lambda con, rec: outsource.run_lane(con, lane, name, folder, task, endpoint, model, key, steps))
         except outsource.OutsideError as e:
             raise ActionError(str(e)) from e
-        text = vault.mask(done["text"], [key]) or "(no final text: the loop stopped at its cap)"
+        text = vault.mask(done["text"], [key])
+        if not text:
+            text = (f"(the model sent no text; its finish reason: {done['finish'] or 'none given'})" if done["stop"] == "empty"
+                    else "(no final text: the loop stopped at its cap)")
         return f"Lane {name} on {model}: {done['stop']} after {done['steps']} answer(s); tokens {done['tokens']}.\n{text}"

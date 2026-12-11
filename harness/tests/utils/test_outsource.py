@@ -13,12 +13,18 @@ from harness.utils.orchestra import outsource
 KEY = "sk-test-key-1234567890"
 
 
-def answer(mid, content=None, calls=None):
-    """One Chat Completions answer, with tokens."""
+def answer(mid, content=None, calls=None, finish=None):
+    """One Chat Completions answer, with tokens (and a finish reason when given)."""
     message = {"role": "assistant", "content": content}
     if calls:
         message["tool_calls"] = calls
-    return {"id": mid, "choices": [{"message": message}], "usage": {"prompt_tokens": 10, "completion_tokens": 3}}
+    choice = {"message": message, **({"finish_reason": finish} if finish else {})}
+    return {"id": mid, "choices": [choice], "usage": {"prompt_tokens": 10, "completion_tokens": 3}}
+
+
+def refusal(code, message, **more):
+    """An error answer: its HTTP status and the JSON body of an OpenAI-style endpoint (more fields ride beside error)."""
+    return (code, {"error": {"message": message, "code": code}, **more})
 
 
 def read_call(path, cid="c1"):
@@ -38,8 +44,9 @@ class Endpoint:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 outer.seen.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": body})
                 reply = outer.answers.pop(0) if outer.answers else outer.forever
-                data = json.dumps(reply).encode()
-                self.send_response(200)
+                code, reply = reply if isinstance(reply, tuple) else (200, reply)
+                data = reply.encode() if isinstance(reply, str) else json.dumps(reply).encode()
+                self.send_response(code)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -115,6 +122,32 @@ class OutsideLaneTest(unittest.TestCase):
         endpoint = self.serve([], forever=answer("m", calls=[read_call("a.txt")]))
         done = self.run_loop(endpoint, max_steps=3)
         self.assertEqual((done["stop"], done["steps"], len(endpoint.seen)), ("cap", 3, 3))
+
+    def test_s1_reason_a_refusal_of_the_endpoint_gives_its_reason_in_one_short_line(self):
+        """s1.reason.endpoint: the error names the endpoint's message; the key, the other fields of the body and a long
+        message's tail never appear; a body with no message gives the status alone."""
+        wrong = refusal(400, f"deepseek/nope is not a valid model ID\nkey {KEY}", user_id="user_private_77")
+        with self.assertRaises(outsource.OutsideError) as caught:
+            self.run_loop(self.serve([wrong]))
+        text = str(caught.exception)
+        self.assertEqual(text, "the endpoint answered 400: deepseek/nope is not a valid model ID key ****")
+        self.assertNotIn("user_private_77", text)
+        with self.assertRaises(outsource.OutsideError) as long:
+            self.run_loop(self.serve([refusal(402, "x" * 900)]))
+        self.assertLessEqual(len(str(long.exception)), len("the endpoint answered 402: ") + outsource.REASON_LIMIT)
+        for body in ("<html>bad gateway</html>", {"error": 5}, {"detail": "no"}):
+            with self.assertRaises(outsource.OutsideError) as plain:
+                self.run_loop(self.serve([(502, body)]))
+            self.assertEqual(str(plain.exception), "the endpoint answered 502")
+
+    def test_s1_reason_an_answer_with_no_text_and_no_tool_call_stops_as_empty_with_its_finish_reason(self):
+        """s1.reason.empty: stop empty and the finish reason, not done and not cap; a text keeps stop done."""
+        done = self.run_loop(self.serve([answer("m1", None, finish="length")]))
+        self.assertEqual((done["stop"], done["text"], done["finish"], done["steps"]), ("empty", "", "length", 1))
+        blank = self.run_loop(self.serve([answer("m1", "  ", finish="stop")]))
+        self.assertEqual(blank["stop"], "empty")
+        said = self.run_loop(self.serve([answer("m1", "hello", finish="stop")]))
+        self.assertEqual((said["stop"], said["finish"]), ("done", "stop"))
 
     def test_s1_outsource_down_an_unreachable_endpoint_is_an_error_without_the_key(self):
         """s1.outsource.call: an endpoint that cannot be reached raises OutsideError, and the message holds no key."""

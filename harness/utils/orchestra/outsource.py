@@ -21,9 +21,12 @@ from typing import Any, Callable
 
 from harness.utils.contracts import now
 from harness.utils.ledger import activity
+from harness.utils.secret import vault
 
 READ_LIMIT = 20000  # characters of a file given back to the model
 TIMEOUT = 120  # seconds an endpoint may take for one answer
+ERROR_BODY = 4000  # bytes of an error answer that are read
+REASON_LIMIT = 200  # characters of the endpoint's reason that are kept
 TOOLS = [{"type": "function", "function": {
     "name": "read_file", "description": "Read a text file of the lane's folder; the path is relative to it.",
     "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}}]
@@ -59,6 +62,26 @@ def read_file(folder: str, path: str) -> str:
     return target.read_text(encoding="utf-8", errors="replace")[:READ_LIMIT]
 
 
+def reason_of(body: str, key: str) -> str:
+    """The endpoint's own reason in the body of an error answer.
+
+    Args:
+        body: the body as the endpoint sent it.
+        key: the API key, hidden wherever it appears.
+
+    Returns:
+        The error message as one short line (at most REASON_LIMIT characters); "" when the body is not JSON or holds no
+        message. Nothing else of the body is read: an answer may carry account data beside its error.
+    """
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return ""
+    error = data.get("error") if isinstance(data, dict) else None
+    text = error.get("message") if isinstance(error, dict) else error if isinstance(error, str) else ""
+    return vault.mask(" ".join(str(text or "").split()), [key])[:REASON_LIMIT]
+
+
 def ask(endpoint: str, key: str, model: str, messages: list[dict[str, Any]]) -> dict[str, Any]:
     """One call of the endpoint: POST <endpoint>/chat/completions with the model, the messages and the tool.
 
@@ -81,7 +104,12 @@ def ask(endpoint: str, key: str, model: str, messages: list[dict[str, Any]]) -> 
         with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:
             return json.loads(answer.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
-        raise OutsideError(f"the endpoint answered {e.code}") from None
+        try:
+            body = e.read(ERROR_BODY).decode("utf-8", "replace")
+        except OSError:
+            body = ""
+        why = reason_of(body, key)
+        raise OutsideError(f"the endpoint answered {e.code}" + (f": {why}" if why else "")) from None
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise OutsideError(f"the endpoint gave no usable answer: {type(e).__name__}") from None
 
@@ -171,7 +199,8 @@ def run_lane(con: sqlite3.Connection, sid: str, lane: str, folder: str, task: st
         call: the function that asks the endpoint (a test gives its own).
 
     Returns:
-        {"text", "steps", "stop" (done or cap), "tokens" by type}.
+        {"text", "steps", "stop" (done, empty or cap), "tokens" by type, "finish" (the last answer's finish reason)}.
+        empty: the model sent no text and asked for no tool.
 
     Raises:
         OutsideError: the endpoint failed.
@@ -189,8 +218,10 @@ def run_lane(con: sqlite3.Connection, sid: str, lane: str, folder: str, task: st
         message = choices[0].get("message") or {}
         calls = message.get("tool_calls") or []
         if not calls:
-            return {"text": str(message.get("content") or ""), "steps": step, "stop": "done", "tokens": tokens}
+            text = str(message.get("content") or "")
+            return {"text": text, "steps": step, "stop": "done" if text.strip() else "empty", "tokens": tokens,
+                    "finish": str(choices[0].get("finish_reason") or "")}
         messages.append({"role": "assistant", "content": message.get("content"), "tool_calls": calls})
         for one in calls:
             messages.append({"role": "tool", "tool_call_id": one.get("id", ""), "content": use_tool(con, sid, lane, folder, one)})
-    return {"text": "", "steps": max_steps, "stop": "cap", "tokens": tokens}
+    return {"text": "", "steps": max_steps, "stop": "cap", "tokens": tokens, "finish": ""}

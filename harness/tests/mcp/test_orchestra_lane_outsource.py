@@ -8,7 +8,7 @@ from harness.assemble.engine.ports import LedgerPort
 from harness.mcp.actions.orchestra_lane_outsource import LaneOutsource
 from harness.tests import tree
 from harness.tests.e2e import copy_tree
-from harness.tests.utils.test_outsource import KEY, Endpoint, answer, read_call
+from harness.tests.utils.test_outsource import KEY, Endpoint, answer, read_call, refusal
 from harness.utils.contracts import ActionContext, ActionError
 from harness.utils.orchestra import crew
 from harness.utils.plan import tickets
@@ -32,8 +32,8 @@ class LaneOutsourceTest(unittest.TestCase):
         entry = {"sid": "s1~hello", "state": state, "lane": {"folder": str(self.folder)}}
         self.port.write(lambda con, rec: tickets.save(con, {**tickets.blank("s1"), "crew": {"hello": entry}}))
 
-    def serve(self, answers):
-        endpoint = Endpoint(answers)
+    def serve(self, answers, forever=None):
+        endpoint = Endpoint(answers, forever=forever)
         self.addCleanup(endpoint.close)
         return endpoint
 
@@ -68,6 +68,28 @@ class LaneOutsourceTest(unittest.TestCase):
             self.open_lane(crew.ACCEPTED)
             LaneOutsource().run(self.ctx, {**self.args, "endpoint": endpoint.url})
         self.assertIn("no open lane", str(ended.exception))
+
+    def test_s2_words_an_answer_with_no_text_says_so_with_its_finish_reason_and_the_cap_says_cap(self):
+        """s2.words.empty: empty names the finish reason and is not the cap's line; a cap keeps the cap's line."""
+        self.open_lane()
+        empty = LaneOutsource().run(self.ctx, {**self.args, "endpoint": self.serve([answer("m1", None, finish="length")]).url})
+        self.assertIn("empty after 1 answer(s)", empty)
+        self.assertIn("sent no text", empty)
+        self.assertIn("length", empty)
+        self.assertNotIn("cap", empty)
+        loop = self.serve([], forever=answer("m", calls=[read_call("a.txt")]))
+        capped = LaneOutsource().run(self.ctx, {**self.args, "endpoint": loop.url, "maxSteps": 2})
+        self.assertIn("cap after 2 answer(s)", capped)
+        self.assertIn("stopped at its cap", capped)
+
+    def test_s2_words_a_refusal_of_the_endpoint_reaches_the_error_with_its_reason(self):
+        """s2.words.refusal: the action's error holds the endpoint's status and message, and no key."""
+        self.open_lane()
+        wrong = self.serve([refusal(400, f"openai/nope is not a valid model ID, key {KEY}")])
+        with self.assertRaises(ActionError) as caught:
+            LaneOutsource().run(self.ctx, {**self.args, "endpoint": wrong.url, "model": "openai/nope"})
+        self.assertIn("answered 400: openai/nope is not a valid model ID", str(caught.exception))
+        self.assertNotIn(KEY, str(caught.exception))
 
     def test_s1_env_names_a_variable_whose_value_is_the_key_and_is_never_answered(self):
         """s1.env.key: with env the key is read from that variable, needs no vault key, and is in no answer."""
