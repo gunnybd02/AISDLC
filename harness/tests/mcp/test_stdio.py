@@ -58,6 +58,20 @@ class StdioServerTest(unittest.TestCase):
         self.assertTrue(line.endswith("\n"))
         self.assertEqual(json.loads(line), {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
 
+    def test_s4_listing_one_a_hidden_tool_is_not_listed_and_is_still_answered(self):
+        """s4.listing.one: tools/list shows the listed tools only; a call to a hidden tool answers as before, so a client that
+        fetched an older list is not broken; a tool that is neither is an error."""
+        skills = library(self, plan="Present the plan before an edit")
+        server = StdioServer("harness", "0.1", [Find(skills, table())], hidden=[Guide(skills, table()), Run(table(), {})])
+        listed = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]
+        self.assertEqual([t["name"] for t in listed], ["find"])
+        self.assertEqual(server.listing(), listed)
+        said = server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "run", "arguments": {"block": "health", "action": "echo", "args": {"word": "a"}}}})
+        self.assertEqual(said["result"]["content"][0]["text"], "a")
+        gone = server.handle({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "nope", "arguments": {}}})
+        self.assertEqual(gone["error"]["code"], -32602)
+
     def test_a_call_answers_text_and_a_failure_is_an_error_result(self):
         ok = self.ask("tools/call", {"name": "run", "arguments": {"block": "health", "action": "echo", "args": {"word": "a"}}})
         self.assertEqual(ok["result"], {"content": [{"type": "text", "text": "a"}], "isError": False})

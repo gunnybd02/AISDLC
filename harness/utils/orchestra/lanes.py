@@ -22,6 +22,7 @@ import time
 from dataclasses import replace
 from typing import Any, Optional
 
+from harness.utils import scripts
 from harness.utils.contracts import Event
 from harness.utils.ledger.store import note
 from harness.utils.orchestra import lanebrief
@@ -196,9 +197,32 @@ def routed(port: PlanStore, event: Event) -> Event:
     return replace(event, session=lane) if lane else event
 
 
+def take_of(event: Event) -> str:
+    """The lane a call takes, by a literal name: orchestra.take of a run call, or a take of an orchestra group in a code
+    call (read from the script, which is not run).
+
+    Args:
+        event: the hook call.
+
+    Returns:
+        The lane's name; "" for any other call, a take whose name is computed or positional, or a take of another block.
+    """
+    given = event.input if isinstance(event.input, dict) else {}
+    if event.kind != "PreToolUse":
+        return ""
+    if event.tool == RUN:
+        args = given.get("args") if isinstance(given.get("args"), dict) else {}
+        return str(args.get("lane") or "") if (given.get("block"), given.get("action")) == ("orchestra", "take") else ""
+    if event.tool == CODE:
+        for call in scripts.calls_of(str(given.get("code") or "")).calls:
+            if call.group.startswith("orchestra_") and call.name == "take" and not call.computed:
+                return str(call.args.get("lane") or "")
+    return ""
+
+
 def taken(port: PlanStore, event: Event) -> str:
-    """At a subagent's first take of a lane (orchestra.take with args.lane), before it runs: bind the agent to that lane
-    when the parent opened and launched it and no agent has it yet.
+    """At a subagent's first take of a lane (orchestra.take with args.lane, in a run call or in a script), before it runs:
+    bind the agent to that lane when the parent opened and launched it and no agent has it yet.
 
     Args:
         port: the ledger port.
@@ -207,11 +231,8 @@ def taken(port: PlanStore, event: Event) -> str:
     Returns:
         The lane's key when the agent is bound now; "" for any other call, or a lane it may not take.
     """
-    given = event.input if isinstance(event.input, dict) else {}
-    args = given.get("args") if isinstance(given.get("args"), dict) else {}
-    name = str(args.get("lane") or "")
-    if event.kind != "PreToolUse" or event.tool != RUN or (given.get("block"), given.get("action")) != (
-            "orchestra", "take") or not name:
+    name = take_of(event)
+    if not name:
         return ""
     lane = key(event.session, name)
     if not ((port.ticket(lane) or {}).get("child")) or not is_launched(port, lane) or agent_of(port, lane):

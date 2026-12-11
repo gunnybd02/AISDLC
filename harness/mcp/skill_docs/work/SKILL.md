@@ -7,20 +7,25 @@ core: true
 Read this first in every session. The harness judges each tool call; work passes only through an approved plan. This
 is the whole way, from the request to the closed plan.
 
-## The tools
-| Tool | Use |
+## The tool
+One tool: `mcp__harness__code`. It takes a script (`code`, `groups`), or `search`, `skill` or `block`. The skills write
+their calls as `find`, `guide` and `run`; this is what each means with the one tool:
+
+| In a skill | With the tool |
 |---|---|
-| `find(query, mode?)` | the skills and tool blocks that fit some words |
-| `guide(name, mode)` | read a skill (`mode: "skills"`) or the actions of a block (`mode: "mcp"`) |
-| `run(block, action, args)` | run one action |
+| `find(query)` | `code(search=query)`: the functions, then the skills that fit |
+| `guide(name, "skills")` | `code(skill=name)`: the skill's text |
+| `guide(name, "mcp")` | `code(block=name)`: the block's functions by group |
+| `run(block, action, args)` | a script `from hx import <group>; print(<group>.<action>(**args))`, the group `<block>_write` for an action that changes something and `<block>_read` for the others, declared in `groups` |
+
+The skill `code` shows how to write a script. `find`, `guide` and `run` are still answered, unlisted, for one release.
 
 Four skills are core: `work`, `refused`, `store` and `harness-dev`. Claude Code lists them in every session (the
 install and each session start copy them from the release into `~/.claude/skills`; a copy edited by hand is
-written over). Load one with the Skill tool or `/work`; that counts as read, as `guide` does. The other skills
-(one kind of job each) are found with `find` and read with `guide`.
+written over). Load one with the Skill tool or `/work`; that counts as read, as `code(skill=name)` does. The other
+skills (one kind of job each) are found with `code(search=...)` and read with `code(skill=name)`.
 
-With the MCP server they are `mcp__harness__find`, `mcp__harness__guide`, `mcp__harness__run`. Without it, the same
-from the shell (`<core>` is the path the session-start message names):
+Without the MCP tool, the same from the shell (`<core>` is the path the session-start message names):
 ```
 python3 <core>/anchor.py cli tool find <words>
 python3 <core>/anchor.py cli tool guide <name> --mode skills

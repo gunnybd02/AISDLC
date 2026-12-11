@@ -39,7 +39,7 @@ class McpServerEntryTest(unittest.TestCase):
         answers = {a["id"]: a for a in map(json.loads, out.splitlines())}
         self.assertEqual(sorted(answers), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
         self.assertEqual(answers[1]["result"]["protocolVersion"], "2025-06-18")
-        self.assertEqual([t["name"] for t in answers[2]["result"]["tools"]], ["find", "guide", "run", "code"])
+        self.assertEqual([t["name"] for t in answers[2]["result"]["tools"]], ["code"])  # one door; the old three answer, unlisted
         text = {i: answers[i]["result"]["content"][0]["text"] for i in (3, 4, 5, 6, 7, 8, 9, 10)}
         self.assertIn("name: work", text[8])  # a skill read through code
         self.assertIn("health_read.items()", text[9])  # a block listed through code

@@ -65,6 +65,15 @@ class SkillsTest(unittest.TestCase):
             "skill a: names the skill lost-one, which is not there"])
         self.assertEqual(library(self, plan="x").stale([]), [])
 
+    def test_s5_docs_fresh_every_skill_names_only_actions_blocks_and_skills_that_exist(self):
+        """s5.docs.fresh: against the real action table, no skill names an action, a block or a skill that is not there; a
+        move to one tool leaves no skill stale."""
+        from harness.assemble.engine.build import items_of
+        from harness.assemble.engine.wire_mcp import action_table
+        table = action_table(items_of(CODE_DIR))
+        actions = [f"{b}.{a.name}" for b in table.blocks for a in table.actions(b)]
+        self.assertEqual(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").stale(actions), [])
+
     def test_s6_find_ranks_the_code_skill_first_for_the_words_of_a_script(self):
         """s6.skill.code: the skill code loads with the library and find puts it first for a request to write a script."""
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")

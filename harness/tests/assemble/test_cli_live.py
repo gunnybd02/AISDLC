@@ -246,7 +246,8 @@ class LiveUpdateTest(unittest.TestCase):
     def test_the_hint_door_prints_the_hint(self):
         code, out, err = run(anchor_of(self.home), args=("cli", "live", "hint"))
         self.assertEqual(code, 0, out + err)
-        self.assertTrue(out.strip().startswith("Its tools: mcp__harness__find"), out)
+        self.assertTrue(out.strip().startswith("Its tool: mcp__harness__code"), out)  # one door; the shell door stays below
+        self.assertIn("run(block, action, args) means that action's hx call", out)
         self.assertIn("cli tool guide work --mode skills", out)
 
     def test_a_session_keeps_its_harness_when_the_newest_main_is_broken_or_mixed(self):

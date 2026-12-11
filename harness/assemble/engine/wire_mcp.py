@@ -122,13 +122,14 @@ def action_table(items: dict[str, Item], code_dir: Optional[str | Path] = None) 
 
 
 def build_server(claude_dir: str | Path) -> McpServer:
-    """The MCP server of the home claude_dir, over the code that runs (code_of): find, guide and run.
+    """The MCP server of the home claude_dir, over the code that runs (code_of): it lists the tool code; find, guide and
+    run are served but not listed.
 
     Args:
         claude_dir: the home, the .claude folder.
 
     Returns:
-        The stdio server with the tools find, guide and run.
+        The stdio server.
     """
     claude_dir = Path(claude_dir)
     items = items_of(claude_dir)
@@ -137,8 +138,8 @@ def build_server(claude_dir: str | Path) -> McpServer:
     ports = ports_of(items, claude_dir)
     find, guide = Loader.resolve(items["find"])(skills, table), Loader.resolve(items["guide"])(skills, table, ports)
     run = Loader.resolve(items["run"])(table, ports)
-    tools = [find, guide, run, Loader.resolve(items["code"])(table, ports, run, find, guide)]
-    return Loader.resolve(items["stdio"])(*SERVER, tools)
+    code = Loader.resolve(items["code"])(table, ports, run, find, guide)
+    return Loader.resolve(items["stdio"])(*SERVER, [code], [find, guide, run])  # one tool listed; the old three still answer
 
 
 def run_mcp(instream: Iterable[str], outstream: TextIO, claude_dir: str | Path = CLAUDE_DIR) -> None:

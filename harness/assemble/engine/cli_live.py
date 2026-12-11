@@ -208,7 +208,9 @@ def pin(home: str | Path) -> str:
     return f"Pinned the code that runs now as release {sha}. "
 
 
-TOOLS_HINT = ("Its tools: mcp__harness__find, mcp__harness__guide and mcp__harness__run when this session has them. "
+TOOLS_HINT = ("Its tool: mcp__harness__code when this session has it: code(search=words) finds what fits, "
+              "code(skill=name) reads a skill, code(block=name) lists a block's functions, and a script calls them. In a "
+              "skill, run(block, action, args) means that action's hx call. "
               "If it has none, the same from the shell: python3 \"{boot}\" cli tool guide <block> lists a block's "
               "actions, python3 \"{boot}\" cli tool run <block> <action> '<args as JSON>' runs one, python3 \"{boot}\" "
               "cli tool find <words> finds what fits. Read the skill work before any work: guide, name work, mode "

@@ -35,7 +35,8 @@ class LaneBriefTest(unittest.TestCase):
         for part in ("/w/lanes/p7-hello (a clone of https://github.com/o/r)", "branch orch/p7/hello",
                      "Goal: Add a hello module", "- AC1 (p7.hello.ac1): hello('Ann') is 'Hello, Ann'",
                      "- AC2 (p7.hello.ac2): an empty name raises ValueError", "orch-probe/hello.py",
-                     "orch-probe/test_hello.py", 'args {"lane": "hello"}', 'run("plan", "test_add"',
+                     "orch-probe/test_hello.py", "mcp__harness__code", 'orchestra_write.take(lane="hello")',
+                     'is this script for mcp__harness__code', 'run("plan", "test_add"',
                      'run("verify", "run"', 'run("plan", "step_done"', 'run("orchestra", "push", {})',
                      'run("orchestra", "handback"', "handed back", "Never: AskUserQuestion",
                      "the harness's CLI in the shell"):

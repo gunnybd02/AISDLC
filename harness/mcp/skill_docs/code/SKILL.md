@@ -51,20 +51,15 @@ The same cause always reads the same way. Read `fix`, then correct the script an
 ## When it is refused
 - The scan reads the script before it runs: no group declared, a group that does not exist, a group used and not
   declared, a function that does not exist, or a write through a read group. Nothing ran.
-- The rules judge each call as it is made, a read too, as they judge a `run` call. A refusal stops the script, and no
-  call is made after it, even if the script catches the error. A question the rules would put to the user is a refusal
-  here: nobody can answer inside a script. Make that call on its own with `run`.
+- The rules judge each call as it is made, a read too. A refusal stops the script, and no call is made after it, even if
+  the script catches the error. A question the rules would put to the user is a refusal here: nobody can answer inside a
+  script, so tell the user what is needed.
 - An action's own error is an exception your script may catch; its message is the action's.
 
-## What stays with run
-These actions are not in any group, because the harness reads their answer on the `run` call itself. Search names them
-as `[run only]`.
-
-| Actions | Why |
-|---|---|
-| every action of `orchestra`, `sessions` and `secret` | a watcher binds, opens or follows sessions from the answer, or keeps keys out of it |
-| `plan.plan_present`, `plan.plan_revise`, `plan.plan_close`, `plan.takeover`, `git.mr_open` | the answer ends with a form you must ask the user |
-| `plan.merge` | a watcher uses the pass of a merge on the `run` call |
+## Every action is a function
+There is no action outside `hx`: a block's actions are the functions of `<block>_read` and `<block>_write`
+(`code(block=name)` lists them). When an action answers with a form for the user (`plan_present`, a merge request, a
+command the rules ask about), print the answer: it ends with the form, which you ask exactly as given, outside the script.
 
 Approving a plan is never an action: only the user's answer to the form approves, in a script or out of it.
 

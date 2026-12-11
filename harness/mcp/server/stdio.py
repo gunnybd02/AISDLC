@@ -22,16 +22,19 @@ Answer = dict[str, Any]
 class StdioServer:
     """The MCP server over stdio: it reads one JSON-RPC message per line and writes one answer per line."""
 
-    def __init__(self, name: str, version: str, tools: Iterable[Tool]) -> None:
+    def __init__(self, name: str, version: str, tools: Iterable[Tool], hidden: Iterable[Tool] = ()) -> None:
         """Keep the server's name and version and its tools by name.
 
         Args:
             name: the server's name in serverInfo.
             version: the server's version in serverInfo.
-            tools: the tools it serves (find, guide, run).
+            tools: the tools it lists and serves.
+            hidden: tools it serves but does not list, so a client that fetched an older list still gets its answers.
         """
+        listed = list(tools)
         self.info = {"name": name, "version": version}
-        self.tools = {t.name: t for t in tools}
+        self.tools = {t.name: t for t in (*listed, *hidden)}  # every tool it serves, by name
+        self.listed = [t.name for t in listed]  # the names tools/list shows
 
     def serve(self, instream: Iterable[str], outstream: TextIO) -> None:
         """Answer every line of instream until it ends.
@@ -110,7 +113,7 @@ class StdioServer:
 
     def listing(self) -> list[dict[str, Any]]:
         """The tools as tools/list shows them: name, description and input schema of each."""
-        return [t.listing() for t in self.tools.values()]
+        return [self.tools[name].listing() for name in self.listed]
 
     @staticmethod
     def list_changed_line() -> str:

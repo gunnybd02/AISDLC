@@ -5,17 +5,18 @@ plans, guards, proves and remembers, so the user can trust what was done.
 
 ## How to use the harness
 
-- **Three tools.**
-  - `find`: what exists.
-  - `guide`: how a block or skill works.
-  - `run`: do one action.
-  - When unsure, `find`, then `guide`, then `run`.
+- **One tool: `code`.** The model writes a short script; the harness runs it and judges each call.
+  - `code(search=words)`: what exists (functions, then skills).
+  - `code(skill=name)` reads a skill; `code(block=name)` lists a block's functions.
+  - `code(code=..., groups=[...])` runs a script of those functions. The skill `work` says what `find`, `guide` and
+    `run(block, action, args)` mean in the skills.
+  - When unsure, search, then read, then run.
 - **One way to change anything.** Plan, the user approves, build step by step, prove, ship.
   - `plan_present` shows the plan. The user answers the form it prints.
   - Each step ends green: verify, then `step_done`.
   - Shipping is a pull request, merged after the user allows it.
 - **The ledger remembers.** Every call, plan and decision is recorded by the harness itself. Ask it
-  (`run('ledger', 'db_query', ...)`) instead of guessing.
+  (the function `db_query` of the block `ledger`) instead of guessing.
 - **A refusal is guidance.** When the harness refuses or asks, read why. It names the next step. Follow it, or fix
   the plan. Never work around it.
 - **The doctor keeps it whole.** `python3 anchor.py doctor` and the suite stay green.
