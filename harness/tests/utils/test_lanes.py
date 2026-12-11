@@ -154,6 +154,24 @@ class LaneTakeTest(unittest.TestCase):
         self.assertNotIn("updatedInput", self.hook(lanes.RUN, take, agent="a2"))  # the lane has its agent
         self.assertEqual(lanes.bound(self.port, "s1", "a2"), "")
 
+    def test_s2_take_script_a_subagents_code_call_that_takes_a_lane_by_a_literal_name_binds_it(self):
+        """s2.take.script: after the parent's Agent call, a subagent's first code call that takes lane hello by a literal
+        name binds it (its call gets the caller); a computed name, another function, another block and a second agent
+        bind nothing."""
+        def script(body):
+            return {"code": "from hx import orchestra_write, plan_write\n" + body, "groups": ["orchestra_write"]}
+        self.hook("Agent", self.short)
+        for body in ("name = 'hello'\norchestra_write.take(lane=name)", "orchestra_write.push()",
+                     "plan_write.take(lane='hello')", "orchestra_write.take('hello')"):
+            self.assertNotIn("updatedInput", self.hook(lanes.CODE, script(body), agent="a1"), body)
+            self.assertEqual(lanes.bound(self.port, "s1", "a1"), "", body)
+        taking = script("print(orchestra_write.take(lane='hello'))")
+        answer = self.hook(lanes.CODE, taking, agent="a1")
+        self.assertEqual(answer["updatedInput"]["caller"], {"lane": "hello"})
+        self.assertEqual(lanes.bound(self.port, "s1", "a1"), "s1~hello")
+        self.assertNotIn("updatedInput", self.hook(lanes.CODE, taking, agent="a2"))  # the lane has its agent
+        self.assertEqual(lanes.bound(self.port, "s1", "a2"), "")
+
     def reopen(self, draft):
         """Open lane hello again with its role under the given desk id, as the lane action of that plan does."""
         role = {**self.port.ticket("s1~hello")["child"], "draft": draft}
