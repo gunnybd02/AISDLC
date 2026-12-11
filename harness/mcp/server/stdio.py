@@ -31,9 +31,10 @@ class StdioServer:
             tools: the tools it lists and serves.
             hidden: tools it serves but does not list, so a client that fetched an older list still gets its answers.
         """
+        listed = list(tools)
         self.info = {"name": name, "version": version}
-        self.tools = {t.name: t for t in tools}
-        self.hidden = {t.name: t for t in hidden}
+        self.tools = {t.name: t for t in (*listed, *hidden)}  # every tool it serves, by name
+        self.listed = [t.name for t in listed]  # the names tools/list shows
 
     def serve(self, instream: Iterable[str], outstream: TextIO) -> None:
         """Answer every line of instream until it ends.
@@ -112,7 +113,7 @@ class StdioServer:
 
     def listing(self) -> list[dict[str, Any]]:
         """The tools as tools/list shows them: name, description and input schema of each."""
-        return [t.listing() for t in self.tools.values()]
+        return [self.tools[name].listing() for name in self.listed]
 
     @staticmethod
     def list_changed_line() -> str:
@@ -132,7 +133,7 @@ class StdioServer:
             are not an object.
         """
         name, arguments = params.get("name"), params.get("arguments", {})
-        tool = (self.tools.get(name) or self.hidden.get(name)) if isinstance(name, str) else None
+        tool = self.tools.get(name) if isinstance(name, str) else None
         if tool is None:
             return StdioServer.error(id, BAD_PARAMS, f"no tool {name}")
         if not isinstance(arguments, dict):
