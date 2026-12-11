@@ -85,7 +85,38 @@ def example(fn: Fn) -> str:
     return f"from hx import {fn.group}; print({fn.group}.{fn.name}({args}))"
 
 
+NOTHING = "Nothing fits these words; try others (a verb or the name of a block)."
+
+
+def describe(lib: dict[str, dict[str, Fn]], out: dict[str, str], block: str) -> str:
+    """The functions of one block, as a script calls them.
+
+    Args:
+        lib: the groups of library().
+        out: left_out(): the run-only actions.
+        block: the block's name.
+
+    Returns:
+        One line per function (group, signature, effect, summary) and one per run-only action with its reason; for an
+        unknown block, a line naming the known blocks.
+    """
+    rows = sorted((fn for g in lib.values() for fn in g.values() if fn.block == block), key=lambda f: (f.group, f.name))
+    stays = {key: why for key, why in out.items() if key.split(".")[0] == block}
+    if not rows and not stays:
+        known = sorted({fn.block for g in lib.values() for fn in g.values()} | {key.split(".")[0] for key in out})
+        return f"No block {block}; blocks: {', '.join(known)}"
+    lines = [f"Block {block}: import a group with `from hx import <group>`, then call <group>.<function>(...):"]
+    lines += [f"  {fn.group}.{fn.signature}  [{fn.effect}] - {fn.summary}" for fn in rows]
+    lines += [f"  {key}  [run only] - {why}" for key, why in sorted(stays.items())]
+    return "\n".join(lines)
+
+
 def search(lib: dict[str, dict[str, Fn]], query: str, out: dict[str, str] | None = None) -> str:
+    """The functions that fit the query, or a hint when none does (matches() is the same without the hint)."""
+    return matches(lib, query, out) or NOTHING
+
+
+def matches(lib: dict[str, dict[str, Fn]], query: str, out: dict[str, str] | None = None) -> str:
     """The functions whose group, name or summary hold a word of the query, best first.
 
     Args:
@@ -95,7 +126,7 @@ def search(lib: dict[str, dict[str, Fn]], query: str, out: dict[str, str] | None
 
     Returns:
         One entry per function: its group, signature and effect, its summary, and an example; run-only matches say to
-        use run; a hint when nothing fits.
+        use run; "" when nothing fits.
     """
     wanted = words(query)
     scored = sorted(((len(wanted & words(f"{fn.group} {fn.name} {fn.summary}")), fn) for g in lib.values() for fn in g.values()),
@@ -107,4 +138,4 @@ def search(lib: dict[str, dict[str, Fn]], query: str, out: dict[str, str] | None
     for key, why in sorted((out or {}).items()):
         if wanted & words(key.replace("_", " ")):
             lines.append(f"{key}  [run only]: {why}; call it with run(block, action, args)")
-    return "\n".join(lines) or "Nothing fits these words; try others (a verb or the name of a block)."
+    return "\n".join(lines)
