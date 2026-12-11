@@ -65,10 +65,17 @@ class SkillsTest(unittest.TestCase):
             "skill a: names the skill lost-one, which is not there"])
         self.assertEqual(library(self, plan="x").stale([]), [])
 
+    def test_s6_find_ranks_the_code_skill_first_for_the_words_of_a_script(self):
+        """s6.skill.code: the skill code loads with the library and find puts it first for a request to write a script."""
+        lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
+        self.assertEqual(lib.problems(), [])
+        found = Find(lib, ActionTable()).call({"query": "script hx groups envelope"}).text
+        self.assertTrue(found.startswith("[skills] code"), found)
+
     def test_the_skills_of_the_harness_are_whole_workflows(self):
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         self.assertEqual(lib.problems(), [])
-        self.assertEqual([s.name for s in lib.all()], ["context", "fullreport", "harness-dev", "lanes", "lookback",
+        self.assertEqual([s.name for s in lib.all()], ["code", "context", "fullreport", "harness-dev", "lanes", "lookback",
                                                        "orchestrate", "refused", "report", "secret", "store", "work"])
         work, dev = lib.get("work").text, lib.get("harness-dev").text
         for part in ("## 1. Gather context", "## 2. Plan", "## 3. Build each step", "## 4. Ship", "## 5. Close",

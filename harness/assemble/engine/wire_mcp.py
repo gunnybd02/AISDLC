@@ -1,4 +1,4 @@
-"""The MCP door harness/entry/mcp_server.py calls: run_mcp serves find, guide and run, over the action table. The actions are
+"""The MCP door harness/entry/mcp_server.py calls: run_mcp serves find, guide, run and code, over the action table. The actions are
 the classes of the ACTIONS literals of mcp/actions/*.py; the ports are SERVER_PORTS (engine/ports.py), built here, and
 run hands each action only those it names in needs. The judge port is the hook's own runner: a write action is judged
 by the same rules as a tool call."""
@@ -128,7 +128,8 @@ def build_server(claude_dir: str | Path) -> McpServer:
     skills = Loader.resolve(items["skills"])(skill_docs(claude_dir))
     ports = ports_of(items, claude_dir)
     tools = [Loader.resolve(items["find"])(skills, table), Loader.resolve(items["guide"])(skills, table, ports)]
-    tools.append(Loader.resolve(items["run"])(table, ports))
+    run = Loader.resolve(items["run"])(table, ports)
+    tools += [run, Loader.resolve(items["code"])(table, ports, run)]
     return Loader.resolve(items["stdio"])(*SERVER, tools)
 
 

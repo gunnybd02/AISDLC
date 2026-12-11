@@ -1,9 +1,11 @@
 """orchestra.lane_outsource: the parent's door to run a lane's task on an outside model (Luna, DeepSeek...) called by API
 (utils/orchestra/outsource.py). The lane must be open already (orchestra.lane makes its clone and ticket); the endpoint is
-an OpenAI-style server such as the AIsdk gateway; the key is one the user loaded in the vault, used without being read.
+an OpenAI-style server such as the AIsdk gateway; the key is one the user loaded in the vault, or an environment
+variable the call names, used without being read.
 The loop's every tool call and every answer's tokens are kept in the ledger under the lane's key, the lane as agent."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -28,11 +30,41 @@ class LaneOutsource(McpAction):
         "task": {"type": "string", "description": "what the lane is to do, on its own"},
         "endpoint": {"type": "string", "description": "the endpoint's base URL, such as http://127.0.0.1:8787/v1"},
         "model": {"type": "string", "description": "the model id the endpoint knows, such as openai/gpt-6-luna"},
-        "project": {"type": "string", "description": "the vault project that holds the key"},
+        "project": {"type": "string", "description": "the vault project that holds the key (with key; not with env)"},
         "key": {"type": "string", "description": "the key's name in that project; its use line must name aisdk"},
+        "env": {"type": "string", "description": "the name of an environment variable that holds the key, instead of "
+                                                 "project and key"},
         "maxSteps": {"type": "integer", "description": "the most answers the loop takes (8 by default)"}},
-        "required": ["name", "task", "endpoint", "model", "project", "key"]}
+        "required": ["name", "task", "endpoint", "model"]}
     needs = ("plans", "ledger", "session")
+
+    @staticmethod
+    def key_of(ctx: ActionContext, args: dict[str, Any]) -> str:
+        """The API key of the call: the value of the environment variable env names, else the vault's key.
+
+        Args:
+            ctx: the action's ports (the vault's state is read from them).
+            args: the call's arguments (env, or project and key).
+
+        Returns:
+            The key's value.
+
+        Raises:
+            ActionError: the variable is unset or empty, project and key are not both given, or the vault does not give it.
+        """
+        env = str(args.get("env") or "").strip()
+        if env:
+            value = os.environ.get(env, "")
+            if not value:
+                raise ActionError(f"{env} is not set in the environment (or is empty): set it, or use project and key")
+            return value
+        project, name = str(args.get("project") or ""), str(args.get("key") or "")
+        if not (project and name):
+            raise ActionError("name the key: env (an environment variable), or project and key (the vault)")
+        try:
+            return vault.use(state_of(ctx), project, [name], [PROGRAM])[name]
+        except vault.VaultError as e:
+            raise ActionError(str(e)) from e
 
     def run(self, ctx: ActionContext, args: dict[str, Any]) -> str:
         """Run the loop and answer its report. ActionError for a lane that is not open, a missing argument, a key the
@@ -46,10 +78,7 @@ class LaneOutsource(McpAction):
         folder = str((entry.get("lane") or {}).get("folder") or "")
         if entry.get("sid") != lane or entry.get("state") in crew.ENDED or not Path(folder).is_dir():
             raise ActionError(f"{name} is no open lane of this session: start it with orchestra.lane first")
-        try:
-            key = vault.use(state_of(ctx), str(args["project"]), [str(args["key"])], [PROGRAM])[str(args["key"])]
-        except vault.VaultError as e:
-            raise ActionError(str(e)) from e
+        key = self.key_of(ctx, args)
         steps = max(1, min(int(args.get("maxSteps") or 8), 30))
         try:
             done = ctx.ports["plans"].write(lambda con, rec: outsource.run_lane(con, lane, name, folder, task, endpoint, model, key, steps))

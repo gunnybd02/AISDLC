@@ -30,6 +30,7 @@ from harness.utils.shapes import PlanStore
 SEP = "~"  # never in a Claude Code session id
 AGENT, LAUNCH, OPEN = "lane.agent", "lane.launch", "lane.open"
 RUN = "mcp__harness__run"
+CODE = "mcp__harness__code"  # the code tool also takes a caller: a script's calls run for the lane that sent it
 CALLER = "caller"
 
 
@@ -222,8 +223,8 @@ def taken(port: PlanStore, event: Event) -> str:
 
 
 def stamp(event: Event) -> Optional[dict[str, Any]]:
-    """The input the harness's run tool gets for a call before it runs: a lane's call carries its caller {lane}; any
-    other call carries no caller, even one the model wrote.
+    """The input the harness's run or code tool gets for a call before it runs: a lane's call carries its caller {lane};
+    any other call carries no caller, even one the model wrote.
 
     Args:
         event: the hook call, routed.
@@ -231,7 +232,7 @@ def stamp(event: Event) -> Optional[dict[str, Any]]:
     Returns:
         The new input (Claude Code's updatedInput); None when the input stays as it is.
     """
-    if event.kind != "PreToolUse" or event.tool != RUN or not isinstance(event.input, dict):
+    if event.kind != "PreToolUse" or event.tool not in (RUN, CODE) or not isinstance(event.input, dict):
         return None
     if is_lane(event.session):
         return {**event.input, CALLER: {"lane": name_of(event.session)}}

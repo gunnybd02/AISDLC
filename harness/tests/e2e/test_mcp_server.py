@@ -28,15 +28,19 @@ class McpServerEntryTest(unittest.TestCase):
                  call(3, "find", {"query": "start here in every session"}),
                  call(4, "guide", {"name": "work", "mode": "skills"}),
                  call(5, "guide", {"name": "health", "mode": "mcp"}),
-                 call(6, "run", {"block": "health", "action": "items"})]
+                 call(6, "run", {"block": "health", "action": "items"}),
+                 call(7, "code", {"code": "from hx import health_read\nprint(health_read.items())", "groups": ["health_read"]})]
         home = copy_tree(self)  # the server of a copy: its calls are recorded in the copy's ledger, never the real one
         code, out, err = run(entry_of(home, "mcp_server"), "\n".join(lines) + "\n")
         self.assertEqual(code, 0, err)
         answers = {a["id"]: a for a in map(json.loads, out.splitlines())}
-        self.assertEqual(sorted(answers), [1, 2, 3, 4, 5, 6])
+        self.assertEqual(sorted(answers), [1, 2, 3, 4, 5, 6, 7])
         self.assertEqual(answers[1]["result"]["protocolVersion"], "2025-06-18")
-        self.assertEqual([t["name"] for t in answers[2]["result"]["tools"]], ["find", "guide", "run"])
-        text = {i: answers[i]["result"]["content"][0]["text"] for i in (3, 4, 5, 6)}
+        self.assertEqual([t["name"] for t in answers[2]["result"]["tools"]], ["find", "guide", "run", "code"])
+        text = {i: answers[i]["result"]["content"][0]["text"] for i in (3, 4, 5, 6, 7)}
+        self.assertIn("status: ok", text[7])  # a real script in the real sandbox, through the real table
+        self.assertIn("gear rule decide", text[7])
+        self.assertIn("calls: health_read 1", text[7])
         self.assertIn("[skills] work", text[3])
         self.assertIn("name: work", text[4])
         self.assertIn("items()", text[5])
@@ -54,7 +58,7 @@ class McpServerEntryTest(unittest.TestCase):
 
     def test_the_server_tools_are_declared_by_mcp(self):
         names = {i["name"] for i in mcp_block.ITEMS}
-        self.assertLessEqual({"stdio", "find", "guide", "run", "skills", "action_table"}, names)
+        self.assertLessEqual({"stdio", "find", "guide", "run", "code", "skills", "action_table"}, names)
 
 
 if __name__ == "__main__":

@@ -6,4 +6,5 @@ ITEMS = [
     {"kind": "tool", "name": "find", "ref": "harness.mcp.tools.find:Find"},
     {"kind": "tool", "name": "guide", "ref": "harness.mcp.tools.guide:Guide"},
     {"kind": "tool", "name": "run", "ref": "harness.mcp.tools.run:Run"},
+    {"kind": "tool", "name": "code", "ref": "harness.mcp.tools.code:Code"},
 ]

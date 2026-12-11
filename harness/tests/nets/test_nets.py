@@ -140,6 +140,14 @@ class ImportsNetTest(unittest.TestCase):
             "imports: harness/utils/a.py:1 imports requests, which is neither the standard library nor harness",
             "imports: harness/utils/a.py:2 imports yaml.safe_load, which is neither the standard library nor harness"])
 
+    def test_only_the_sandbox_worker_of_mcp_may_run_a_text_as_code(self):
+        """sandbox.text-as-code: the worker that runs a model's script is let run text; a sibling file is not."""
+        run = "def f(text):\n    exec(compile(text, 'x', 'exec'))\n"
+        self.assertEqual(joined(imports_net, self, {"harness/mcp/tools/code_worker.py": run}), "")
+        found = joined(imports_net, self, {"harness/mcp/tools/code_other.py": run})
+        self.assertIn("harness/mcp/tools/code_other.py:2 runs a text as code (exec)", found)
+        self.assertIn("(compile)", found)
+
     def test_an_entry_imports_only_the_named_wiring_modules(self):
         files = {"harness/entry/cli.py": ("def main():\n    from harness.assemble.engine.cli_wire import run_cli\n"
                                           "    from harness.assemble.engine.runner import Runner\n")}
