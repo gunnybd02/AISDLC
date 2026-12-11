@@ -24,6 +24,10 @@ class Denied(Exception):
     """A call the rules or the server refuse; the script gets it as hx.Refused, with this reason."""
 
 
+class Failed(Exception):
+    """A call that ran and answered an error; the script gets its message alone, as an exception it may catch."""
+
+
 @dataclass
 class Outcome:
     """How a script ended: status (done, error, timeout, refused), what it printed, its error, whether the output was
@@ -56,6 +60,8 @@ def reply(message: dict[str, Any], out: Outcome, call: Callable[[str, str, dict[
     except Denied as e:
         out.refused.append((group, name, str(e)))
         return {"refused": str(e)}
+    except Failed as e:
+        return {"error": str(e)}
     except Exception as e:
         return {"error": f"{type(e).__name__}: {e}"}
 

@@ -88,6 +88,17 @@ class LaneRouteTest(unittest.TestCase):
         self.assertNotIn("updatedInput", self.hook("mcp__harness__find", {"query": "x", "caller": {}}, agent="a1"))
 
 
+    def test_s5_lanes_stamp_the_code_tool_too_and_a_script_cannot_pose_as_a_lane(self):
+        """s5.code.caller: a bound lane's call of the code tool carries its own caller over any the model wrote; the
+        parent's call of it loses a caller it wrote; a call with none is left as it is."""
+        self.bind("thanks", "a1")
+        script = {"code": "print(1)", "groups": ["plan_read"]}
+        answer = self.hook(lanes.CODE, {**script, "caller": {"lane": "nod"}}, agent="a1")
+        self.assertEqual(answer["updatedInput"], {**script, "caller": {"lane": "thanks"}})
+        self.assertEqual(self.hook(lanes.CODE, {**script, "caller": {"lane": "thanks"}})["updatedInput"], script)
+        self.assertNotIn("updatedInput", self.hook(lanes.CODE, script))
+
+
 class LaneTakeTest(unittest.TestCase):
     """A plan in mode own with one lane started and launched, on a real origin (test_review's scenario)."""
 
