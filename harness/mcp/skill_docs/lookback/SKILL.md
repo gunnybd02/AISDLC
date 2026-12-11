@@ -9,11 +9,11 @@ and says where its facts came from (the ledger, the memory, the clone's history,
 
 | Question | Call |
 |---|---|
-| What was built? | `run("lookback", "built", {"since": 412})`, or `{"last": 10}`, or `{"repo": "owner/name"}` |
-| What did plan N do? | `run("lookback", "plan", {"plan": 185})`, or `{"id": "pd-mx2n7y3m-cb7058"}` |
-| Why is this code here? | `run("lookback", "trace", {"sha": "f46f4c9"})`, or `{"path": "harness/x.py", "line": 12}` |
-| What did we learn? | `run("lookback", "notes", {"plan": 186})` |
-| What did it cost? | `run("lookback", "cost", {"plan": 186})` |
+| What was built? | `lookback_read.built(since=412)`, or `built(last=10)`, or `built(repo="owner/name")` |
+| What did plan N do? | `lookback_read.plan(plan=185)`, or `plan(id="pd-mx2n7y3m-cb7058")` |
+| Why is this code here? | `lookback_read.trace(sha="f46f4c9")`, or `trace(path="harness/x.py", line=12)` |
+| What did we learn? | `lookback_read.notes(plan=186)` |
+| What did it cost? | `lookback_read.cost(plan=186)` |
 
 ## built: what was built, PR by PR (plan 230)
 The handover. GitHub's merged pull requests, newest first, in one call: each one's number, the day it merged, its plan
@@ -66,7 +66,7 @@ A new session's ledger holds none of the old plans, so its story comes from the 
    search is seen, the answer names it again rather than an older copy kept from another search (plan 192).
 3. **Download.** Call `download_file_content` with the id of each copy you need. The hook joins it into the memory;
    you see one line, never the bytes.
-4. **Then lookback.plan again.** `run("lookback", "plan", {"plan": <n>})`, or `{"id": "<desk id>"}`. The story now
+4. **Then lookback.plan again.** `lookback_read.plan(plan=<n>)`, or `plan(id="<desk id>")`. The story now
    reads the joined copy.
 
 Only a copy you download is read. A copy that is not joined yet is not in the answer: the answer names it again.
@@ -85,7 +85,7 @@ counted, not shown. Then its reviews.
 
 **Reviews.** Every close answer (`plan.merge`, the close form, `orchestra close`) ends with a `Review:` line: write one
 short review of the plan from what you saw, with the call it gives:
-`run("ledger", "annotate", {"unit": "plan", "ref": "<desk id>", "name": "review", "identifier": "plan-<n>", "label": "went well", "score": 0.9, "explanation": "<one line>"})`.
+`ledger_write.annotate(unit="plan", ref="<desk id>", name="review", identifier="plan-<n>", label="went well", score=0.9, explanation="<one line>")`.
 The label is one of went well, mixed, went badly; the score a number from 0 to 1. A review is your judgment: it is
 marked as the model's, and no gate reads it.
 

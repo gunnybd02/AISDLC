@@ -124,8 +124,8 @@ class ReportTest(unittest.TestCase):
         from harness.mcp.skills.library import Skills
         from harness.tests import CODE_DIR
         text = " ".join(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("report").text.split())
-        for part in ('run("report", "mr_cost"', "`from`, `to`", "A reversed range", "all time", "`memory`", "`slug`",
-                     "join their copies first", 'run("ledger", "join"', "mcp__claude-artifacts__get_artifact",
+        for part in ("report_write.mr_cost(", "`from`, `to`", "A reversed range", "all time", "`memory`", "`slug`",
+                     "join their copies first", "ledger_write.join(", "mcp__claude-artifacts__get_artifact",
                      "mcp__claude-artifacts__publish_files", "**`index.html` only**"):
             self.assertIn(part, text)
 

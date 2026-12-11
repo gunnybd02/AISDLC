@@ -72,13 +72,24 @@ class FindGuideRunTest(unittest.TestCase):
         out = Find(lib, ActionTable()).call({"query": "make a project report", "mode": "skills"}).text
         self.assertTrue(out.startswith("[skills] fullreport"), out)
         text = " ".join(lib.get("fullreport").text.split())
-        for part in ("## 1. Load the store", 'run("report", "load", {})', "until it says the memory holds every copy",
-                     "## 2. Analyze", 'run("report", "analyze", {})', "`orch-probe/` and `.harness/`",
+        for part in ("## 1. Load the store", "report_write.load()", "until it says the memory holds every copy",
+                     "## 2. Analyze", "report_write.analyze()", "`orch-probe/` and `.harness/`",
                      "seven core results", "## 3. Publish", "`index.html` only", "`assets/gate.js`",
                      "## 4. Tell the user", "in the user's language", "This session's own copies"):
             self.assertIn(part, text)
-        for name, call in (("report", 'guide("fullreport", "skills")'), ("work", 'code(skill="fullreport")')):
-            self.assertIn(call, lib.get(name).text)
+        for name in ("report", "work"):
+            self.assertIn('code(skill="fullreport")', lib.get(name).text)
+
+    def test_s3_job_code_form_the_job_skills_hold_no_call_of_the_old_form(self):
+        """s3.job-code-form: context, fullreport, lookback, report and secret write no run, guide or find call."""
+        import re
+
+        from harness.tests import CODE_DIR
+        lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
+        old = re.compile(r"""\b(?:run|guide|find)\(\s*["']""")
+        for name in ("context", "fullreport", "lookback", "report", "secret"):
+            with self.subTest(skill=name):
+                self.assertEqual(old.findall(lib.get(name).text), [])
 
 
 if __name__ == "__main__":

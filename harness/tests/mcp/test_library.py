@@ -417,7 +417,7 @@ class LookbackNewSessionTest(unittest.TestCase):
         section = text[text.index("## A new session"):text.index("## trace: why this code is here")]
         positions = [section.index(s) for s in ("Plan folder search.", "Copy search.", "**Download.**", "**Then lookback")]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn('run("lookback", "plan", {"plan": <n>})', section)
+        self.assertIn("lookback_read.plan(plan=<n>)", section)
 
     def test_s4_skill_copy_ending_the_new_session_section_names_xz_and_the_answers_search(self):
         """s4.skill.copy-ending (plan 191): the section newsession wrote named .db.gz copies; copies end in .db.xz."""

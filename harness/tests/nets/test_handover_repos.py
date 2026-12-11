@@ -201,8 +201,8 @@ class HandoverReposTest(unittest.TestCase):
         docs = Path(__file__).resolve().parents[3] / ".claude" / "docs"
         skill = " ".join((Path(__file__).resolve().parents[2] / "mcp" / "skill_docs" / "lookback" / "SKILL.md")
                          .read_text(encoding="utf-8").split())
-        for part in ("name: lookback", 'run("lookback", "plan", {"plan": 185})', 'run("lookback", "trace", {"sha": "f46f4c9"})',
-                     'run("lookback", "notes", {"plan": 186})', 'run("lookback", "cost", {"plan": 186})',
+        for part in ("name: lookback", "lookback_read.plan(plan=185)", 'lookback_read.trace(sha="f46f4c9")',
+                     "lookback_read.notes(plan=186)", "lookback_read.cost(plan=186)",
                      "A plan's desk id", "the hook joins it into the memory", "Every close answer", "`Review:` line",
                      "the cost page's numbers"):
             self.assertIn(part, skill)
