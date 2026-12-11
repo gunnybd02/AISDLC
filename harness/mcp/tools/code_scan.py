@@ -4,27 +4,12 @@ sandbox starts. A call the reading cannot see (a function kept in a variable) is
 as it is made."""
 from __future__ import annotations
 
-import ast
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
 from harness.mcp.tools.code_hx import Fn
 from harness.utils.contracts import READ, WRITE
-
-
-@dataclass(frozen=True)
-class Call:
-    """A call of hx.<group>.<name>(...) at a line of the script."""
-    group: str
-    name: str
-    line: int
-
-
-@dataclass(frozen=True)
-class Seen:
-    """What reading a script showed: the groups it imports from hx and the calls it makes through them."""
-    groups: set[str] = field(default_factory=set)
-    calls: list[Call] = field(default_factory=list)
+from harness.utils.scripts import calls_of
 
 
 @dataclass(frozen=True)
@@ -32,38 +17,6 @@ class Problem:
     """Why a script may not run: a cause of the envelope's table and the fields its sentences name."""
     cause: str
     fields: dict[str, str]
-
-
-def calls_of(code: str) -> Seen:
-    """The groups imported from hx and the calls made through them or through `hx.<group>`.
-
-    Args:
-        code: the script; one that does not parse shows nothing (the sandbox reports the syntax error).
-
-    Returns:
-        What it showed, calls in the order of the script.
-    """
-    try:
-        tree = ast.parse(code)
-    except SyntaxError:
-        return Seen()
-    alias: dict[str, str] = {}  # a name of the script -> the group it stands for
-    whole: set[str] = set()  # names that stand for hx itself
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module == "hx":
-            alias.update({a.asname or a.name: a.name for a in node.names})
-        elif isinstance(node, ast.Import):
-            whole.update(a.asname or a.name for a in node.names if a.name == "hx")
-    calls = []
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
-            continue
-        owner = node.func.value
-        if isinstance(owner, ast.Name) and owner.id in alias:
-            calls.append(Call(alias[owner.id], node.func.attr, node.lineno))
-        elif isinstance(owner, ast.Attribute) and isinstance(owner.value, ast.Name) and owner.value.id in whole:
-            calls.append(Call(owner.attr, node.func.attr, node.lineno))
-    return Seen(set(alias.values()), sorted(calls, key=lambda c: (c.line, c.group, c.name)))
 
 
 def check(code: str, lib: dict[str, dict[str, Fn]], declared: list[str]) -> Optional[Problem]:
