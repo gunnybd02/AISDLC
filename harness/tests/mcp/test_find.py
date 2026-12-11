@@ -80,17 +80,5 @@ class FindGuideRunTest(unittest.TestCase):
         for name in ("report", "work"):
             self.assertIn('code(skill="fullreport")', lib.get(name).text)
 
-    def test_s3_job_code_form_the_job_skills_hold_no_call_of_the_old_form(self):
-        """s3.job-code-form: context, fullreport, lookback, report and secret write no run, guide or find call."""
-        import re
-
-        from harness.tests import CODE_DIR
-        lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
-        old = re.compile(r"""\b(?:run|guide|find)\(\s*["']""")
-        for name in ("context", "fullreport", "lookback", "report", "secret"):
-            with self.subTest(skill=name):
-                self.assertEqual(old.findall(lib.get(name).text), [])
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -91,7 +91,7 @@ class HandoverReposTest(unittest.TestCase):
         docs = Path(__file__).resolve().parents[2] / "mcp" / "skill_docs"
         orchestrate = " ".join((docs / "orchestrate" / "SKILL.md").read_text(encoding="utf-8").split())
         for part in ("closes the child's issue as completed (plan 179)", "it closes nothing at once",
-                     '"its stop copy is not in the store yet"', 'run("orchestra", "tidy", {"repos": ["owner/name"]})'):
+                     '"its stop copy is not in the store yet"', 'orchestra_write.tidy(repos=["owner/name"])'):
             self.assertIn(part, orchestrate)
         store = " ".join((docs / "store" / "SKILL.md").read_text(encoding="utf-8").split())
         self.assertIn('ledger_write.rejoin(files=[{"fileId", "title"}])', store)
@@ -311,9 +311,9 @@ class HandoverReposTest(unittest.TestCase):
         what only the live run proves; the map and the handover (row #389, item 10) point at it."""
         skill = " ".join((HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "lanes" / "SKILL.md")
                          .read_text(encoding="utf-8").split())
-        for part in ('"orchestra": {"mode": "own", "atOnce": 2}', 'run("orchestra", "lane", {"name": "<card>"})',
-                     '{"block": "orchestra", "action": "take", "args": {"lane": "<name>"}}',
-                     'run("plan", "test_add", {"file", "behavior", "what"})', "the answer gives the `SendMessage` call",
+        for part in ('"orchestra": {"mode": "own", "atOnce": 2}', 'orchestra_write.lane(name="<card>")',
+                     'orchestra_write.take(lane="<name>")',
+                     "plan_write.test_add(file=..., behavior=..., what=...)", "the answer gives the `SendMessage` call",
                      "It waits for no lane copy", "under `subagents/`"):
             self.assertIn(part, skill)
         design = " ".join((HANDOVER.parent / "subagent-lanes-design.md").read_text(encoding="utf-8").split())
@@ -350,8 +350,7 @@ class HandoverReposTest(unittest.TestCase):
         skills = HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs"
         for name in ("lanes", "refused", "work"):
             with self.subTest(skill=name):
-                undo = 'run("plan", "undo", {"files": [...]})' if name == "lanes" else "plan_write.undo(files=[...])"
-                self.assertIn(undo, (skills / name / "SKILL.md").read_text(encoding="utf-8"))
+                self.assertIn("plan_write.undo(files=[...])", (skills / name / "SKILL.md").read_text(encoding="utf-8"))
 
     def test_s2_docs_adopt_question_200_and_203(self):
         """s2.docs.adopt-question (plan 203): the rows of plan 200 (the fixes of plan 199 seen live, the skipped step

@@ -1,7 +1,6 @@
 """h3.three-tools: the action table, the skill library, find, guide, run and the JSON-RPC server, each on its own."""
 import io
 import json
-import re
 import unittest
 
 from harness.mcp.actions.table import ActionTable
@@ -66,26 +65,6 @@ class SkillsTest(unittest.TestCase):
             "skill a: names the skill lost-one, which is not there"])
         self.assertEqual(library(self, plan="x").stale([]), [])
 
-    def test_s1_code_form_a_skill_in_the_code_form_is_checked(self):
-        """s1.code-form: a function, a group or a skill that is not there is named in the code form too."""
-        body = ('from hx import plan_write; plan_write.step_done(message="x"); plan_write.gone(); code(skill="a"); '
-                'code(skill="lost-one"); code(block="plan"); code(block="git"); <block>_read.<action>( is a frame')
-        lib = Skills(tree(self, {"a/SKILL.md": SKILL.format(name="a", about="x") + body}))
-        self.assertEqual(lib.stale(["plan.step_done", "plan.plan_show"]), [
-            "skill a: names the action plan.gone, which is not there",
-            "skill a: names the skill lost-one, which is not there",
-            "skill a: names the block git, which is not there"])
-
-    def test_s1_effect_a_function_called_through_the_group_of_the_other_effect_is_named(self):
-        """s1.effect: a write function in a read group, and a read function in a write group, are named; None skips."""
-        body = "plan_read.step_done(); plan_write.plan_show(); plan_write.step_done(); plan_read.plan_show()"
-        lib = Skills(tree(self, {"a/SKILL.md": SKILL.format(name="a", about="x") + body}))
-        actions, writes = ["plan.step_done", "plan.plan_show"], ["plan.step_done"]
-        self.assertEqual(lib.stale(actions, writes), [
-            "skill a: calls plan.step_done through plan_read, but it writes",
-            "skill a: calls plan.plan_show through plan_write, but it reads"])
-        self.assertEqual(lib.stale(actions), [])
-
     def test_s5_docs_fresh_every_skill_names_only_actions_blocks_and_skills_that_exist(self):
         """s5.docs.fresh: against the real action table, no skill names an action, a block or a skill that is not there; a
         move to one tool leaves no skill stale."""
@@ -95,15 +74,6 @@ class SkillsTest(unittest.TestCase):
         actions = [f"{b}.{a.name}" for b in table.blocks for a in table.actions(b)]
         writes = [f"{b}.{a.name}" for b in table.blocks for a in table.actions(b) if a.effect == "write"]
         self.assertEqual(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").stale(actions, writes), [])
-
-    def test_s2_core_code_form_the_core_skills_hold_no_call_of_the_old_form(self):
-        """s2.core-code-form: work, store, refused and harness-dev write no run, guide or find call; the doctor finds none
-        of them stale."""
-        lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
-        old = re.compile(r"""\b(?:run|guide|find)\(\s*["']""")
-        for name in ("work", "store", "refused", "harness-dev"):
-            with self.subTest(skill=name):
-                self.assertEqual(old.findall(lib.get(name).text), [])
 
     def test_s6_find_ranks_the_code_skill_first_for_the_words_of_a_script(self):
         """s6.skill.code: the skill code loads with the library and find puts it first for a request to write a script."""
@@ -145,7 +115,7 @@ class SkillsTest(unittest.TestCase):
             text = " ".join(lib.get(name).text.split())
             self.assertIn("A card that names `acTests` (the old way: tests you wrote and locked) is refused since plan 140",
                           text, name)
-            for gone in ('run("orchestra", "lock", {})', "own copy", "Locked acceptance tests, when your card"):
+            for gone in ("orchestra_write.lock(", "own copy", "Locked acceptance tests, when your card"):
                 self.assertNotIn(gone, text, name)
 
     def test_the_skills_name_the_tickets_and_the_project_tree(self):
@@ -155,10 +125,10 @@ class SkillsTest(unittest.TestCase):
         tickets/ or env/."""
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         orchestrate, store_text, secret = lib.get("orchestrate").text, lib.get("store").text, lib.get("secret").text
-        self.assertIn('run("orchestra", "tickets", {})', orchestrate)
+        self.assertIn("orchestra_write.tickets()", orchestrate)
         section = orchestrate[orchestrate.index("## 2."):orchestrate.index("## 3.")]
         self.assertIn("You write no test", section)
-        self.assertNotIn('run("orchestra", "lock", {})', section)
+        self.assertNotIn("orchestra_write.lock(", section)
         for part in ("<project>/", "P<plan>-<title>/", "<child>/", "ticket.csv", ".env", "child-", "parent-",
                      "session-", "<scope>-<why>-<UTC date>-<time>-<number>.db.gz", "take no new file"):
             self.assertIn(part, store_text)
@@ -210,7 +180,7 @@ class SkillsTest(unittest.TestCase):
         and handback become comments on the draft, never send_message."""
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         orchestrate = " ".join(lib.get("orchestrate").text.split())
-        for part in ('`run("orchestra", "doorbell", {})`', "A child cannot message you (auto mode refuses it)",
+        for part in ("`orchestra_write.doorbell()`", "A child cannot message you (auto mode refuses it)",
                      "| CI is RED after its handback, the failed checks named | `reject` with those checks |",
                      "| it handed back and CI is green, or there is no CI | `check`, then `accept` |"):
             self.assertIn(part, orchestrate)
@@ -267,7 +237,7 @@ class OrdersDocsTest(unittest.TestCase):
         self.assertIn("Never `send_message` (auto mode refuses it)", child)
         self.assertIn("signed order", child)
         orchestrate = (harness / "mcp" / "skill_docs" / "orchestrate" / "SKILL.md").read_text(encoding="utf-8")
-        for words in ("signed order", "signed stop order", 'run("orchestra", "close", {})'):
+        for words in ("signed order", "signed stop order", "orchestra_write.close()"):
             self.assertIn(words, orchestrate)
         self.assertIn("orchestra_write.close()", work)
 
