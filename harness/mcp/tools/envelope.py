@@ -19,8 +19,6 @@ MESSAGES: dict[str, tuple[str, str]] = {  # cause -> (why, fix); {names} are the
     "wrong-group": ("{call} writes, but only its read group was declared.",
                     "Declare the write group of the block too, and send the script again."),
     "unknown-function": ("There is no function {call}.", "Search for the function you need: the answer shows its group and how to call it."),
-    "run-only": ("{call} cannot run inside a script: a watcher of the harness must see its answer.",
-                 "Call it on its own with run(block, action, args)."),
     "judged": ("{call} was stopped by the rules: {reason}", "Read the reason and follow the step it names; do not look for another way."),
     "timeout": ("The script ran past {seconds} seconds and was stopped.", "Do less in one script: split the job and send the parts one by one."),
     "exception": ("The script failed: {reason}", "Fix the line it names and send the script again."),

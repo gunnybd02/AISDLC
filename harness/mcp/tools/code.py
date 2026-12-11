@@ -8,7 +8,7 @@ import os
 from typing import TYPE_CHECKING, Any, Optional
 
 from harness.mcp.server.tool import Result, Tool
-from harness.mcp.tools.code_hx import NOTHING, Fn, describe, left_out, library, matches
+from harness.mcp.tools.code_hx import NOTHING, Fn, describe, library, matches
 from harness.mcp.tools.code_run import SECONDS, Denied, Failed, Outcome, execute
 from harness.mcp.tools.code_scan import check
 from harness.mcp.tools.envelope import render
@@ -60,7 +60,7 @@ class Code(Tool):
         if args.get("skill"):
             return type(self.guide)(self.guide.skills, self.table, ports).call({"name": str(args["skill"]), "mode": "skills"})
         if args.get("block"):
-            text = describe(library(self.table), left_out(self.table), str(args["block"]))
+            text = describe(library(self.table), str(args["block"]))
             return Result(text, text.startswith("No block "))
         if args.get("search"):
             return Result(self.search(str(args["search"])))
@@ -77,7 +77,7 @@ class Code(Tool):
         Returns:
             The functions (group, signature, effect, an example), then the skills ranked by find; NOTHING when none fits.
         """
-        parts = [matches(library(self.table), query, left_out(self.table))]
+        parts = [matches(library(self.table), query)]
         skills = [line.removeprefix("[skills] ") for line in self.find.call({"query": query, "mode": "skills"}).text.splitlines()
                   if line.startswith("[skills] ")]
         if skills:
@@ -148,7 +148,7 @@ class Code(Tool):
         except Exception as e:
             return f"the judge failed ({type(e).__name__}: {e}), so the call does not run"
         if refused(verdict) or asked(verdict):
-            return verdict.reason or "the rules stop it; call it on its own with run, where the user can be asked"
+            return verdict.reason or "the rules ask for the user's word, which a script cannot get: tell the user what is needed"
         return ""
 
     @staticmethod

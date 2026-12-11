@@ -131,6 +131,17 @@ class CodeTest(unittest.TestCase):
         self.assertTrue(ghost.is_error)
         self.assertIn("ghost", ghost.text)
 
+    def test_s3_a_read_the_rules_ask_about_is_refused_in_a_script_and_does_not_send_the_model_to_run(self):
+        """s3.hx.asks: no one can answer inside a script, so a question of the rules is a refusal whose words name no
+        other tool."""
+        asking = make(lambda event: Verdict(ASK, "", (Finding("x"),)))
+        result = run(asking, "from hx import t_read\nt_read.look()", ["t_read"])
+        self.assertTrue(result.is_error)
+        self.assertIn("status: refused", result.text)
+        self.assertIn("which a script cannot get", result.text)
+        self.assertNotIn("run(", result.text)
+        self.assertNotIn("with run", result.text)
+
     def test_s5_search_finds_a_function_without_running_anything(self):
         """s5.code.search: code(search=words) lists the functions that fit, with how to call them."""
         found = make(fine).call({"search": "thing"})
