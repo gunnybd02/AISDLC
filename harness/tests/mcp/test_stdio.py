@@ -48,6 +48,16 @@ class StdioServerTest(unittest.TestCase):
         self.assertEqual(names, ["find", "guide", "run"])
         self.assertEqual(self.ask("ping")["result"], {})
 
+    def test_s1_listchanged_initialize_says_the_tool_list_may_change_and_the_notice_is_one_line(self):
+        """s1.listchanged.declared: tools listChanged in the capabilities; the server gives its listing and the notice a
+        client reads when the list changed (one JSON line, no id)."""
+        self.assertEqual(self.ask("initialize")["result"]["capabilities"], {"tools": {"listChanged": True}})
+        server = self.server()
+        self.assertEqual(server.listing(), self.ask("tools/list")["result"]["tools"])
+        line = server.list_changed_line()
+        self.assertTrue(line.endswith("\n"))
+        self.assertEqual(json.loads(line), {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
+
     def test_a_call_answers_text_and_a_failure_is_an_error_result(self):
         ok = self.ask("tools/call", {"name": "run", "arguments": {"block": "health", "action": "echo", "args": {"word": "a"}}})
         self.assertEqual(ok["result"], {"content": [{"type": "text", "text": "a"}], "isError": False})

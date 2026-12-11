@@ -99,14 +99,23 @@ class StdioServer:
         """
         if method == "initialize":
             return StdioServer.ok(id, {"protocolVersion": params.get("protocolVersion", PROTOCOL),
-                                       "capabilities": {"tools": {}}, "serverInfo": self.info})
+                                       "capabilities": {"tools": {"listChanged": True}}, "serverInfo": self.info})
         if method == "ping":
             return StdioServer.ok(id, {})
         if method == "tools/list":
-            return StdioServer.ok(id, {"tools": [t.listing() for t in self.tools.values()]})
+            return StdioServer.ok(id, {"tools": self.listing()})
         if method == "tools/call":
             return self.call(id, params)
         return StdioServer.error(id, NO_METHOD, f"no method {method}")
+
+    def listing(self) -> list[dict[str, Any]]:
+        """The tools as tools/list shows them: name, description and input schema of each."""
+        return [t.listing() for t in self.tools.values()]
+
+    @staticmethod
+    def list_changed_line() -> str:
+        """The notice a client reads when the tool list changed: one JSON-RPC line with no id, then a newline."""
+        return json.dumps({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}) + "\n"
 
     def call(self, id: RequestId, params: dict[str, Any]) -> Answer:
         """Call one tool (tools/call).
