@@ -1,9 +1,10 @@
 # 03 - The tool surface: code mode
 
-The model reaches the outside through the harness's tools. Until now it had one way to act: `run(block, action, args)`,
-one action per call. Code mode adds a fourth tool, `code`, where the model writes a short Python script that calls
-many actions in one call and gets back only what it prints. The actions are not replaced. They keep their own logic and
-their own refusals; code mode is a way to compose them.
+The model reaches the outside through one tool, `code`: it writes a short Python script that calls many actions in one
+call and gets back only what it prints. The actions are not replaced. They keep their own logic and their own refusals;
+code mode is a way to compose them. The old tools `find`, `guide` and `run` (one action per call) are not listed any
+more; the server still answers them for one release, so a client that fetched an older list is not broken. In the
+skills, `run(block, action, args)` is the notation for the hx call of that action (the skill `work` says how).
 
 ## 1. The idea, as in SQL
 
@@ -19,7 +20,8 @@ who may read or write which table. Code mode does the same.
 
 ## 2. Four things to know
 
-1. **One door.** `code(code, groups)` runs a script; `code(search=words)` finds functions. The model does not carry a list.
+1. **One door.** `code(code, groups)` runs a script; `code(search=words)` finds functions and skills, `code(skill=name)`
+   reads a skill, `code(block=name)` lists a block's functions. The model does not carry a list.
 2. **Groups by effect.** Each block has `<block>_read` and `<block>_write`, built from the action table, never by hand.
    A script declares the groups it uses; a write function called through a read group is refused.
 3. **One judge.** Each call a script makes is judged by the same rules as a `run` call, a read too, with the same event
@@ -49,21 +51,21 @@ sends.
 
 - A refusal stops the script. The server makes no call after one, even when the script catches the error.
 - A question the rules would put to the user (`ask`) is a refusal inside a script: nobody can answer there. The model
-  makes that call on its own with `run`, where the hook can ask.
+  tells the user what is needed. An action that answers with a form for the user (a plan, a merge request, a command the
+  rules ask about) prints it as its answer, and the model asks the form outside the script.
 - An action's own error is an exception the script may catch, with the action's message alone.
 - A lane's script runs for the lane: the hook stamps a `caller` on `code` as it does on `run`, and takes off any `caller`
   the model wrote.
 
-## 5. What stays with run
+## 5. Every action is a function
 
-Some actions are not in any group, because a watcher of the harness reads their answer on the `run` call itself
-(`assemble/engine/watchers.py`). They are the actions of `orchestra`, `sessions` and `secret`, the actions whose answer
-ends with a form (`plan.plan_present`, `plan.plan_revise`, `plan.plan_close`, `plan.takeover`, `git.mr_open`), and
-`plan.merge`. The table is `RUN_ONLY` in `code_hx.py`, each with its reason; a test keeps it equal to the action table.
-Search names them as `[run only]`.
+No action is kept out of a script. The rules of the child and of a request read the event the server builds for each
+call of a script, the same event as for a `run` call. The one thing the hook read from a `run` call itself was the first
+`orchestra.take` of a subagent, which binds it to its lane; the hook now reads that from a script too, with the same
+reader of scripts the scan uses (`utils/scripts.py`): a take with a literal lane name binds, a computed one does not.
 
-Approval is never an action. Only the user's answer to a form approves, whether the plan is presented by `run` or a
-script.
+Approval is never an action. Only the user's answer to a form approves, whether the plan is presented by a script or by
+the shell door.
 
 ## 6. What this is not
 
@@ -86,7 +88,8 @@ script.
 |---|---|
 | the tool | `harness/mcp/tools/code.py` |
 | the scan | `harness/mcp/tools/code_scan.py` |
-| the library, its search, the run-only table | `harness/mcp/tools/code_hx.py` |
+| the library and its search | `harness/mcp/tools/code_hx.py` |
+| the reader of scripts (the scan and the hook) | `harness/utils/scripts.py` |
 | the sandbox | `harness/mcp/tools/code_run.py` (server side), `code_worker.py` (child) |
 | the envelope and its messages | `harness/mcp/tools/envelope.py` |
 | the lane's caller | `harness/utils/orchestra/lanes.py` (`CODE`, `stamp`) |
