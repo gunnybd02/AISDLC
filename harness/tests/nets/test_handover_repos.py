@@ -94,7 +94,7 @@ class HandoverReposTest(unittest.TestCase):
                      '"its stop copy is not in the store yet"', 'run("orchestra", "tidy", {"repos": ["owner/name"]})'):
             self.assertIn(part, orchestrate)
         store = " ".join((docs / "store" / "SKILL.md").read_text(encoding="utf-8").split())
-        self.assertIn('run("ledger", "rejoin", {"files": [{"fileId", "title"}]})', store)
+        self.assertIn('ledger_write.rejoin(files=[{"fileId", "title"}])', store)
 
     def test_s1_docs_live_181(self):
         """s1.docs.live-181 (plan 182): the row of plan 181 says accept closed the child's issue as completed, the close
@@ -350,8 +350,8 @@ class HandoverReposTest(unittest.TestCase):
         skills = HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs"
         for name in ("lanes", "refused", "work"):
             with self.subTest(skill=name):
-                self.assertIn('run("plan", "undo", {"files": [...]})',
-                              (skills / name / "SKILL.md").read_text(encoding="utf-8"))
+                undo = 'run("plan", "undo", {"files": [...]})' if name == "lanes" else "plan_write.undo(files=[...])"
+                self.assertIn(undo, (skills / name / "SKILL.md").read_text(encoding="utf-8"))
 
     def test_s2_docs_adopt_question_200_and_203(self):
         """s2.docs.adopt-question (plan 203): the rows of plan 200 (the fixes of plan 199 seen live, the skipped step

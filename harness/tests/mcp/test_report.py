@@ -115,7 +115,7 @@ class ReportTest(unittest.TestCase):
         skills = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         for name in ("work", "orchestrate"):
             text = skills.get(name).text
-            self.assertIn("report.mr_cost" if name == "orchestrate" else 'run("report", "mr_cost"', text)
+            self.assertIn("report.mr_cost" if name == "orchestrate" else "report_write.mr_cost(", text)
             self.assertNotIn("cost_report", text)
 
     def test_p123_ac5_the_report_skill_says_the_call_its_inputs_joining_and_the_publish_calls(self):

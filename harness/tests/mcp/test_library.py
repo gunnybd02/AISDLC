@@ -1,6 +1,7 @@
 """h3.three-tools: the action table, the skill library, find, guide, run and the JSON-RPC server, each on its own."""
 import io
 import json
+import re
 import unittest
 
 from harness.mcp.actions.table import ActionTable
@@ -95,6 +96,15 @@ class SkillsTest(unittest.TestCase):
         writes = [f"{b}.{a.name}" for b in table.blocks for a in table.actions(b) if a.effect == "write"]
         self.assertEqual(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").stale(actions, writes), [])
 
+    def test_s2_core_code_form_the_core_skills_hold_no_call_of_the_old_form(self):
+        """s2.core-code-form: work, store, refused and harness-dev write no run, guide or find call; the doctor finds none
+        of them stale."""
+        lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
+        old = re.compile(r"""\b(?:run|guide|find)\(\s*["']""")
+        for name in ("work", "store", "refused", "harness-dev"):
+            with self.subTest(skill=name):
+                self.assertEqual(old.findall(lib.get(name).text), [])
+
     def test_s6_find_ranks_the_code_skill_first_for_the_words_of_a_script(self):
         """s6.skill.code: the skill code loads with the library and find puts it first for a request to write a script."""
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
@@ -109,10 +119,10 @@ class SkillsTest(unittest.TestCase):
                                                        "orchestrate", "refused", "report", "secret", "store", "work"])
         work, dev = lib.get("work").text, lib.get("harness-dev").text
         for part in ("## 1. Gather context", "## 2. Plan", "## 3. Build each step", "## 4. Ship", "## 5. Close",
-                     'guide("refused", "skills")', 'guide("harness-dev", "skills")', 'guide("store", "skills")'):
+                     'code(skill="refused")', 'code(skill="harness-dev")', 'code(skill="store")'):
             self.assertIn(part, work)
         for part in ("## 1. Gather context", "## 2. Plan", "## 3. Build", "## 4. Check", "## 5. Pull request",
-                     "## 6. Release", 'guide("work", "skills")'):
+                     "## 6. Release", 'code(skill="work")'):
             self.assertIn(part, dev)
 
     def test_the_skills_name_every_place_code_the_check_after_and_the_verify_door(self):
@@ -259,7 +269,7 @@ class OrdersDocsTest(unittest.TestCase):
         orchestrate = (harness / "mcp" / "skill_docs" / "orchestrate" / "SKILL.md").read_text(encoding="utf-8")
         for words in ("signed order", "signed stop order", 'run("orchestra", "close", {})'):
             self.assertIn(words, orchestrate)
-        self.assertIn('run("orchestra", "close", {})', work)
+        self.assertIn("orchestra_write.close()", work)
 
 
 class TalkDocsTest(unittest.TestCase):
@@ -371,7 +381,7 @@ class ByReferenceDocsTest(unittest.TestCase):
         store skill says a fill tag needs no hash and copies go to the session's working folder."""
         skills = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         work = " ".join(skills.get("work").text.split())
-        for part in ('run("report", "mr_cost"', "with no plan",
+        for part in ("report_write.mr_cost(", "with no plan",
                      "`get_artifact`, then `publish_files` of `index.html` only", "its password gate",
                      '"97/copyfill"'):
             self.assertIn(part, work)

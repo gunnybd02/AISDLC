@@ -77,8 +77,8 @@ class FindGuideRunTest(unittest.TestCase):
                      "seven core results", "## 3. Publish", "`index.html` only", "`assets/gate.js`",
                      "## 4. Tell the user", "in the user's language", "This session's own copies"):
             self.assertIn(part, text)
-        for name in ("report", "work"):
-            self.assertIn('guide("fullreport", "skills")', lib.get(name).text)
+        for name, call in (("report", 'guide("fullreport", "skills")'), ("work", 'code(skill="fullreport")')):
+            self.assertIn(call, lib.get(name).text)
 
 
 if __name__ == "__main__":

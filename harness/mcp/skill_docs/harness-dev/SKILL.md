@@ -4,7 +4,7 @@ description: Develop the harness itself, one workflow in one file - gather conte
 core: true
 ---
 # Harness dev
-The whole way of a change to the harness, from reading to the release. It follows `guide("work", "skills")`; this
+The whole way of a change to the harness, from reading to the release. It follows `code(skill="work")`; this
 file adds what is special about the harness. Python 3.13, standard library only, every `.py` file ASCII.
 
 ## 1. Gather context
@@ -15,7 +15,7 @@ harness/            the code (a release is a copy of it)
   entry/            the doors: hook, mcp_server, cli, doctor, install, session_start
   hooks/            hook JSON in and out, the answers of a form; decides nothing
   gear/             translate/ -> detect/ -> decide/arbiter.py, rule rows in rules/*.json
-  mcp/              server/, tools/ (find, guide, run), actions/, skills/ (code), skill_docs/ (texts)
+  mcp/              server/, tools/ (code), actions/, skills/ (library), skill_docs/ (texts)
   assemble/         engine/ (connects the blocks) and pipelines/ (which gears run)
   utils/            shared code with no policy: contracts, ledger/, plan/, shell/, git/, gateway/, maint/, context/
   nets/             the rules of the tree, run by the doctor
@@ -30,9 +30,9 @@ The run of a call: Claude Code -> `anchor.py hook` -> `entry/hook.py` -> `assemb
 (JSON to an event) -> translators (facts) -> detectors (findings) -> `gear/decide/arbiter.py` (the verdict, from the
 rule rows) -> the answer. A broken harness exits 2, which blocks the call.
 
-Read `.claude/docs/architecture.md` for the part to change, and what was built with `run("lookback", "built", {})`:
+Read `.claude/docs/architecture.md` for the part to change, and what was built with `lookback_read.built()`:
 each merged pull request's own description, newest first (`.claude/docs/handover.md` holds the history up to #411 and
-no longer grows: never add a row to it). `run("health", "items", {})` lists what each block declares.
+no longer grows: never add a row to it). `health_read.items()` lists what each block declares.
 
 ## 2. Plan
 As in the `work` skill: present, ask the form, wait for "Approve". Work on a branch, never on `main`: the approval
@@ -92,7 +92,7 @@ with `from __future__ import annotations`.
    The verdict is `allow`, `ask` or `refuse`; the strongest wins. A row whose test does not exist does not load; a
    finding with no row asks the user. Add the finding to the `refused` skill.
 
-**An action** (a thing the model runs with `run`)
+**An action** (a function of `hx` the model calls in a script of the `code` tool, in the group `<block>_read` or `<block>_write`)
 1. A class in a file of `mcp/actions/`, listed in that file's one literal `ACTIONS`:
    ```python
    ACTIONS = [("notes.list", "List")]
@@ -114,10 +114,10 @@ with `from __future__ import annotations`.
 
 **A skill** (a text for the model)
 1. `harness/mcp/skill_docs/<name>/SKILL.md`, starting with a frontmatter of `name` (the folder's) and
-   `description` (one line, in the words someone would search with: `find` ranks by them).
+   `description` (one line, in the words someone would search with: `code(search=...)` ranks by them).
 2. A skill every session needs adds `core: true` to its frontmatter: the install and each session start copy it to
    `~/.claude/skills/<name>/SKILL.md` (`utils/maint/skillcopy.py`), so Claude Code lists it. Keep core skills few;
-   one kind of job stays under `find` and `guide`.
+   one kind of job stays under `code(search=...)` and `code(skill=...)`.
 3. One kind of work per file, whole, top to bottom; 300 lines at most. Write calls as the model makes them; the
    doctor refuses a skill that names an action, a block or a skill that is not there.
 
@@ -163,7 +163,7 @@ only goes down.
 3. Open the pull request on the host (GitHub: the `gh` tool or the web; GitLab: `mr_open`): what changed under a
    `## What changed` heading, the tests, what was not tested. That description is the handover (plan 230):
    `lookback.built` tells it back; no handover file is edited.
-4. `run("plan", "merge", {"pr": n})` merges it once its `tests` check is green. main is protected: it changes only
+4. `plan_write.merge(pr=n)` merges it once its `tests` check is green. main is protected: it changes only
    through a pull request with that check green, admins too. Never push to `main`, never force push.
 
 ## 6. Release

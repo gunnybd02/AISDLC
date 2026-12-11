@@ -28,7 +28,7 @@ only when that is not set up or fails.
 
 | Setting | What it is | Where it is set, with no change of code |
 |---|---|---|
-| the pace | typed turns between two turn-end backups, 1 to 100 (default 1: every turn) | `HARNESS_STORE_EVERY` in the environment, for new sessions; `run("ledger", "store_every", {"turns": 5})` for this machine, from now |
+| the pace | typed turns between two turn-end backups, 1 to 100 (default 1: every turn) | `HARNESS_STORE_EVERY` in the environment, for new sessions; `ledger_write.store_every(turns=5)` for this machine, from now |
 | the harness's own upload | an address of the user's that adds files under their store (and lists and reads its copies for `report load`), and its key | `HARNESS_STORE_UPLOAD_URL` and `HARNESS_STORE_UPLOAD_KEY` in the environment; the user enters them there, never in the chat |
 
 - A session's first copy is asked at once, so the session is in the store and the sessions index from its first
@@ -39,8 +39,8 @@ only when that is not set up or fails.
   folder and does not restart it. After a plan's close copy the next turn's end asks one session copy at once, even
   with no new work, so a session loaded by name is current: one more upload per finished plan.
 - With a pace above 1, the replies since the last backup are in no copy until the next one. When the user asks to
-  save, or says they leave: `run("ledger", "export", {"reason": "manual"})`, and upload it as answered.
-- `run("ledger", "store_status", {})` shows the pace and whether the harness's own upload is set up.
+  save, or says they leave: `ledger_write.export(reason="manual")`, and upload it as answered.
+- `ledger_read.store_status()` shows the pace and whether the harness's own upload is set up.
 - When the harness's own upload fails, the hold's words start with why; then comes the model's one call, as before.
   Its words say what the call sends: the copy's file (you may read it first), its name, and its store folder.
 - The address takes one JSON post `{key, name, path, mime, sha256, content}` (content: the file, base64) and answers
@@ -73,7 +73,7 @@ access the script already has covers them: nothing is pasted or allowed again.
    `HARNESS_STORE_UPLOAD_KEY` = the same word. They reach sessions started after.
 5. A limited network must allow `script.google.com` and `script.googleusercontent.com`: the session proposes them
    (`update_environment`) and the user approves.
-6. Check: `run("ledger", "store_status", {})` says set up; at the next due backup the turn is not held, and the copy is
+6. Check: `ledger_read.store_status()` says set up; at the next due backup the turn is not held, and the copy is
    in the session's folder. A failure says why, and the model uploads as before.
 
 The loader runs `upload.gs` only from the owner's merges: main's newest commit must be a merge authored by
@@ -92,7 +92,7 @@ lists and reads through it (a listing of about 500 copies takes about 2 minutes;
 that); plan-close copies still use the model's Drive calls.
 
 ## Steps
-1. `run("ledger", "export", {"reason": "<reason>"})`. The harness keeps the copy's record in the ledger, copies the
+1. `ledger_write.export(reason="<reason>")`. The harness keeps the copy's record in the ledger, copies the
    whole ledger into `.harness-export/` of the folder the call is made from (git ignores it), checks that its schema
    is exactly the harness's, packs it with xz (`<name>.db.xz`, about half a gzip's size; plan 134: one Drive call
    carries about 3 MB of file), and answers with
@@ -121,7 +121,7 @@ that); plan-close copies still use the model's Drive calls.
    only when Drive holds it whole: when the answer gives a `fileSize` that differs from the local file's, the note
    names both sizes and nothing is recorded (export again). Tell the user in one line: the file's name, and that it is
    in the store.
-4. `run("ledger", "store_status", {})` says the newest copy the store holds and the work that is in no copy yet.
+4. `ledger_read.store_status()` says the newest copy the store holds and the work that is in no copy yet.
 
 A fill tag needs nothing else: make the call with the tag as its only value, exactly as the answer gives it. Never
 hash, read or name the file yourself; the hook fills the reference (plan 119: a child that thought it had to hash the
@@ -159,17 +159,17 @@ The store's own rows (the ledger's id, the copies' records) are in every copy, a
 the slice starts). Every copy also keeps the resume set however old (plan 212): the last 20 turns the user typed of
 each session with the final replies, the user's standing rules, each session's newest ticket and its model; so the
 newest copy alone is enough for `sessions.resume`. Tables with no time column stay whole. To read a whole session, join its copies:
-`run("ledger", "join", {"files": [...]})` takes each row once. Every ledger numbers its plans from 1: the join gives
+`ledger_write.join(files=[...])` takes each row once. Every ledger numbers its plans from 1: the join gives
 each copy's plan a memory id of its own and its rows follow it (plan 179). To start the memory again (copies joined
 before plan 179 lost their plans): search the store (`title contains 'child-' and '<store folder>' in ancestors`),
-then `run("ledger", "rejoin", {"files": [{"fileId", "title"}]})`: the old memory is kept aside, and each download
+then `ledger_write.rejoin(files=[{"fileId", "title"}])`: the old memory is kept aside, and each download
 call it gives joins into a fresh memory.
 
 ## When it cannot be done
 | Answer | Meaning | Move |
 |---|---|---|
 | `no store folder` | no folder id is set on this machine | the store is off; when the user wants it, ask for the Drive folder's id and pass `{"folder": "<id>"}`; the lasting place is the environment variable `HARNESS_DRIVE_FOLDER` |
-| `the ledger's schema is not the harness's` | the ledger drifted from `schema.sql` | do not upload; tell the user, `run("health", "doctor", {})` |
+| `the ledger's schema is not the harness's` | the ledger drifted from `schema.sql` | do not upload; tell the user, `health_read.doctor()` |
 | `bytes gzipped, over the ... one Drive call carries` | even gzipped, the ledger is too big for one call | do not upload; tell the user the size |
 | Drive: `can't be sent by reference` | the Drive tool reads a file only from the session's own folders | export again with `{"into": "<a folder inside this session's working folder>"}`, then the new call |
 | no Google Drive tool, or the upload fails | the copy is not in the store | tell the user; the turn ends, and the next checkpoint tries again with a new copy |
@@ -186,7 +186,7 @@ call it gives joins into a fresh memory.
 <store>/
 ├── sessions.csv                    the sessions index: session,address (plan 214; the newest one counts)
 └── <project>/                      the repository's name
-    ├── .env                        the project's keys (guide("secret", "skills"))
+    ├── .env                        the project's keys (code(skill="secret"))
     ├── sessions/
     │   └── session_<id>/           one session's own copies: turn-end, push, manual, its open plan's (plan 214;
     │                               older ones lie in sessions/ itself or in <project>/)
@@ -194,7 +194,7 @@ call it gives joins into a fresh memory.
         ├── plan-... / parent-...   the plan's close copy (a normal plan's, an orchestra parent's; before plan 214
         │                           every copy made while the plan was open)
         └── <child>/                one child of an orchestra plan
-            ├── ticket.csv          its task (`run("orchestra", "tickets", {})` writes it; upload it as answered)
+            ├── ticket.csv          its task (`orchestra_write.tickets()` writes it; upload it as answered)
             └── child-....db.xz     its copies (.db.gz before plan 134)
 ```
 Every copy and every ticket goes in this tree. Older folders (`db/`, `tickets/`, `env/`, files in the store folder
@@ -224,7 +224,7 @@ before it writes, so the rows of other sessions stay. While this session's row (
 newest index, the hook names the next move once after each Drive or `get_session` answer, and a turn's end is held
 once for it: `get_session` once, the index search, its download (the hook reads the rows; the model sees one line),
 then `create_file` with one fill tag (the hook fills the merged index). A child session writes no row: its parent
-does. `run("sessions", "resume", {"name"})` reads it (`guide("work", "skills")`). From 2 minutes after its own write a
+does. `sessions_read.resume(name=...)` reads it (`code(skill="work")`). From 2 minutes after its own write a
 session looks once at the newest index (plan 220): the hook names that one search with the next Drive answer, and a
 turn's end is held for it only when none came for 30 minutes. Make it; the hook names more only when another session
 wrote meanwhile.
@@ -256,4 +256,4 @@ pace's turns: a plan's close is followed by a session copy, plan 221).
 A child's copies are `child-...` files in its own folder; the folder tells whose they are. A Drive search, name
 contains `child-` and the store folder in its ancestors, lists them; the hook reads the answer. The parent's plan is
 delivered, and a child's session archived, only once that child's copy is in the store
-(`guide("orchestrate", "skills")`).
+(`code(skill="orchestrate")`).

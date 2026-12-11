@@ -280,7 +280,7 @@ class HandoverTest(unittest.TestCase):
         self.assertIn("run('lookback', 'built', {})", (CODE_DIR / "CLAUDE.md").read_text(encoding="utf-8"))
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         for name in ("harness-dev", "lookback"):
-            self.assertIn('run("lookback", "built"', lib.get(name).text)
+            self.assertIn("lookback_read.built(" if name == "harness-dev" else 'run("lookback", "built"', lib.get(name).text)
         for skill in lib.all():
             self.assertNotIn("PINNED", skill.text, skill.name)
 
