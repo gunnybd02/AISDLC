@@ -1,8 +1,9 @@
 """Skills: the library of skills, one folder each with a SKILL.md that starts with a frontmatter of name and
 description; the name is the folder's. find and guide serve it; a core one (core: true) is also
 copied to the user's Claude Code skills (utils/maint/skillcopy.py), which Claude Code lists. A skill names what it
-uses as the model calls it: run("block", "action", ...), guide("block", "mcp"), guide("skill", "skills"); stale() names
-each that is not there, so a skill does not outlive the thing it teaches."""
+uses as the model calls it: <block>_read.<action>(...), <block>_write.<action>(...), code(block="name"),
+code(skill="name") (the older run("block", "action"), guide("name", "mode") still read); stale() names each that is not
+there and each action called through the group of the other effect, so a skill does not outlive the thing it teaches."""
 from __future__ import annotations
 
 import re
@@ -14,6 +15,8 @@ from typing import Optional
 FRONT = re.compile(r"\A---\n(.*?)\n---(?:\n|\Z)", re.S)
 RUN = re.compile(r"""\brun\(\s*["'](\w+)["']\s*,\s*["'](\w+)["']""")
 GUIDE = re.compile(r"""\bguide\(\s*["']([\w-]+)["']\s*,\s*["'](skills|mcp)["']""")
+CODE_CALL = re.compile(r"""\b([a-z]\w*?)_(read|write)\.(\w+)\(""")
+CODE_LOOK = re.compile(r"""\bcode\(\s*(skill|block)\s*=\s*["']([\w-]+)["']""")
 
 
 class SkillError(ValueError):
@@ -93,23 +96,49 @@ class Skills:
             seen[skill.name] = rel
         return out
 
-    def stale(self, actions: Iterable[str]) -> list[str]:
-        """Each action, block or skill a skill names that is not there; actions are the "block.name" of the server.
+    def stale(self, actions: Iterable[str], writes: Optional[Iterable[str]] = None) -> list[str]:
+        """Each action, block or skill a skill names that is not there, and each action called through the wrong group.
 
         Args:
             actions: the "block.name" of every action of the server.
+            writes: the "block.name" of the actions that change something; None skips the check of the group.
 
         Returns:
-            One line per missing thing a skill names: "skill <name>: names <what>, which is not there".
+            One line per problem: "skill <name>: names <what>, which is not there", or, for a function called through the
+            group of the other effect, "skill <name>: calls <block>.<action> through <group>, but it <reads|writes>".
         """
         actions, out = set(actions), []
+        writes = None if writes is None else set(writes)
         blocks, names = {a.split(".")[0] for a in actions}, {s.name for s in self.all()}
         for skill in self.all():
             said = [f"the action {b}.{n}" for b, n in RUN.findall(skill.text) if f"{b}.{n}" not in actions]
+            said += [f"the action {b}.{n}" for b, _, n in CODE_CALL.findall(skill.text) if f"{b}.{n}" not in actions]
             said += [f"the {'skill' if mode == 'skills' else 'block'} {name}" for name, mode in GUIDE.findall(skill.text)
                      if name not in (names if mode == "skills" else blocks)]
+            said += [f"the {'skill' if kind == 'skill' else 'block'} {name}" for kind, name in CODE_LOOK.findall(skill.text)
+                     if name not in (names if kind == "skill" else blocks)]
             out += [f"skill {skill.name}: names {what}, which is not there" for what in dict.fromkeys(said)]
+            out += [f"skill {skill.name}: {line}" for line in self.wrong_group(skill.text, actions, writes)]
         return out
+
+    @staticmethod
+    def wrong_group(text: str, actions: set[str], writes: Optional[set[str]]) -> list[str]:
+        """The calls of a text through the group of the other effect: a write function in a read group, or the reverse.
+
+        Args:
+            text: a skill's text.
+            actions: the "block.name" of every action of the server.
+            writes: the "block.name" of the actions that change something; None skips the check.
+
+        Returns:
+            "calls <block>.<action> through <group>, but it <reads|writes>", once each, in the order of the text.
+        """
+        if writes is None:
+            return []
+        said = [(b, group, n) for b, group, n in CODE_CALL.findall(text) if f"{b}.{n}" in actions
+                and (group == "write") != (f"{b}.{n}" in writes)]
+        return [f"calls {b}.{n} through {b}_{group}, but it {'reads' if group == 'write' else 'writes'}"
+                for b, group, n in dict.fromkeys(said)]
 
     @staticmethod
     def read(path: Path) -> Skill:

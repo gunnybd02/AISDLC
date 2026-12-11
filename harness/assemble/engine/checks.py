@@ -69,7 +69,7 @@ def built(claude_dir: Path) -> list[str]:
     Returns:
         One line per problem; the build is tried only when every ref and action file loads.
     """
-    out, items, actions, every = [], items_of(claude_dir), [], []
+    out, items, actions, writes, every = [], items_of(claude_dir), [], [], []
     for item in items.values():
         try:
             Loader.resolve(item)
@@ -80,6 +80,7 @@ def built(claude_dir: Path) -> list[str]:
             entries = Loader.actions(action_file)
             out += [f"actions {action_file.module}: {p}" for p in action_problems(entries)]
             actions += [f"{block}.{name}" for block, name, _ in entries]
+            writes += [f"{block}.{name}" for block, name, cls in entries if cls.effect == WRITE]
             every += entries
         except Exception as e:
             out.append(f"actions {action_file.module} do not load ({type(e).__name__}: {e})")
@@ -90,7 +91,7 @@ def built(claude_dir: Path) -> list[str]:
     try:
         build_runner(claude_dir, items)
         skills = Loader.resolve(items["skills"])(skill_docs(claude_dir))
-        out += skills.problems() + skills.stale(actions)
+        out += skills.problems() + skills.stale(actions, writes)
     except Exception as e:
         out.append(f"build: {type(e).__name__}: {e}")
     return out

@@ -65,6 +65,26 @@ class SkillsTest(unittest.TestCase):
             "skill a: names the skill lost-one, which is not there"])
         self.assertEqual(library(self, plan="x").stale([]), [])
 
+    def test_s1_code_form_a_skill_in_the_code_form_is_checked(self):
+        """s1.code-form: a function, a group or a skill that is not there is named in the code form too."""
+        body = ('from hx import plan_write; plan_write.step_done(message="x"); plan_write.gone(); code(skill="a"); '
+                'code(skill="lost-one"); code(block="plan"); code(block="git"); <block>_read.<action>( is a frame')
+        lib = Skills(tree(self, {"a/SKILL.md": SKILL.format(name="a", about="x") + body}))
+        self.assertEqual(lib.stale(["plan.step_done", "plan.plan_show"]), [
+            "skill a: names the action plan.gone, which is not there",
+            "skill a: names the skill lost-one, which is not there",
+            "skill a: names the block git, which is not there"])
+
+    def test_s1_effect_a_function_called_through_the_group_of_the_other_effect_is_named(self):
+        """s1.effect: a write function in a read group, and a read function in a write group, are named; None skips."""
+        body = "plan_read.step_done(); plan_write.plan_show(); plan_write.step_done(); plan_read.plan_show()"
+        lib = Skills(tree(self, {"a/SKILL.md": SKILL.format(name="a", about="x") + body}))
+        actions, writes = ["plan.step_done", "plan.plan_show"], ["plan.step_done"]
+        self.assertEqual(lib.stale(actions, writes), [
+            "skill a: calls plan.step_done through plan_read, but it writes",
+            "skill a: calls plan.plan_show through plan_write, but it reads"])
+        self.assertEqual(lib.stale(actions), [])
+
     def test_s5_docs_fresh_every_skill_names_only_actions_blocks_and_skills_that_exist(self):
         """s5.docs.fresh: against the real action table, no skill names an action, a block or a skill that is not there; a
         move to one tool leaves no skill stale."""
@@ -72,7 +92,8 @@ class SkillsTest(unittest.TestCase):
         from harness.assemble.engine.wire_mcp import action_table
         table = action_table(items_of(CODE_DIR))
         actions = [f"{b}.{a.name}" for b in table.blocks for a in table.actions(b)]
-        self.assertEqual(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").stale(actions), [])
+        writes = [f"{b}.{a.name}" for b in table.blocks for a in table.actions(b) if a.effect == "write"]
+        self.assertEqual(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").stale(actions, writes), [])
 
     def test_s6_find_ranks_the_code_skill_first_for_the_words_of_a_script(self):
         """s6.skill.code: the skill code loads with the library and find puts it first for a request to write a script."""
