@@ -59,11 +59,22 @@ class SkillsTest(unittest.TestCase):
         body = ('run("plan", "step_done", {}) and run(\'plan\', \'gone\', {}); guide("plan", "mcp"), guide("git", "mcp"); '
                 'guide("a", "skills"), guide("lost-one", "skills"); run("<block>", "<action>") is a frame, not a call')
         lib = Skills(tree(self, {"a/SKILL.md": SKILL.format(name="a", about="x") + body}))
-        self.assertEqual(lib.stale(["plan.step_done", "plan.plan_show"]), [
+        found = lib.stale(["plan.step_done", "plan.plan_show"])
+        self.assertEqual([line for line in found if "not there" in line], [
             "skill a: names the action plan.gone, which is not there",
             "skill a: names the block git, which is not there",
             "skill a: names the skill lost-one, which is not there"])
         self.assertEqual(library(self, plan="x").stale([]), [])
+
+    def test_s5_old_form_a_call_written_as_run_guide_or_find_is_named(self):
+        """s5.old-form: run("block", "action"), guide("name", "mode") and find("words") are named as the old form; a frame
+        and the code form are not."""
+        body = ('run("plan", "step_done", {}); guide("a", "skills"); find("words"); run("<block>", "<action>") is a frame; '
+                'code(skill="a") and plan_write.step_done(message="x") are the code form')
+        lib = Skills(tree(self, {"a/SKILL.md": SKILL.format(name="a", about="x") + body}))
+        found = [line for line in lib.stale(["plan.step_done"]) if "old form" in line]
+        self.assertEqual([line.split(" in the old form")[0] for line in found], [
+            'skill a: writes run("plan", "step_done")', 'skill a: writes guide("a", "skills")', 'skill a: writes find(")'])
 
     def test_s5_docs_fresh_every_skill_names_only_actions_blocks_and_skills_that_exist(self):
         """s5.docs.fresh: against the real action table, no skill names an action, a block or a skill that is not there; a

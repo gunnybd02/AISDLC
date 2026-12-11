@@ -2,8 +2,8 @@
 description; the name is the folder's. find and guide serve it; a core one (core: true) is also
 copied to the user's Claude Code skills (utils/maint/skillcopy.py), which Claude Code lists. A skill names what it
 uses as the model calls it: <block>_read.<action>(...), <block>_write.<action>(...), code(block="name"),
-code(skill="name") (the older run("block", "action"), guide("name", "mode") still read); stale() names each that is not
-there and each action called through the group of the other effect, so a skill does not outlive the thing it teaches."""
+code(skill="name"); stale() names each that is not there, each action called through the group of the other effect and
+each call written in the older form (run, guide, find), so a skill does not outlive the thing it teaches."""
 from __future__ import annotations
 
 import re
@@ -15,6 +15,8 @@ from typing import Optional
 FRONT = re.compile(r"\A---\n(.*?)\n---(?:\n|\Z)", re.S)
 RUN = re.compile(r"""\brun\(\s*["'](\w+)["']\s*,\s*["'](\w+)["']""")
 GUIDE = re.compile(r"""\bguide\(\s*["']([\w-]+)["']\s*,\s*["'](skills|mcp)["']""")
+OLD_FORM = re.compile(r"""\b(?:run\(\s*["']\w+["']\s*,\s*["']\w+["']|guide\(\s*["'][\w-]+["']\s*,\s*["'](?:skills|mcp)["']"""
+                      r"""|find\(\s*["'])""")
 CODE_CALL = re.compile(r"""\b([a-z]\w*?)_(read|write)\.(\w+)\(""")
 CODE_LOOK = re.compile(r"""\bcode\(\s*(skill|block)\s*=\s*["']([\w-]+)["']""")
 
@@ -119,6 +121,8 @@ class Skills:
                      if name not in (names if kind == "skill" else blocks)]
             out += [f"skill {skill.name}: names {what}, which is not there" for what in dict.fromkeys(said)]
             out += [f"skill {skill.name}: {line}" for line in self.wrong_group(skill.text, actions, writes)]
+            out += [f"skill {skill.name}: writes {call}) in the old form: write <block>_<read|write>.<function>(...), "
+                    f"code(skill=...) or code(block=...)" for call in dict.fromkeys(OLD_FORM.findall(skill.text))]
         return out
 
     @staticmethod
