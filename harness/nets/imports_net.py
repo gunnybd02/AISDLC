@@ -23,7 +23,8 @@ ALLOWED = {
     "harness": (),
 }
 INTERNAL = ("harness", "entry")
-DYNAMIC_OK = ("harness/assemble/engine/loader.py", "harness/assemble/engine/live_mcp.py")
+DYNAMIC_OK = ("harness/assemble/engine/loader.py", "harness/assemble/engine/live_mcp.py",
+              "harness/mcp/tools/code_worker.py")  # the files that load by name or run a text: the loader, the live server, the sandbox
 STDLIB = set(sys.stdlib_module_names) | {"__future__"}
 TEXT_AS_CODE = ("exec", "eval", "compile")
 
