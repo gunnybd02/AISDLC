@@ -1,6 +1,8 @@
 """orchestra.lane_outsource (mcp/actions/orchestra_lane_outsource.py): the parent runs an open lane's task on an outside
 model through an endpoint, with a key from the vault; the ledger keeps the lane's calls."""
+import os
 import unittest
+from unittest import mock
 
 from harness.assemble.engine.ports import LedgerPort
 from harness.mcp.actions.orchestra_lane_outsource import LaneOutsource
@@ -66,6 +68,32 @@ class LaneOutsourceTest(unittest.TestCase):
             self.open_lane(crew.ACCEPTED)
             LaneOutsource().run(self.ctx, {**self.args, "endpoint": endpoint.url})
         self.assertIn("no open lane", str(ended.exception))
+
+    def test_s1_env_names_a_variable_whose_value_is_the_key_and_is_never_answered(self):
+        """s1.env.key: with env the key is read from that variable, needs no vault key, and is in no answer."""
+        endpoint = self.serve([answer("m1", f"done, key {KEY}")])
+        self.open_lane()
+        args = {k: v for k, v in self.args.items() if k not in ("project", "key")}
+        with mock.patch.dict(os.environ, {"LANE_TEST_KEY": KEY}):
+            out = LaneOutsource().run(self.ctx, {**args, "endpoint": endpoint.url, "env": "LANE_TEST_KEY"})
+        self.assertIn("done after 1 answer(s)", out)
+        self.assertNotIn(KEY, out)
+        self.assertEqual(endpoint.seen[0]["auth"], f"Bearer {KEY}")
+
+    def test_s1_env_unset_or_empty_is_refused_with_the_name_and_no_call_is_made(self):
+        """s1.env.missing: an unset or empty variable is an ActionError naming it; no vault fallback, no call."""
+        endpoint = self.serve([])
+        self.open_lane()
+        args = {k: v for k, v in self.args.items() if k not in ("project", "key")}
+        for value in (None, ""):
+            with mock.patch.dict(os.environ):
+                os.environ.pop("LANE_TEST_KEY", None)
+                if value is not None:
+                    os.environ["LANE_TEST_KEY"] = value
+                with self.assertRaises(ActionError) as e:
+                    LaneOutsource().run(self.ctx, {**args, "endpoint": endpoint.url, "env": "LANE_TEST_KEY"})
+            self.assertIn("LANE_TEST_KEY", str(e.exception))
+        self.assertEqual(endpoint.seen, [])
 
 
 if __name__ == "__main__":
