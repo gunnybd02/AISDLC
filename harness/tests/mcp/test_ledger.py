@@ -261,7 +261,7 @@ class ExportActionTest(unittest.TestCase):
         self.assertIn("Newest copy in the store: none.", result.text)
         self.assertEqual(store_note(ActionContext({"store": lambda: ""})), "")
         self.assertEqual(store_note(ActionContext({"store": lambda: "folder-id-123"})), STORE_NOTE)
-        self.assertIn("run('ledger', 'export', {reason: 'push'})", STORE_NOTE)
+        self.assertIn("ledger_write.export(reason='push')", STORE_NOTE)
 
 
 class ChainAndAnnotateTest(unittest.TestCase):

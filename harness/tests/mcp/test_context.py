@@ -202,7 +202,7 @@ class ContextActionTest(unittest.TestCase):
         sync_args = {"path": str(context), "repo": str(clone)}
         first = Sync().run(ctx, sync_args)
         self.assertIn("6 file(s) read, 0 renamed, 1 feature(s) drafted", first)
-        self.assertIn('no ac yet: plan.verify: run("context", "note", {"name": "plan.verify"', first)
+        self.assertIn('no ac yet: plan.verify: context_write.note(name="plan.verify"', first)
         (clone / "src" / "plan" / "extra.py").write_text("Z = 2\n")
         git(clone, "add", "-A")
         git(clone, "commit", "-q", "-m", "more")

@@ -37,7 +37,7 @@ class Guide(Tool):
         if mode == "skills":
             skill = self.skills.get(name)
             if not skill:
-                return Result(f"No skill {name}; find(words) lists them.", True)
+                return Result(f"No skill {name}; code(search='words') lists them.", True)
             ledger = self.ports.get("plans")
             if hasattr(ledger, "skill_load"):  # the load is recorded for the session, with its epoch
                 ledger.skill_load(self.ports.get("session"), skill.name, "guide")
@@ -45,11 +45,11 @@ class Guide(Tool):
         if mode != "mcp":
             return Result("mode is skills or mcp", True)
         if name not in self.table.blocks:
-            return Result(f"No block {name}; find(words, mode='mcp') lists them.", True)
+            return Result(f"No block {name}; code(search='words') lists them.", True)
         actions = self.table.actions(name)
         if topic:
             actions = [a for a in actions if a.name == topic]
             if not actions:
                 return Result(f"Block {name} has no action {topic}.", True)
-        lines = [f"Block {name}: actions (call run(block, action, args)):"]
+        lines = [f"Block {name}: actions (call {name}_read.<action>(...) or {name}_write.<action>(...) with the code tool):"]
         return Result("\n".join(lines + [f"  {signature(a)} - {a.summary} [{a.effect}]" for a in actions]))

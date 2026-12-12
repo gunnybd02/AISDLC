@@ -60,8 +60,8 @@ class Keys(McpAction):
         except vault.VaultError as e:
             raise ActionError(str(e)) from e
         return "\n".join(lines) if lines else ("No keys are loaded. Keys load only when the user asks: find "
-                                               "<project>/.env in the Drive store, run('secret', 'expect', "
-                                               "{fileId, project}) and download it.")
+                                               "<project>/.env in the Drive store, secret_write.expect("
+                                               "fileId=..., project=...) and download it.")
 
 
 class Run(McpAction):
@@ -79,7 +79,7 @@ class Run(McpAction):
         unknown project or key, or a program a key's use line does not name."""
         project, keys, command = args["project"], args["keys"], args["command"]
         if not keys or not all(isinstance(k, str) and k for k in keys):
-            raise ActionError("keys are the names of a project's keys: run('secret', 'keys') lists them")
+            raise ActionError("keys are the names of a project's keys: secret_read.keys() lists them")
         if not command or not all(isinstance(w, str) and w for w in command):
             raise ActionError("command is a list of words, e.g. ['psql', '-c', 'select 1']")
         cwd = str(args.get("cwd") or os.getcwd())

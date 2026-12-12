@@ -177,7 +177,7 @@ class PlanPresent(McpAction):
         sid, raw = session_of(ctx), args["plan"]
         ticket = ctx.ports["plans"].ticket(sid)
         busy = child.refusal(ticket, "never presents a plan of its own: its card plan opens with "
-                                     "run('orchestra', 'take')") or crew.blocks_other(ticket)
+                                     "orchestra_write.take()") or crew.blocks_other(ticket)
         if busy:
             raise ActionError(NOT_KEPT + busy)
         items = desk.normalize(desk.clean(raw))

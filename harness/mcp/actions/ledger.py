@@ -19,8 +19,8 @@ ACTIONS = [("ledger.db_query", "DbQuery"), ("ledger.join", "Join"), ("ledger.pla
            ("ledger.store_status", "StoreStatus"), ("ledger.usage_backfill", "UsageBackfill"),
            ("ledger.annotate", "Annotate"), ("ledger.chain_check", "ChainCheck"), ("ledger.rejoin", "Rejoin"),
            ("ledger.store_every", "StoreEvery")]
-STORE_NOTE = ("\nStore: run('ledger', 'export', {reason: 'push'}) and upload the copy as its answer says "
-              "(guide('store', 'skills')).")
+STORE_NOTE = ("\nStore: ledger_write.export(reason='push') and upload the copy as its answer says "
+              "(code(skill='store')).")
 
 
 def store_note(ctx: ActionContext) -> str:
@@ -49,7 +49,7 @@ class DbQuery(McpAction):
         column names, with a note when rows were cut. ActionError for a query refused."""
         path = memory_of(ctx.ports["ledger"].path) if args.get("memory") else ctx.ports["ledger"].path
         if args.get("memory") and not path.is_file():
-            raise ActionError("there is no memory yet: join ledger copies first with run('ledger', 'join', {files})")
+            raise ActionError("there is no memory yet: join ledger copies first with ledger_write.join(files=...)")
         try:
             columns, rows, cut = query(path, args["sql"])
         except LedgerError as e:
