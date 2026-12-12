@@ -32,7 +32,7 @@ class DoorguardTest(Drafts):
         accept.assert_not_called()
         reject.assert_not_called()
         self.assertIn(f"api (draft #5): it handed back and CI is green on {HEAD[:12]}: "
-                      "run('orchestra', 'check', {name: 'api'}), then accept.", text)
+                      "orchestra_write.check(name='api'), then accept.", text)
         self.assertNotIn("Autopilot:", text)
         self.assertIn(f"run `{autopilot.SHELL_CALL}`", text)
         self.assertIn("cli tool run orchestra doorbell '{\"shell\": true}'", autopilot.SHELL_CALL)
@@ -73,12 +73,12 @@ class GateCardTest(Drafts):
     def test_ac3_ac4_a_green_gate_card_is_checked_never_accepted(self):
         """p133.gatecard.ac3: AC3: from the shell the doorbell's autopilot checks a gate card's handback but never
         accepts it, even when green. p133.gatecard.ac4: AC4: its answer then says the child touches a gate: read its
-        code, then run('orchestra', 'accept', {name})."""
+        code, then orchestra_write.accept(name=...)."""
         text, check, accept, reject = self.shell({"gate": True}, GREEN_CHECK, FakeGitHub(GREEN, comments=[said(HANDBACK)]))
         check.assert_called_once()
         accept.assert_not_called()
         reject.assert_not_called()
-        self.assertIn("api touches a gate: read its code, then run('orchestra', 'accept', {name: 'api'})", text)
+        self.assertIn("api touches a gate: read its code, then orchestra_write.accept(name='api')", text)
 
     def test_ac5_a_red_gate_card_is_sent_back_as_any_card(self):
         """p133.gatecard.ac5: AC5: a gate card whose check is red is sent back by the autopilot as any card is."""

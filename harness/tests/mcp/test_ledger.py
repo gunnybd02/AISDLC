@@ -220,7 +220,7 @@ class ExportActionTest(unittest.TestCase):
         from harness.utils.ledger import store
         code = Path(__file__).resolve().parents[2]  # harness/
         named = {m for p in code.rglob("*.py") if "tests" not in p.parts
-                 for m in re.findall(r"\{reason: '([a-z-]+)'\}", p.read_text(encoding="utf-8"))}
+                 for m in re.findall(r"(?:\{reason: '|export\(reason=')([a-z-]+)'", p.read_text(encoding="utf-8"))}
         self.assertIn("stop", named)
         self.assertEqual(sorted(named - set(store.REASONS)), [])
         result = self.export("folder-from-env-1", reason="stop")

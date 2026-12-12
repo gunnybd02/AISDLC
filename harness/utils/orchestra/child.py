@@ -91,7 +91,7 @@ def bind(con: sqlite3.Connection, sid: str, text: str) -> Optional[ChildRole]:
 
 
 NOT_IN_A_CHILD = ("a child session {what}: nobody is at its keyboard. Hand back instead "
-                  "(run('orchestra', 'handback', {{...}})), or ask the orchestrator (run('orchestra', 'question'))")
+                  "(orchestra_write.handback(...)), or ask the orchestrator (orchestra_write.question(question=...))")
 
 
 def refusal(ticket: Optional[Ticket], what: str) -> str:
@@ -230,7 +230,7 @@ def said_of(order: dict[str, Any]) -> str:
     from harness.utils.orchestra.cardsync import words
     if order["kind"] == "stop":
         return (f"The orchestrator's order stop (round {order['round']}) is valid: your work is over. Export your ledger "
-                "with run('ledger', 'export', {reason: 'stop'}), upload it as the answer says, then end; change nothing.")
+                "with ledger_write.export(reason='stop'), upload it as the answer says, then end; change nothing.")
     said = words(order.get("body", ""))
     return (f"The orchestrator's order {order['kind']} (round {order['round']}) is valid: your card plan is open for "
             f"one more round.{f' Its words: {said}' if said else ''} The same words are a comment of the orchestrator "

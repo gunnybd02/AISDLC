@@ -182,7 +182,7 @@ def one(port: PlanStore, sid: str, name: str, pr: dict[str, Any], entry: dict[st
     receipt, asked = kind == "handback", kind == "question"
     short, ci = head[:12], "no CI" if state == NONE else "CI is green"
     if asked:  # a question needs no CI: its commit is empty
-        step = f"it asked a question (its comment below): run('orchestra', 'answer', {{name: '{name}', text}})."
+        step = f"it asked a question (its comment below): orchestra_write.answer(name='{name}', text=...)."
     elif state == UNKNOWN:
         step = f"the CI of {short} cannot be read ({'; '.join(failed)}): wait, then ring again."
     elif state == RUNNING:  # a handback gets the short check-in: the parent watches no draft, no push wakes it
@@ -190,12 +190,12 @@ def one(port: PlanStore, sid: str, name: str, pr: dict[str, Any], entry: dict[st
     elif state == WAITING:  # a workflow file is there: its run has not started yet
         step = f"CI has not started on {short}: wait." + (f" {later()}" if receipt else "")
     elif state == RED and receipt:
-        step = (f"CI is RED on {short}: {'; '.join(failed)}. Send it back: run('orchestra', 'reject', {{name: "
-                f"'{name}', why: '<these failures>'}}).")
+        step = (f"CI is RED on {short}: {'; '.join(failed)}. Send it back: orchestra_write.reject(name="
+                f"'{name}', why='<these failures>').")
     elif state == RED:
         step = f"CI is red on {short} while it works (no handback yet): wait."
     elif receipt:
-        step = f"it handed back and {ci} on {short}: run('orchestra', 'check', {{name: '{name}'}}), then accept."
+        step = f"it handed back and {ci} on {short}: orchestra_write.check(name='{name}'), then accept."
     else:
         step = f"{ci} on {short}, no handback yet: wait."  # nothing is due: the child is still working
     return "\n".join([f"{name} (draft #{number}): {step}"] + [f"  New comment: {c}" for c in said])

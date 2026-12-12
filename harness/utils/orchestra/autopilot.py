@@ -53,7 +53,7 @@ def steps(rung: str) -> list[tuple[str, str]]:
         if not found:
             continue
         name, step = found["name"], found["step"]
-        if f"run('orchestra', 'check', {{name: '{name}'}})" in step:
+        if f"orchestra_write.check(name='{name}')" in step:
             out.append((name, CHECK))
         elif RED_CI.match(step):
             out.append((name, CI_RED))
@@ -126,7 +126,7 @@ def gate_stop(name: str) -> str:
     Returns:
         One sentence for the parent.
     """
-    return (f"{name} touches a gate: read its code, then run('orchestra', 'accept', {{name: '{name}'}}). "
+    return (f"{name} touches a gate: read its code, then orchestra_write.accept(name='{name}'). "
             "The autopilot does not accept it.")
 
 

@@ -213,7 +213,7 @@ def unwatched_words(port: PlanStore, sid: str) -> str:
     if not (role.get("name") and pr.get("repo") and pr.get("number")) or record.get("watched"):
         return ""
     return (f"Watch your draft pull request first, so the CI results of your pushes wake you: {WATCH} "
-            f"{json.dumps(watch_call(pr))}. Then run('orchestra', 'take') again: it registers you and opens your "
+            f"{json.dumps(watch_call(pr))}. Then orchestra_write.take() again: it registers you and opens your "
             "card plan. No plan is open yet.")
 
 
@@ -239,7 +239,7 @@ def child_watch_seen(port: PlanStore, event: Event, role: dict[str, Any], slug: 
         fchild["record"] = {**(fchild.get("record") or {}), "watched": now()}
         tickets.save(con, {**fresh, "child": fchild})
     port.write(keep)
-    return [f"The harness recorded your watch of your draft pull request #{number}: run('orchestra', 'take') now."]
+    return [f"The harness recorded your watch of your draft pull request #{number}: orchestra_write.take() now."]
 
 
 def unwatched(ticket: Ticket, name: str) -> str:
@@ -256,7 +256,7 @@ def unwatched(ticket: Ticket, name: str) -> str:
         return ""
     held = (ticket.get(DRAFTS) or {}).get(name)
     if not held:
-        return f"{name} has no draft pull request yet: run('orchestra', 'spawn', {{name: '{name}'}}) first"
+        return f"{name} has no draft pull request yet: orchestra_write.spawn(name='{name}') first"
     if held.get("watched"):
         return ""
     return (f"watch the draft pull request #{held.get('number')} of {name} first, so its CI results wake you: "

@@ -126,8 +126,8 @@ def removal_accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
         names = [] if KEEP in picked else [n for n in picked if re.match(r"^[a-z0-9][a-z0-9-]{0,39}$", n)]
         for name in names:
             port.write(lambda con, rec, key=f"{m['code']}:{name}": passes.grant(con, key))
-        notes.append(f"GATE: the user ticked {', '.join(names) or 'no child'} to remove [{m['code']}]; run "
-                     "run('orchestra', 'remove', {}) again, once.")
+        notes.append(f"GATE: the user ticked {', '.join(names) or 'no child'} to remove [{m['code']}]; call "
+                     "orchestra_write.remove() again, once.")
     return notes
 
 
@@ -171,7 +171,7 @@ def remove(port: PlanStore, sid: str, folder: str = "") -> str:
     if not ticked:
         form = json.dumps({"questions": checklist(ticket)}, ensure_ascii=False)
         return ("Which child sessions are archived is the user's word. Ask now with AskUserQuestion exactly this, "
-                f"and never fill in the answer: {form}. Then run('orchestra', 'remove', {{}}) again.")
+                f"and never fill in the answer: {form}. Then orchestra_write.remove() again.")
     team, lines = ticket["crew"], []
     later = [n for n in ticked if n not in ready]
     for name in ready:

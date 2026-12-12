@@ -83,7 +83,7 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
     """
     ticket, card, entry = child_of(port, sid, name)
     if entry.get("checkedAt") is None or entry.get("checkedAt") != entry.get("backs", 0):
-        raise ReviewError(f"{name} has not passed a check this round: run('orchestra', 'check', {{name}}) first")
+        raise ReviewError(f"{name} has not passed a check this round: orchestra_write.check(name=...) first")
     tested = str((entry.get("lastCheck") or {}).get("sha") or "")
     held = (ticket.get(DRAFTS) or {}).get(name) or entry.get("pr") or {}
     if not held.get("repo") or not held.get("number"):
@@ -96,7 +96,7 @@ def accept(port: PlanStore, sid: str, name: str, units: dict[str, Any], github: 
         head, base = str((pr.get("head") or {}).get("sha") or ""), str((pr.get("base") or {}).get("ref") or into)
         if head != tested:
             raise ReviewError(f"the head of #{held['number']} moved since the check ({tested[:12]} -> {head[:12]}): "
-                              f"run('orchestra', 'check', {{name: '{name}'}}) again")
+                              f"orchestra_write.check(name='{name}') again")
         if base != into:
             raise ReviewError(f"#{held['number']} goes into {base}, not {into}: it is not merged")
         # The stop order goes out after the checks and before the merge, while the child still watches its draft.
@@ -128,7 +128,7 @@ MR_MERGED = "mr.merged"  # pl_notes: target = the repository, key = the pull req
 def merged_note(port: PlanStore, sid: str, ticket: Ticket, number: int, title: Any, repo: str, child: str = "") -> None:
     """Keep a merged pull request as a mr.merged note in the ledger: its number, title, merge time, repository, the
     plan's desk id, the plan's number (tickets.number: its first approval's, kept across revisions, as its branches,
-    issues and store folder are named; a revision's own id linked #285 to no plan, plan 128) and the child's name (""
+    issues and store folder are named; a revision's own id links to no plan) and the child's name (""
     for the plan's own pull request). Written only after GitHub merged it.
 
     Args:
@@ -210,7 +210,7 @@ def close(port: PlanStore, sid: str, folder: str = "", into: str = "",
     own = own_files(ticket)
     if own and ticket.get("phase") != "deliver":
         return (f"Every child is merged or forgotten. The plan waits for your own files ({', '.join(own)}): commit them "
-                "with step_done, then run('orchestra', 'close', {}) again.")
+                "with step_done, then orchestra_write.close() again.")
     gaps = synced.missing(port, ticket) if folder else []
     if gaps:
         find = synced.find_words(port, sid, ticket, gaps)  # a child's folder no Drive answer showed yet: found first
@@ -287,7 +287,7 @@ def own_copy(port: PlanStore, sid: str, folder: str, into: str) -> str:
             why = f" (it could not be made here: {e})"
     else:
         why = ""
-    return (f"Save your own ledger too{why}: run('ledger', 'export', {{reason: 'plan-close'}}) and upload it (it goes "
+    return (f"Save your own ledger too{why}: ledger_write.export(reason='plan-close') and upload it (it goes "
             "to the plan's own folder of the project tree as parent-close-..., as its answer says).")
 
 
