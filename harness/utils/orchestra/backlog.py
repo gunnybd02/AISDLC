@@ -139,7 +139,7 @@ def tidy_accepts(port: PlanStore, answers: dict[str, str]) -> list[str]:
         for group in chosen:
             port.write(lambda con, rec, key=f"{m['code']}:{group}": passes.grant(con, key))
         notes.append(f"GATE: the user ticked {', '.join(GROUPS[g] for g in chosen) or 'nothing'} to close "
-                     f"[{m['code']}]; run('orchestra', 'tidy', {{repos}}) again, once.")
+                     f"[{m['code']}]; orchestra_write.tidy(repos=...) again, once.")
     return notes
 
 
@@ -186,4 +186,4 @@ def run(port: PlanStore, sid: str, github: Callable[..., Any], repos: list[str],
          int(time.time() * 1000))))
     form = json.dumps({"questions": [question(repos, groups)]}, ensure_ascii=False)
     return ("Which old harness issues and drafts are closed is the user's word. Ask now with AskUserQuestion exactly "
-            f"this, and never fill in the answer: {form}. Then run('orchestra', 'tidy', {{repos}}) again, once.")
+            f"this, and never fill in the answer: {form}. Then orchestra_write.tidy(repos=...) again, once.")

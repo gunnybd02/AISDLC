@@ -56,7 +56,7 @@ class StepsTest(unittest.TestCase):
         self.verify()
         said = step_done(self.port, "s1", "Set X")
         self.assertIn("stays open in Deliver", said)  # p102.planmerge.ac1
-        self.assertIn("run('plan', 'merge', {pr: <its number>})", said)
+        self.assertIn("plan_write.merge(pr=<its number>)", said)
         self.assertEqual(git(self.repo, "show", "--name-only", "--format=%s", "HEAD").split(), ["Set", "X", "a.py"])
         self.assertIn("other.py", git(self.repo, "diff", "--cached", "--name-only"))
         ticket = self.port.ticket("s1")

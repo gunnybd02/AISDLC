@@ -232,8 +232,8 @@ class LiveUpdateTest(unittest.TestCase):
         """s6.live.resume-hint: the start message names sessions.resume with a name, not the platform's session list,
         and says the turn-end Drive copy is the user's own backup."""
         text = self.started()
-        self.assertIn('To load a session the user names, or the last one: run(\'sessions\', \'resume\', {"name": '
-                      '"<its name>"}) (no name: the newest other session), never the platform\'s session list.', text)
+        self.assertIn('To load a session the user names, or the last one: sessions_read.resume(name="<its name>") '
+                      '(no name: the newest other session), never the platform\'s session list.', text)
         self.assertIn("The ledger copy uploaded to Drive at a turn's end is the user's own backup in the user's own "
                       "store: expected.", text)
 
@@ -247,7 +247,7 @@ class LiveUpdateTest(unittest.TestCase):
         code, out, err = run(anchor_of(self.home), args=("cli", "live", "hint"))
         self.assertEqual(code, 0, out + err)
         self.assertTrue(out.strip().startswith("Its tool: mcp__harness__code"), out)  # one door; the shell door stays below
-        self.assertIn("run(block, action, args) means that action's hx call", out)
+        self.assertNotIn("means that action's hx call", out)  # the skills write the calls as they stand in a script
         self.assertIn("cli tool guide work --mode skills", out)
 
     def test_a_session_keeps_its_harness_when_the_newest_main_is_broken_or_mixed(self):

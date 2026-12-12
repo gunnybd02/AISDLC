@@ -277,7 +277,7 @@ class HandoverTest(unittest.TestCase):
         top = " ".join(text[:text.index("## The model the user works by")].split())
         self.assertIn("**Frozen at #411 (plan 230).** This file no longer grows", top)
         self.assertIn('run("lookback", "built", {"since": 412})', top)
-        self.assertIn("run('lookback', 'built', {})", (CODE_DIR / "CLAUDE.md").read_text(encoding="utf-8"))
+        self.assertIn("lookback_read.built()", (CODE_DIR / "CLAUDE.md").read_text(encoding="utf-8"))
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         for name in ("harness-dev", "lookback"):
             self.assertIn("lookback_read.built(", lib.get(name).text)

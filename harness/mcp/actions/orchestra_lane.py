@@ -99,5 +99,5 @@ class Lane(McpAction):
                 + (f", its draft #{pr.get('number')}" if pr.get("number") else "") + f"; {len(running)} of {cap} lanes "
                 f"run. Start it with the Agent tool and these arguments, exactly: the harness keeps the whole call (the "
                 f"brief, model {model_of(card)}, in the background) and puts it in place of the fill tag. Its report "
-                "comes back to you when it ends; then check it with run('orchestra', 'check', {name}).\n"
+                "comes back to you when it ends; then check it with orchestra_write.check(name=...).\n"
                 + json.dumps(short, ensure_ascii=False, indent=1))

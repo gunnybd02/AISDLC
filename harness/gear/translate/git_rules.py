@@ -198,7 +198,7 @@ class GitRuleFacts(Translator):
 class ShellCommit(Translator):
     """A shell line that commits, before it runs (git_commit of gear/translate/git.py), safe to read or not: one rule
     action, kind commit, its detail why it is unsafe or its repository. Commits go through
-    run('plan', 'step_done') or run('git', 'commit'), where the harness checks the change (commit.raw)."""
+    plan_write.step_done() or git_write.commit(), where the harness checks the change (commit.raw)."""
     READS = ("git_commit",)
     VOCABULARY = ("kind",)
 

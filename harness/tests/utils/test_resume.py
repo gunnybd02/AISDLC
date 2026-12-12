@@ -146,7 +146,7 @@ class ResumeTest(unittest.TestCase):
         self.assertIn("A plan with children or lanes cannot be taken over yet", resume.resume(self.port, "s1"))
         lines = resume.work_lines({"sid": "s7", "state": tickets.OPEN, "phase": EXECUTE, "step": 0, "plan": {
             "type": tickets.APPROVED_PLAN, "id": 9, "title": "Fix it", "plan_id": "pd-y-abc123", "steps": [{}]}})
-        self.assertIn("To carry it on here when the user asks: run('plan', 'takeover', {\"sid\": \"s7\"}); the user's "
+        self.assertIn("To carry it on here when the user asks: plan_write.takeover(sid=\"s7\"); the user's "
                       "Approve in its form moves it here and archives that session.", lines[0])
 
     def test_s4_a_bad_argument_or_a_session_held_nowhere_is_refused(self):

@@ -7,7 +7,7 @@ with a child"); step 4 is done in plan 149 (the user's word "Go"): the locked-te
 
 ## What the locked-test way is
 Before plan 96 the parent wrote each child's acceptance tests itself, as files named in the card's `acTests`, and
-locked them: `run("orchestra", "lock", {})` kept their text and hash in the parent's ledger (`pl_notes` of kind
+locked them: `orchestra_write.lock()` kept their text and hash in the parent's ledger (`pl_notes` of kind
 `lock.file`, the hashes in the ticket's `lock`) and deleted the parent's copies. The child's start commit added them
 to its branch, the child could never change them, and the parent's check ran its own copy on the child's branch.
 

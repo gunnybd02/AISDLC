@@ -78,18 +78,18 @@ class PresentTest(unittest.TestCase):
         with mock.patch.object(home, "is_harness", return_value=True):
             out = self.present()
             self.assertTrue(out.is_error)
-            self.assertIn('guide("work", "skills")', out.text)
-            self.assertIn('guide("harness-dev", "skills")', out.text)
+            self.assertIn('code(skill="work")', out.text)
+            self.assertIn('code(skill="harness-dev")', out.text)
             load(self.port, "s1", "work", "tool")  # the Skill tool
             out = self.present()
-            self.assertIn('guide("harness-dev", "skills")', out.text)
-            self.assertNotIn('guide("work"', out.text)
+            self.assertIn('code(skill="harness-dev")', out.text)
+            self.assertNotIn('code(skill="work")', out.text)
             load(self.port, "s1", "harness-dev", "read")  # a Read of its SKILL.md
             self.assertFalse(self.present().is_error)
             self.port.write(lambda con, rec: activity.epoch_up(con, "s1"))  # a compaction
             again = self.present()
             self.assertTrue(again.is_error)
-            self.assertIn('guide("work", "skills")', again.text)
+            self.assertIn('code(skill="work")', again.text)
 
     def test_children_need_orchestrate_and_a_plain_plan_only_work(self):
         """p161.skilltable.ac1: a plan in another repository needs work; with children, orchestrate too."""
@@ -100,8 +100,8 @@ class PresentTest(unittest.TestCase):
             with mock.patch.object(desk, "check", return_value=[]):  # the full plan's other items are not the point
                 out = self.present(children=[card])
             self.assertTrue(out.is_error)
-            self.assertIn('guide("orchestrate", "skills")', out.text)
-            self.assertNotIn('guide("work"', out.text)
+            self.assertIn('code(skill="orchestrate")', out.text)
+            self.assertNotIn('code(skill="work")', out.text)
 
     def test_other_actions_are_not_refused_by_the_table(self):
         """p161.skilltable.ac5: plan_status, plan_show and plan_drop of a plan answer with no skill loaded; so does
@@ -132,17 +132,17 @@ class TakeTest(unittest.TestCase):
     def test_a_childs_take_is_refused_the_same_way(self):
         """p161.skilltable.ac3: work, and harness-dev when its card works in the harness's own repository; a session
         that is no child is not asked."""
-        self.assertIn('guide("work", "skills")', self.refusal(False))
+        self.assertIn('code(skill="work")', self.refusal(False))
         self.assertNotIn("harness-dev", self.refusal(False))
-        self.assertIn('guide("harness-dev", "skills")', self.refusal(True))
+        self.assertIn('code(skill="harness-dev")', self.refusal(True))
         load(self.port, "c1", "work")
         self.assertEqual(self.refusal(False), "")
-        self.assertIn('guide("harness-dev", "skills")', self.refusal(True))
+        self.assertIn('code(skill="harness-dev")', self.refusal(True))
         load(self.port, "c1", "harness-dev", "slash")
         self.assertEqual(self.refusal(True), "")
         self.assertEqual(orchestra.unread_skills(self.port, "nobody"), "")
         self.port.write(lambda con, rec: activity.epoch_up(con, "c1"))
-        self.assertIn('guide("work", "skills")', self.refusal(False))
+        self.assertIn('code(skill="work")', self.refusal(False))
 
 
 def doc_event(path, sid="s1", tool="Read"):
@@ -227,7 +227,7 @@ class DocsTest(unittest.TestCase):
         """p162.repodocs.ac5: one message names both; the refused and work skills describe it."""
         root = docs_root(self, **{"AGENTS.md": 1})
         out = skills.refusal(self.port, "s1", ["work"], "present a plan", str(root))
-        self.assertIn('guide("work", "skills")', out)
+        self.assertIn('code(skill="work")', out)
         self.assertIn("Read " + str((root / "AGENTS.md").resolve()), out)
         self.assertIn("skills and documents", out)
         top = Path(__file__).resolve().parents[3] / "harness" / "mcp" / "skill_docs"

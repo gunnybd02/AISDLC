@@ -22,7 +22,7 @@ anchor.py       the one file Claude Code runs; it routes to an entry of the rele
 
 ## The flow of a change
 ```
-run("plan", "plan_present", {plan})      the plan is data (utils/plan/desk.py: clean, normalize, check; tier light
+plan_write.plan_present(plan=...)        the plan is data (utils/plan/desk.py: clean, normalize, check; tier light
                                          or full); the revision waits in the ledger with the session that presented
                                          it; the answer is the head line, the form call and the ## Plan block
                                          Approve plan "<title>" (<pd-id> rev N)?; plan_revise keeps rev+1 with only
@@ -34,7 +34,7 @@ AskUserQuestion                          the user answers; only "Approve" to tha
                                          rec_plans, pl_behaviors with tests, the ticket, pl_approval, the events
                                          approved and executing, pl_logs gate-open and form
 Write / Edit, or a write by the shell     allowed only for the files of the approved plan (detect/tracked.py, translate/planfiles.py)
-python3 anchor.py cli verify [--in F] [--timeout S] [-- cmd]  (or run("verify", "run", {plan})): the test command
+python3 anchor.py cli verify [--in F] [--timeout S] [-- cmd]  (or verify_write.run(plan=...)): the test command
                                          (after --, else the config's verify) of the session's plan, no shell, under
                                          a lock in the git common dir (shared with worktrees), with HARNESS_DB set to
                                          a copy of the live ledger; exit 124 on the timeout (600 s, 1..3600), 127 when
@@ -42,29 +42,29 @@ python3 anchor.py cli verify [--in F] [--timeout S] [-- cmd]  (or run("verify", 
                                          the tests (a file that changed under them: no pass). The doors add file,
                                          add test, add drop-file, add retire-test and behaviors add|list|check|retire
                                          widen or shrink the plan with chained pl_file_grants and pl_behaviors rows
-run("plan", "step_done", {message})      the current step of the session's plan (utils/plan/steps.py): refused
+plan_write.step_done(message=...)        the current step of the session's plan (utils/plan/steps.py): refused
                                          with no message, nothing changed, a file of another step, what the step
                                          owes (its behaviours' tests, a green verify of the current files), a
                                          protected branch or a secret; else the harness commits the step's changed
                                          files, the next step opens, and after the last a home plan closes
                                          delivered (no form). step_skip {why} gives a step up; a write to a plan
                                          file in deliver goes back to execute, and the next step_done is a fix
-run("git", "commit", {files, message})   named files of the plan (never ., a folder or outside it): refused on a
+git_write.commit(files=..., message=...) named files of the plan (never ., a folder or outside it): refused on a
                                          protected branch, with no plan, a file the plan does not allow, a code file
                                          no green verify saw, or a commit guard; the step does not move: step_done
                                          adopts the commit once proven
-run("git", "push")                       a unit plan's branch in deliver only (a home plan closes itself after its
+git_write.push()                         a unit plan's branch in deliver only (a home plan closes itself after its
                                          last step): never the home, never a protected branch; judged like git push
-run("git", "mr_open", {title, ...})      after the user's Allow on its full text (a one-use pass of exactly that
+git_write.mr_open(title=..., ...)        after the user's Allow on its full text (a one-use pass of exactly that
                                          text): the merge request through GitLab REST (utils/git/gitlab.py); push
                                          and merge request kept in pl_git_audit
 Stop                                     the turn does not end while a code file of the plan changed since the last
                                          green verify (stop.unverified, gear/detect/stop.py; a repeated Stop ends it;
                                          a failure to look keeps it)
-run("plan", "plan_close", {summary?})    the close form with the facts of the ledger (Close plan "<title>" (<pd-id>)
+plan_read.plan_close(summary=...)        the close form with the facts of the ledger (Close plan "<title>" (<pd-id>)
                                          [<ticket>]?: commits, files vs plan, verify, skipped); only the answer closes:
                                          Delivered, Drop plan (abandoned); Keep open keeps it open
-run("ledger", "plans_settle", {...})     the open desk plans and their proof; write ends the proven ones, drop ends
+ledger_write.plans_settle(...)           the open desk plans and their proof; write ends the proven ones, drop ends
                                          unproven plans of dead sessions after the user's Allow
 delivery (utils/plan/closing.py)         the commit is judged by what it holds: HEAD's parent is the commit of the
                                          approval, and it changes only plan files (paths as git names them, case
@@ -103,7 +103,7 @@ What the gates refuse, so they always see what they judge:
   There each one asks, never refuses: `git add -A`/`.` (P1), `--no-verify` or `commit -n` (P2), `reset --hard` (P3),
   a force push (P4), any write on the branch (P5), a push from the home (P6), agent files staged or pushed (P7), git
   with `-c`/`--git-dir`/`--work-tree` (P8). Elsewhere git is free.
-- The git block, `run("git", "run", {repo, args})`, runs git through the harness. It judges the command as the hook
+- The git block, `git_write.run(repo=..., args=...)`, runs git through the harness. It judges the command as the hook
   does (`HarnessGit`, so the shell reader asks nothing of it): nothing to ask, it runs; asked, it gives the form
   question `Approve git <args> in <repo> [<code>]?`, the user's approval word is kept in `pl_asks` (`utils/git/asks.py`,
   through `Act`), and the next run of exactly that command uses it up; refused (`git commit`: step_done), it never runs.
@@ -136,7 +136,7 @@ A Bash or PowerShell call is read before it runs, so a write by the shell meets 
   (`utils/shell/mentions.py`: words, option values, variables, redirections, wildcards expanded on the disk, both
   folders after `cd`) and the path of Read, Grep, Glob, LS and NotebookRead. The harness's own commands
   (`python .../anchor.py`, `python .../entry/<x>.py`) name nothing. The ledger is read only through
-  `run("ledger", "db_query", {sql})`: one SELECT, opened read only, an authorizer that refuses writes, PRAGMA, ATTACH
+  `ledger_read.db_query(sql=...)`: one SELECT, opened read only, an authorizer that refuses writes, PRAGMA, ATTACH
   and the transcript tables (`tx_*`), at most 200 rows. A path the shell makes from a variable (`$D/harness.db`)
   cannot be told and gets past the reader.
 - A refused write wins over the question: a write to `state/` or outside the plan is refused even when the rest of
@@ -190,7 +190,7 @@ Claude Code -> anchor.py -> harness/entry/hook.py   (standard library: the maint
 
 ## The maint grant
 Only the user's "Approve" to `Turn guards off for N min: <why>?` turns every guard off, for at most 120 minutes. The model gets
-the question from `run("maint", "grant", {minutes, why})` and `run("maint", "status")` says whether the guards are
+the question from `maint_read.grant(minutes=..., why=...)` and `maint_read.status()` says whether the guards are
 off. The grant is a row of the ledger (`pl_notes`, kind `maint.grant`, `{"until": seconds}`), written in one
 transaction with its trace in `pl_logs`: no trace, no grant. While it lasts, each call is traced in `pl_logs`.
 
@@ -263,12 +263,13 @@ through its `-wal` and `-shm`, and only the `-shm` (the readers' shared index) m
 ERROR, never a match. The path is this machine's: where it does not exist, the doctor says so.
 
 ## Nets
-`harness/entry/doctor.py` (also `run("health", "doctor")`) reports every problem as an ERROR, in this order:
+`harness/entry/doctor.py` (also `health_read.doctor()`) reports every problem as an ERROR, in this order:
 - the indexes;
 - each item's ref, which must load;
 - the build (pipeline, rules), and each action file, which must load;
 - the skill library: each skill reads, its name is its folder's, no name is used twice, and each action, block or
-  skill it names (`run("block", "action"`, `guide("name", "mcp"|"skills")`) is there;
+  skill it names (`<block>_write.<function>(`, `code(block=...)`, `code(skill=...)`) is there, a function is called
+  through the group of its own effect, and no skill writes a call of the older run, guide or find form;
 - the real ledger's schema, when `HARNESS_LEDGER` names it;
 - then every net.
 

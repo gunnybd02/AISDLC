@@ -119,7 +119,7 @@ def owed(port: PlanStore, plan: ApprovedPlan, n: int, files: Sequence[str]) -> l
             for rel, n in clean.notes_in(plan["root"], files) if n]
     receipt = port.receipt(plan)
     if not receipt or not receipt.get("ok"):
-        out.append(f"no green verify: run('verify', 'run', {{'plan': '{plan['plan_id']}'}}) or, from the shell, the anchor's cli verify")
+        out.append(f"no green verify: verify_write.run(plan='{plan['plan_id']}') or, from the shell, the anchor's cli verify")
     else:
         moved = [f for f in files if receipt["files"].get(f) != blob(plan["root"], f)]
         if moved:
@@ -256,8 +256,8 @@ def done_text(after: Ticket, n: int, steps: list[Step], head_line: str) -> str:
     if after.get("child"):  # a child's card plan waits in Deliver for its handback
         return f"{head_line} The last step is done; the ticket is in Deliver: push it (git.push) and open its merge request."
     return (f"{head_line} The last step is done; the plan stays open in Deliver until its pull request is merged: push "
-            "the branch, open the pull request into the plan's base, wait for green CI, then run('plan', 'merge', "
-            "{pr: <its number>}); that merge closes the plan.")
+            "the branch, open the pull request into the plan's base, wait for green CI, then plan_write.merge("
+            "pr=<its number>); that merge closes the plan.")
 
 
 def adopt(port: PlanStore, sid: str, ticket: Ticket, plan: ApprovedPlan, repo: str, n: int, shas: Sequence[str],

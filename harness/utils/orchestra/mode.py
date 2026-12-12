@@ -1,6 +1,6 @@
 """Mode: how the cards of a plan run, which the plan names in its item orchestra and form 1 shows.
 
-- session: each card is a child session (create_session), the orchestra as it was before plan 195; the default of a
+- session: each card is a child session (create_session), the orchestra as it was at first; the default of a
   plan with children that names no orchestra;
 - own: each card is a subagent lane inside this session (utils/orchestra/lanes.py), started with orchestra.lane; the
   plan says how many lanes run at once (atOnce, 1 to 5: the user's choice per plan, by the speed and the workload the
@@ -96,8 +96,8 @@ def refusal(items: Optional[dict[str, Any]], door: str) -> str:
     plan = (items or {}).get("id", "")
     if door == "spawn" and of(items) == OWN:
         return (f"plan {plan} runs its cards as subagent lanes (orchestra own): start each with "
-                "run('orchestra', 'lane', {name}), not spawn")
+                "orchestra_write.lane(name=...), not spawn")
     if door == "lane" and of(items) != OWN:
         return (f"plan {plan} runs its cards as child sessions (orchestra session): start each with "
-                "run('orchestra', 'spawn', {name}); a lane needs a plan with orchestra {mode: own}")
+                "orchestra_write.spawn(name=...); a lane needs a plan with orchestra {mode: own}")
     return ""

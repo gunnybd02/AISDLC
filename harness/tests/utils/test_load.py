@@ -70,7 +70,7 @@ class LoadTest(unittest.TestCase):
         join.keep_drive(self.port.path, "o2", "o2")
         self.assertEqual(load.step(self.port), [
             "Loaded: the memory holds every copy the store showed (4 copies; 1 of this session's own left out, its "
-            "ledger holds their rows). Next: run('report', 'analyze', {}) writes the page and answers the core results."])
+            "ledger holds their rows). Next: report_write.analyze() writes the page and answers the core results."])
         later = time.time() + 2 * 3600  # an hour on, the listing is old: the store is listed again
         with mock.patch.object(load.time, "time", return_value=later):
             self.assertEqual(load.step(self.port)[1], storeplans.load_call())

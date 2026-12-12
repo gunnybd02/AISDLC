@@ -191,7 +191,7 @@ class Sync(McpAction):
         out += backfill.capped([f"  moved: {old} -> {new}" for old, new in done["renamed"]])
         out += backfill.capped([f"  drafted: {name}" for name in done["added"]])
         out += backfill.capped([f"  ac added: {line}" for line in done["ac"] + drafted])
-        out += backfill.capped([f'  no ac yet: {n}: run("context", "note", {{"name": "{n}", "why": "...", "ac": ["..."]}})'
+        out += backfill.capped([f'  no ac yet: {n}: context_write.note(name="{n}", why="...", ac=["..."])'
                                 for n in done["uncovered"] if n not in got])
         out += [f"  registry: {said}"] if said else []
         out += [f"  behaviours: {counts['file']} from the registry file, {counts['ledger']} from the ledger"] if counts else []

@@ -262,7 +262,7 @@ Not built: the base proof of spec 14.6 (a test already green on the base).
 ## 8. Part 4, as built
 
 `utils/orchestra/cleanup.py`; actions in `mcp/actions/orchestra_parent.py`; the parent's procedure is the skill
-`orchestrate` (`guide("orchestrate", "skills")`).
+`orchestrate` (`code(skill="orchestrate")`).
 
 | Action | What it does |
 |---|---|

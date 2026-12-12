@@ -49,7 +49,7 @@ Interactive: start `claude` in the project and ask for a change. Headless, for a
 mode; pre-allow only the tools of the test, the hooks stay the gate):
 
 ```bash
-claude -p "Create hello.py that prints hello" --output-format stream-json --verbose --max-turns 12 --mcp-config .mcp.json --allowedTools "Write,Edit,Read,Bash,AskUserQuestion,mcp__harness__find,mcp__harness__guide,mcp__harness__run"
+claude -p "Create hello.py that prints hello" --output-format stream-json --verbose --max-turns 12 --mcp-config .mcp.json --allowedTools "Write,Edit,Read,Bash,AskUserQuestion,mcp__harness__code"
 ```
 
 A headless session cannot answer a form: the user's click on "Approve" is the hook event a form answer gives

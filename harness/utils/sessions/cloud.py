@@ -61,7 +61,7 @@ def message(known: bool, target: str, text: str) -> str:
     if not words:
         raise CloudError("give the text to send; an empty message is refused")
     if not known:
-        raise CloudError(f"the registry knows no session {target!r}: run('sessions', 'list') and refresh it first")
+        raise CloudError(f"the registry knows no session {target!r}: sessions_read.list() and refresh it first")
     return (f"Send it with {MESSAGE} and these arguments: "
             + json.dumps({"session_id": target, "message": words}, ensure_ascii=False))
 

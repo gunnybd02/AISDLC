@@ -11,7 +11,7 @@ from harness.utils.context import codemap, semantic
 from harness.utils.plan.files import is_test
 
 SHOWN = 12  # the most paths a list line names
-BEFORE_HANDBACK = ("Before your handback: run('context', 'impact', {}) on your branch. It names the tests your change "
+BEFORE_HANDBACK = ("Before your handback: context_read.impact() on your branch. It names the tests your change "
                    "reaches and the rules (ac) of the features it touches: run those tests with verify, and keep "
                    "those rules. The orchestrator's check runs the same tests again.")
 
@@ -21,7 +21,7 @@ def before_handback(path: str = "") -> str:
     given (a lane's own clone has no folder of its own to find), else the call with no path (a child's)."""
     if not path:
         return BEFORE_HANDBACK
-    return BEFORE_HANDBACK.replace("{})", json.dumps({"path": path}, ensure_ascii=False) + ")", 1)
+    return BEFORE_HANDBACK.replace("impact()", "impact(path=" + json.dumps(path, ensure_ascii=False) + ")", 1)
 
 
 def some(paths: list[str]) -> str:

@@ -145,7 +145,7 @@ def in_scope(port: PlanStore, sid: str, rel: str) -> None:
     number = ((role.get("record") or {}).get("issue") or {}).get("number")
     if number and not matches(list(card.get("change") or []) + list(card.get("tests") or []), rel) and not is_test(rel):
         raise DoorError(f"{rel} is outside the scope of issue #{number} (its change and tests): the orchestrator's "
-                        "check refuses any other file; ask the orchestrator (run('orchestra', 'question')) if the card needs it")
+                        "check refuses any other file; ask the orchestrator (orchestra_write.question(question=...)) if the card needs it")
 
 
 def add_file(port: PlanStore, sid: str, plan: ApprovedPlan, path: str, behavior: str, why: Optional[str]) -> str:

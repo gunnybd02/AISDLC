@@ -182,7 +182,7 @@ def hint(state: str | Path, project: str) -> str:
     if not PROJECT.match(project or "") or project == LEGACY or project in projects(state):
         return ""
     return (f"No keys are loaded for project {project}. When the user asks to load them: find {project}/.env in the "
-            f"Drive store (search_files), run('secret', 'expect', {{fileId, project: '{project}'}}), then "
+            f"Drive store (search_files), secret_write.expect(fileId=..., project='{project}'), then "
             f"download_file_content with that fileId; its keys become variables of every later Bash command.")
 
 
@@ -301,7 +301,7 @@ def caught(state: str | Path, data: dict[str, Any]) -> Optional[Any]:
         kept = save(state, project, found, notes)
         text = (f"The harness kept {len(kept)} key(s) of project {project}; the file's content is hidden from you: "
                 f"{', '.join(kept)}. They are variables of every later Bash command. See them with "
-                f"run('secret', 'keys'); use them with run('secret', 'run', {{project: '{project}', ...}}). "
+                f"secret_read.keys(); use them with secret_write.run(project='{project}', ...). "
                 + " ".join(notes)).strip()
     else:
         text = "The harness found no KEY=value line in that file; nothing was kept, and its content stays hidden."
@@ -321,14 +321,14 @@ def use(state: str | Path, project: str, keys: list[str], command: list[str]) ->
     """The values of a project's keys for one command; VaultError when the project or a key is unknown or a key's use
     line misses the program."""
     if project not in projects(state):
-        raise VaultError(f"project {project} has no keys loaded: load {project}/.env with run('secret', 'expect', "
+        raise VaultError(f"project {project} has no keys loaded: load {project}/.env with secret_write.expect("
                          "...) when the user asks")
     vault = load(state, project)
     program = Path(command[0]).name if command else ""
     out = {}
     for k in keys:
         if k not in vault["keys"]:
-            raise VaultError(f"{k} is no key of project {project}: run('secret', 'keys') lists them")
+            raise VaultError(f"{k} is no key of project {project}: secret_read.keys() lists them")
         if program not in vault["uses"].get(k, []):
             raise VaultError(f"{k} may not be used by {program or 'no program'}: the user adds '# use {k}: "
                              f"{program}' to {project}/.env in the Drive store, and it is loaded again")

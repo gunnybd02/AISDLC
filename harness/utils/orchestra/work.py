@@ -87,7 +87,7 @@ def switch(repo: str, name: str, base: str = "") -> str:
     except GitError:
         remote = ""  # no origin, or it cannot be reached: the branch starts here
     if remote:  # by name, no --track: a single-branch clone (the cloud's harness home) fetches and tracks only main;
-        # the child's push -u sets the upstream (live run of plan 85)
+        # the child's push -u sets the upstream
         git(repo, "fetch", "-q", "origin", f"+refs/heads/{name}:refs/remotes/origin/{name}")
         git(repo, "switch", "-q", "-c", name, "--no-track", f"origin/{name}")
         return "tracked"
@@ -141,7 +141,7 @@ def take(port: PlanStore, sid: str, root: str, first: Optional[Callable[[str], A
             return f"Your card plan {held['plan_id']} (plan {held['id']}) is open already, on {role['branch']}."
         raise WorkError(f"plan {held['plan_id']} is in force in this session; a child works only on its card")
     if not role["card"].get("change"):
-        raise WorkError("your card names no files to change: ask the orchestrator (run('orchestra', 'question'))")
+        raise WorkError("your card names no files to change: ask the orchestrator (orchestra_write.question(question=...))")
     repo = top(root)
     if not repo:
         raise WorkError(f"{root} is in no git repository: stand in the clone of the plan's repository")
@@ -161,9 +161,9 @@ def take(port: PlanStore, sid: str, root: str, first: Optional[Callable[[str], A
     number = port.approve(sid, port.revision(plan_id), by=by)
     return (f"Card plan {plan_id} (plan {number}) is open, approved by the grant of plan {role['plan']}; "
             f"you are on {role['branch']} ({how}). It works in {folder}: write and verify there, its paths are from "
-            f"there (live run of plan 85). Files: {', '.join(role['card']['change'])}. Behaviours: "
+            f"there. Files: {', '.join(role['card']['change'])}. Behaviours: "
             f"{', '.join(role['behaviours'])}. Loop: write the tests, make them pass, verify bare, "
-            "run('plan', 'step_done', {message}), run('orchestra', 'push'); then run('orchestra', 'handback', {...}).")
+            "plan_write.step_done(message=...), orchestra_write.push(); then orchestra_write.handback(...).")
 
 
 def push(port: PlanStore, sid: str, judge: GitJudge) -> str:
@@ -184,7 +184,7 @@ def push(port: PlanStore, sid: str, judge: GitJudge) -> str:
     plan = tickets.approved_plan(ticket)
     repo = top(plan["root"]) if plan else None
     if not plan or not repo:
-        raise WorkError("take your card first: run('orchestra', 'take')")
+        raise WorkError("take your card first: orchestra_write.take()")
     on = git(repo, "branch", "--show-current").strip()
     if on != role["branch"]:
         raise WorkError(f"you are on {on or 'a detached HEAD'}; a child pushes only {role['branch']}")
@@ -256,7 +256,7 @@ def on_branch(ticket: Ticket, role: ChildRole, what: str) -> str:
     plan = tickets.approved_plan(ticket)
     repo = top(plan["root"]) if plan else None
     if not plan or not repo:
-        raise WorkError("take your card first: run('orchestra', 'take')")
+        raise WorkError("take your card first: orchestra_write.take()")
     if git(repo, "branch", "--show-current").strip() != role["branch"]:
         raise WorkError(f"stand on your branch {role['branch']} to {what}")
     return repo
@@ -367,8 +367,8 @@ def handback(port: PlanStore, sid: str, report: dict[str, Any], commit_judge: Co
                                                                                            "at": now()}}))
     readied = ready_words(role, github)  # before the push: a CI that skips drafts then runs on the handback commit
     pushed = push(port, sid, git_judge)
-    save = ("Save your ledger to the store: run('ledger', 'export', {reason: 'handback'}) and upload the copy as its "
-            "answer says (guide('store', 'skills')). " if store_on else "")
+    save = ("Save your ledger to the store: ledger_write.export(reason='handback') and upload the copy as its "
+            "answer says (code(skill='store')). " if store_on else "")
     return (f"Handback posted as the comment {made['url']} on your draft ({made['sha'][:12]}). {made['control']}"
             f"{readied}{pushed.splitlines()[0]} {save}{STOP}")
 

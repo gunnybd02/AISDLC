@@ -76,7 +76,7 @@ class LaneStartTest(unittest.TestCase):
         return fill.kept(self.port, fill.TAG.match(short["prompt"]).group("code"))["call"]["prompt"]
 
     def test_p262_lanepath_ac1_ac2_ac3_the_lane_brief_names_the_folder_in_its_impact_call(self):
-        """p262.lanepath.ac1: a lane given path (or HARNESS_CONTEXT) names run('context', 'impact', {"path": folder});
+        """p262.lanepath.ac1: a lane given path (or HARNESS_CONTEXT) names context_read.impact(path=folder);
         ac2: a child's brief from spawn keeps the call with no path; ac3: a lane with no folder keeps it with none."""
         context = tree(self, {"repos.yaml": f"r:\n  url: {URL}\n", "r/semantic.yaml": (
             f"repo: {URL}\nmodules:\n  m:\n    features:\n      greet:\n        does: says hello\n"
@@ -84,7 +84,7 @@ class LaneStartTest(unittest.TestCase):
         self.approve([{**CARD, "features": ["greet"]}], {"mode": "own", "atOnce": 2})
         ctx = ActionContext({"plans": self.port, "session": lambda: "s1", "units": lambda: UNITS, "github": self.gh,
                              "limits": lambda: {"children": 3, "rounds": 3}})
-        call = "run('context', 'impact', " + json.dumps({"path": str(context)}) + ")"
+        call = "context_read.impact(path=" + json.dumps(str(context)) + ")"
         with mock.patch("harness.mcp.actions.orchestra_lane.source_url", return_value=URL):
             with mock.patch.dict("os.environ", {"HARNESS_CONTEXT": ""}):
                 said = Lane().run(ctx, {"name": "hello", "into": str(self.work), "path": str(context)})
@@ -94,8 +94,8 @@ class LaneStartTest(unittest.TestCase):
                 self.assertIn(call, self.prompt_of(said))
             with mock.patch.dict("os.environ", {"HARNESS_CONTEXT": ""}):
                 said = Lane().run(ctx, {"name": "hello", "into": str(self.work)})
-                self.assertIn("run('context', 'impact', {})", self.prompt_of(said))
-        self.assertIn("run('context', 'impact', {})", layers.brief_lines("", URL, "", ["x"])[-1])  # spawn's call
+                self.assertIn("context_read.impact()", self.prompt_of(said))
+        self.assertIn("context_read.impact()", layers.brief_lines("", URL, "", ["x"])[-1])  # spawn's call
 
     def test_s4_lane_start_opens_the_draft_the_folder_and_the_ticket_and_keeps_the_agent_call(self):
         """s4.lane.start: in mode own with one lane at once, lane makes the draft, the lane's clone (origin as the

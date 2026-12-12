@@ -48,7 +48,7 @@ tool server, a CLI door or the upkeep, never by a step the model has to remember
 - **A guards-off grant lifts the checks, never the recording.** While it lasts the hook runs the harness as usual and
   only the verdict becomes allow (`contracts.waived`): prompts, calls, findings and the user's answers to forms are
   kept. A broken harness under a grant passes the call and says on stderr that it did not record.
-- The model reads only through `run("ledger", "db_query", {sql})`: one SELECT, read only, at most 200 rows; and
+- The model reads only through `ledger_read.db_query(sql=...)`: one SELECT, read only, at most 200 rows; and
   through the block `lookback` (plan 188), whose actions read the ledger and the memory read only and answer in
   text: a plan's story, the trace of a commit, its notes and reviews, its cost (skill `lookback`).
 - The model writes only fixed shapes: a plan revision, a note, a judgment marked as its own (`ledger.annotate`). Every
@@ -65,7 +65,7 @@ tool server, a CLI door or the upkeep, never by a step the model has to remember
 ### 1.4 Evidence and chains
 
 Six tables are hash-chained: `rec_plans`, `rec_commits`, `pl_verify`, `pl_git_audit`, `pl_file_grants`,
-`pl_behaviors`. Each row holds the hash of the row before it and its own. `run("ledger", "chain_check")` and the
+`pl_behaviors`. Each row holds the hash of the row before it and its own. `ledger_read.chain_check()` and the
 doctor name the table and the first row where a chain breaks. A chain proves no row was changed, not that none is
 missing at its end.
 
@@ -81,7 +81,7 @@ missing at its end.
    last 4 weeks (Monday first, UTC) and of the last 6 months.
 
 A cloud machine is lost with its ledger: the copy that outlives it is the store on Google Drive
-(`run("ledger", "export")`, skill `store`), which is separate from this daily backup.
+(`ledger_write.export()`, skill `store`), which is separate from this daily backup.
 
 ## 2. The tables
 
@@ -188,8 +188,8 @@ harness: `act_doc_reads` and `rec_plan_services` (no unit documents, no scope re
 
 ## 4. How to look
 
-- A plan, with no SQL: `run("lookback", "plan", {"plan": N})` (or `{"id": "pd-..."}`), `trace` (`{sha}` or
-  `{path, line}`), `notes`, `cost`. A plan's number is its ledger's own (each ledger numbers from 1); its desk id is
+- A plan, with no SQL: `lookback_read.plan(plan=N)` (or `id="pd-..."`), `trace` (`sha=...` or
+  `path=..., line=...`), `notes`, `cost`. A plan's number is its ledger's own (each ledger numbers from 1); its desk id is
   shared by no two sessions. A plan the form approves takes the next number after the highest plan folder the store
   showed: the hook keeps each plan folder and ledger copy a Drive search under the store shows, as pl_notes rows of kind
   `store.plan_folder` and `store.copy` (target its title, key its Drive id, text its parent's id;
@@ -198,8 +198,8 @@ harness: `act_doc_reads` and `rec_plan_services` (no unit documents, no scope re
 - What was refused and why: `SELECT rule, tool, detail FROM act_rule_decisions WHERE verdict = 'deny' ORDER BY at DESC`.
 - Shell lines that never reported: a `start` row of `pl_maint_runs` with no later row of the same command.
 - Tokens and cost of a session: `SELECT * FROM pl_retro_session WHERE sid = '...'`.
-- Whether the evidence is whole: `run("ledger", "chain_check")`.
-- Usage of sessions from before this recording: `run("ledger", "usage_backfill")`, then with `{write: true}`.
+- Whether the evidence is whole: `ledger_read.chain_check()`.
+- Usage of sessions from before this recording: `ledger_write.usage_backfill()`, then with `write=True`.
 - A child's handback comment ends with a line `Usage: {json}`: its tokens per model and its count of tool calls up to
   that handback (`usage.handback_line`, plan 113), so the parent's ledger, which keeps each handback comment, knows a
   child's tokens without its copy. The line gives a total per model, not per token type.

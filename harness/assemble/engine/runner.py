@@ -20,7 +20,7 @@ from harness.utils.orchestra import child, lanes
 from harness.utils.plan.request import FORM_ONLY
 from harness.utils.shapes import Facts
 
-BOUND = ("GATE: this session is the child {name} of the delegated plan {plan}: call run('orchestra', 'take') first; "
+BOUND = ("GATE: this session is the child {name} of the delegated plan {plan}: call orchestra_write.take() first; "
          "never AskUserQuestion, never a plan of your own.")
 
 if TYPE_CHECKING:

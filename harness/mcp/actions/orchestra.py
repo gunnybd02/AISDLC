@@ -197,11 +197,11 @@ class Spawn(McpAction):
         held = ticket.get(issues.ISSUES) or {}
         issue = (held.get("children") or {}).get(name)
         if not issue:
-            raise ActionError(f"{name} has no issue yet: run('orchestra', 'tickets', {{}}), then spawn")
+            raise ActionError(f"{name} has no issue yet: orchestra_write.tickets(), then spawn")
         made = (held.get("files") or {}).get(name) or {}
         if store.folder() and not store.ticket_held(port, made.get("title", "")):
             raise ActionError(f"the ticket file {made.get('title') or '(not written)'} is not in the store yet: upload "
-                              "it as run('orchestra', 'tickets', {}) said; the harness reads Drive's answer itself")
+                              "it as orchestra_write.tickets() said; the harness reads Drive's answer itself")
         return dict(issue), dict(made)
 
 

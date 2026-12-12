@@ -202,7 +202,7 @@ def answer(port: PlanStore, plan_id: str, sid: str, full: bool = False, words: O
         if done is not None:
             return said(done, plan_id, state)
         return (f"{note}verify ended with no receipt for plan {plan_id}: {' / '.join(tail(state, 3)) or 'no output'}. "
-                f'Call run("verify", "run", {{"plan": "{plan_id}"}}) again to start it anew.')
+                f'Call verify_write.run(plan="{plan_id}") again to start it anew.')
     return (f"{note}verify runs for plan {plan_id} in its own process ({int(time.time() - state['started'])} s so "
-            f'far): call run("verify", "run", {{"plan": "{plan_id}"}}) again in about a minute; it answers passed '
+            f'far): call verify_write.run(plan="{plan_id}") again in about a minute; it answers passed '
             "or failed once the run has ended. Change no file meanwhile: a change starts the run again.")

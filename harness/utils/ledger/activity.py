@@ -221,7 +221,7 @@ def record_call(con: sqlite3.Connection, rec: Recorder, event: Event, plan: Opti
     """Keep what one hook call was: for a tool or shell event before it runs, a tool-call row and a gate span; for any
     call, one rule-decision row per finding; the open turn is linked to the first plan in force in it. All in the
     caller's transaction. The tool-call and rule-decision rows name the subagent that made the call (event.agent, ""
-    for the main agent; plan 194).
+    for the main agent).
 
     Args:
         con: the connection of the transaction.
@@ -303,7 +303,7 @@ def skill_load(con: sqlite3.Connection, sid: str, skill: str, via: str, agent: s
         via: the route: guide, tool (the Skill tool), read (a Read of its file) or slash (a prompt that starts with
             /<name>).
         agent: the subagent's agent_id ("" for the main agent, and for the guide tool, whose server is not told who
-            calls; plan 194).
+            calls).
     """
     con.execute("INSERT INTO act_skill_loads (sid, agent, skill, via, epoch, at, uid) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (sid, agent, skill, via, epoch_of(con, sid), now(), uuid.uuid4().hex))

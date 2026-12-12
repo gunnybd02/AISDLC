@@ -114,7 +114,7 @@ class ShipActionsTest(unittest.TestCase):
             pushed = self.run("git", "push")
             self.assertFalse(pushed.is_error, pushed.text)
             self.assertIn("Pushed work", pushed.text)
-            self.assertIn("Store: run('ledger', 'export', {reason: 'push'})", pushed.text)
+            self.assertIn("Store: ledger_write.export(reason='push')", pushed.text)
         self.assertNotIn("Store:", self.run("git", "push").text)  # no folder: the store is off
 
 

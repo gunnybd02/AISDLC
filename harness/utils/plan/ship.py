@@ -265,7 +265,7 @@ def plan_merge(port: PlanStore, sid: str, pr: object, github: Callable[..., Any]
     audit(port, sid, ticket, "merge", repo, current(repo) if repo else "", head, remote_ref=f"{slug}#{number}")
     line = f"Merged #{number} into {base} at {head[:12]} ({ci}); merge commit {merged[:12]}."
     if parent:
-        return f"{line} The plan stays open: run('orchestra', 'close', {{}}) ends it when every child is merged."
+        return f"{line} The plan stays open: orchestra_write.close() ends it when every child is merged."
     port.close_plan(sid, ticket, tickets.DELIVERED, [f"Merged #{number} into {base}, merge commit {merged}; {ci}."])
     return "\n".join([line, f"Plan {tickets.number(ticket)} ({ticket['draft']}) is delivered."]  # its number, not a revision's id
                      + ([land.own_copy(port, sid, folder, into)] if folder else [])

@@ -142,7 +142,7 @@ harness works from there on other folders. Paths stay relative to `.claude/`; no
 | 1 | Commit gate (`detect_commit.py`) | Commits go only through `step_done` / the git tool. `git.json` refuses a raw `git commit`; the checks (verify passed, files unchanged, plan files only) move to `utils/plan/steps.py`. `detect_commit.py` is removed |
 | 2 | Pause | Becomes the maint grant, `mcp/actions/maint.py` + `utils/maint/grant.py` |
 | 3 | Vietnamese text | `\u` escapes in `.py` files; JSON rule text stays as is |
-| 4 | Verify | Stays an MCP action too (`run('verify', 'run', {plan})`), next to the CLI `verify` |
+| 4 | Verify | Stays an MCP action too (`verify_write.run(plan=...)`), next to the CLI `verify` |
 | 5 | Pipeline key | Follow the target: `select.py` picks the pipeline from the plan state; the `recipe` key leaves `project.json` |
 | 6 | Entry logic, nets import | Pause logic leaves `entry/hook.py` for `hooks/forms.py`; `engine/checks.py` keeps importing `nets`, the one exception, listed in `imports_net.ALLOWED` |
 | 7 | State storage | One file, `state/harness.db`; every read and write goes through it. See section 6 |
@@ -154,7 +154,7 @@ harness works from there on other folders. Paths stay relative to `.claude/`; no
 | Topic | Before | After | Lands in |
 |---|---|---|---|
 | Harness data | 3 SQLite files (`harness.db`, `transcripts.db`, `overlay.db`) + JSON (`pause.json`) + image files | One file, `state/harness.db`; every read and write goes through `utils/ledger/db.py` | `utils/ledger/schema.sql` gains the `tx_*`, overlay, grant and source tables; `utils/sessions/archive.py`, `utils/overlay/journal.py`, `utils/maint/grant.py` write there |
-| Reading the data | The shell can read `state/` (by accident) | Only `run("ledger", "db_query")`; a shell line that touches `state/` is refused | `gear/rules/place.json` (read and write of `state/` refused); `mcp/actions/ledger.py` |
+| Reading the data | The shell can read `state/` (by accident) | Only `ledger_read.db_query()`; a shell line that touches `state/` is refused | `gear/rules/place.json` (read and write of `state/` refused); `mcp/actions/ledger.py` |
 | Transcripts | `transcripts.db` | `tx_*` tables in `harness.db`; `sessions.reopen` works as before; `db_query` cannot read the `tx_*` tables | `utils/sessions/archive.py`; `mcp/actions/ledger.py` refuses a query naming `tx_` (checked on the parsed SQL, with an authorizer, not on the text) |
 | Jira/Confluence images | Files in `state/twg/sources/` | BLOBs in SQL; when one must be seen, the harness writes it to a temp file | `utils/twg/open.py`, `utils/twg/page.py`; temp file outside `state/`, removed after use |
 | Writes into `.claude/rules/`, `memory/`, the registry (block `__init__.py`, `ACTIONS`) | Passed silently | Refused, with the right way named: a skill, the notes tool, `add test` | `gear/detect/agent.py` or a new rows set in `gear/rules/place.json`, each with its own `why` |
@@ -198,7 +198,7 @@ Done in 7d:
   ledger. `entry/hook.py` reads and writes them with plain `sqlite3`, so the grant works when the harness is broken
   (the user's decision); `pause.json` and `pause.log` are gone.
 - The state is shut (section 6, row "Reading the data"): `read.state` refuses every tool that names a place in
-  `state/`, reads too (`utils/shell/mentions.py`, `gear/detect/planfiles.py`); `run("ledger", "db_query")`
+  `state/`, reads too (`utils/shell/mentions.py`, `gear/detect/planfiles.py`); `ledger_read.db_query()`
   (`mcp/actions/ledger.py`, `query` in `utils/ledger/db.py`) is the one read-only door, and never reads `tx_*`.
 
 - MCP actions in the shape of `docs/mcp.md`: `ACTIONS = [("block.name", "Class")]`, `McpAction`, `ActionContext` and

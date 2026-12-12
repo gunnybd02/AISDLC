@@ -56,5 +56,5 @@ class Find(Tool):
         scored = sorted(((len(query & words(f"{n} {d}")), k, n, d) for k, n, d in found), key=lambda x: (-x[0], x[2]))
         lines = [f"[{k}] {n} - {d} (score {s})" for s, k, n, d in scored if s]
         if not lines:
-            return Result("Nothing fits these words; try others, or guide(name, mode) for a name you know.")
-        return Result("\n".join(lines + ["Next: guide(name, mode) to learn how to use one."]))
+            return Result("Nothing fits these words; try others, or code(skill='name') or code(block='name') for a name you know.")
+        return Result("\n".join(lines + ["Next: code(skill='name') or code(block='name') to learn how to use one."]))

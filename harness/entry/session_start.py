@@ -53,7 +53,7 @@ def keys_note(payload: str) -> str:
         if not PROJECT.match(project) or project == LEGACY or project in loaded_projects(state):
             return ""
         return (f"No keys are loaded for project {project}. When the user asks to load them: find {project}/.env in "
-                f"the Drive store (search_files), run('secret', 'expect', {{fileId, project: '{project}'}}), then "
+                f"the Drive store (search_files), secret_write.expect(fileId=..., project='{project}'), then "
                 f"download_file_content with that fileId; its keys become variables of every later Bash command.")
     except Exception:
         return ""

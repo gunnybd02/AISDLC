@@ -22,7 +22,7 @@ UNJUDGED = "write-unjudged: no rule decides this write, so it does not run; a ru
 class Run(Tool):
     """The run tool: one action of the action table, checked, and judged when it writes."""
     name = "run"
-    description = "Run an action of a block: run(block, action, args). guide(block, 'mcp') lists the actions."
+    description = "Run an action of a block with its arguments. The code tool is the way now: code(block='name') lists them."
     schema = {"type": "object", "properties": {"block": {"type": "string"}, "action": {"type": "string"},
                                                "args": {"type": "object"},
                                                "caller": {"type": "object", "description": "set by the harness's "
@@ -42,7 +42,7 @@ class Run(Tool):
     def call(self, args: dict[str, Any]) -> Result:
         """Run the action {block, action, args?} and answer its text or its error (answer); the call leaves one span
         in the ledger, for success and for error, with the names of its arguments and never their values. A span that
-        cannot be kept never changes the answer. A call whose caller the hook stamped (a lane's, plan 195) runs for the
+        cannot be kept never changes the answer. A call whose caller the hook stamped (a lane's) runs for the
         lane's session (utils/orchestra/lanes.as_caller); a lane that does not run in the session is refused."""
         try:
             ports = lanes.as_caller(self.ports, args.get("caller"))
@@ -66,7 +66,7 @@ class Run(Tool):
         try:
             action = self.table.action(block, name)
         except (KeyError, TypeError):
-            return Result(f"No action {block}.{name}; guide({block!r}, 'mcp') lists the actions.", True)
+            return Result(f"No action {block}.{name}; code(block={block!r}) lists the functions.", True)
         problem = args_problem(action, given)
         if problem:
             return Result(problem, True)

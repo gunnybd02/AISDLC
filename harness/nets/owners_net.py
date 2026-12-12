@@ -2,7 +2,8 @@
 - the same function body in two places (a copy instead of an import), read in harness/ but its tests and nets;
 - an MCP action that looks a port up (ctx.ports.get(...)): a looked-up port escapes the doctor's needed-port check, so
   an action declares every port it reads in needs and reads it as ctx.ports[name];
-- a text that tells the model run('block', 'action') for an action that does not exist (a renamed or a dropped one).
+- a text that tells the model <block>_read|write.<action>(...) for an action that does not exist (a renamed or a
+  dropped one), or that still writes a call in the older run('block', 'action') form.
 A body is compared without its docstring, and only when it is longer than SHORT characters of syntax: a one-line
 return of a field is no copy worth a home."""
 from __future__ import annotations
@@ -16,6 +17,7 @@ from harness.nets import files, read
 SHORT = 120  # characters of ast.dump below which a body is too small to be a copy
 ACTIONS_DIR = "harness/mcp/actions"
 NAMED = re.compile(r"run\('([a-z_]+)', '([a-z_]+)'")
+CODE_NAMED = re.compile(r"\b([a-z]+)_(?:read|write)\.([a-z_]+)\(")
 
 
 def body_key(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
@@ -107,4 +109,11 @@ def check(claude_dir: Path) -> list[str]:
                     if f"{m.group(1)}.{m.group(2)}" not in known:
                         out.append(f"owners: {rel}:{node.lineno} tells the model run('{m.group(1)}', "
                                    f"'{m.group(2)}'), which is no action")
+                    else:
+                        out.append(f"owners: {rel}:{node.lineno} tells the model run('{m.group(1)}', "
+                                   f"'{m.group(2)}') in the older form; write {m.group(1)}_write.{m.group(2)}(...) "
+                                   f"or {m.group(1)}_read.{m.group(2)}(...)")
+                for m in CODE_NAMED.finditer(node.value):
+                    if f"{m.group(1)}.{m.group(2)}" not in known:
+                        out.append(f"owners: {rel}:{node.lineno} tells the model {m.group(0)}...), which is no action")
     return out

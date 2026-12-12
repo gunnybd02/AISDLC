@@ -145,13 +145,13 @@ class DoorbellTest(Drafts):
                 (FakeGitHub([run(status="queued", conclusion=None)]), f"CI runs on {short}: wait."),
                 (FakeGitHub(RED, comments=receipt),
                  f"CI is RED on {short}: secrets (https://github.com/o/r/runs/secrets). Send it back: "
-                 "run('orchestra', 'reject', {name: 'api', why: '<these failures>'})."),
+                 "orchestra_write.reject(name='api', why='<these failures>')."),
                 (FakeGitHub(RED), f"CI is red on {short} while it works (no handback yet): wait."),
                 (FakeGitHub(GREEN, comments=question), "it asked a question (its comment below)"),
                 (FakeGitHub(GREEN, comments=receipt),
-                 f"it handed back and CI is green on {short}: run('orchestra', 'check', {{name: 'api'}}), then accept."),
+                 f"it handed back and CI is green on {short}: orchestra_write.check(name='api'), then accept."),
                 (FakeGitHub(comments=receipt),
-                 f"it handed back and no CI on {short}: run('orchestra', 'check', {{name: 'api'}}), then accept."),
+                 f"it handed back and no CI on {short}: orchestra_write.check(name='api'), then accept."),
                 (FakeGitHub(GREEN, comments=older), f"CI is green on {short}, no handback yet: wait."),
                 (FakeGitHub(refuse=True, comments=receipt), f"the CI of {short} cannot be read"),
                 (FakeGitHub(workflow=True, comments=receipt), f"CI has not started on {short}: wait.")):
@@ -192,7 +192,7 @@ class DoorbellTest(Drafts):
         is none (live run 10: it waited for CI on its empty commit); a handback still waits while CI runs."""
         question = [said(QUESTION)]
         answer = ("api (draft #5): it asked a question (its comment below): "
-                  "run('orchestra', 'answer', {name: 'api', text}).")
+                  "orchestra_write.answer(name='api', text=...).")
         for runs in ([run(status="queued", conclusion=None)], RED, GREEN, []):
             with self.subTest(runs=runs[:1]):
                 self.assertIn(answer, self.ring(FakeGitHub(runs, comments=question)))

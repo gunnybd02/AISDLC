@@ -64,7 +64,7 @@ class Parent(LockedScenario):
         self.revise()
         self.assertEqual(list(cardsync.changed(self.port.ticket("s1"))), ["hello"])
         said, _ = self.sent()
-        self.assertIn("run('orchestra', 'tickets'", said)  # its issue still holds the old card: no order yet
+        self.assertIn("orchestra_write.tickets()", said)  # its issue still holds the old card: no order yet
         Tickets().run(self.ctx(self.github), {"into": str(self.work)})
         _, message = self.sent("answer")
         (order,) = orders.parse(message)

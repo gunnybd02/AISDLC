@@ -108,7 +108,7 @@ class BriefTest(unittest.TestCase):
 
     def test_the_brief_sends_the_child_to_the_ledger_door_not_the_file(self):
         text = brief.brief(7, "pd-x", GOOD, "session_parent01", rounds=3)
-        self.assertIn("run('ledger', 'db_query', {sql})", text)
+        self.assertIn("ledger_read.db_query(sql=...)", text)
         self.assertIn("Never open the ledger file (harness.db)", text)
 
     def test_the_brief_says_who_it_is_and_that_send_backs_are_its_plan(self):
@@ -117,7 +117,7 @@ class BriefTest(unittest.TestCase):
                                         "the orchestrator session session_parent01."))
         for part in ("never call AskUserQuestion", "orch/p7/api", "Each send-back and answer", "act on it",
                      "AC1: GET /orders returns the user's orders  (behaviour p7.api.ac1)", "p7.api.ac2",
-                     "run('orchestra', 'take')", "Change: app/orders.py"):
+                     "orchestra_write.take()", "Change: app/orders.py"):
             self.assertIn(part, text)
         block = text[text.index(brief.CARD_OPEN) + len(brief.CARD_OPEN):text.index(brief.CARD_CLOSE)]
         body = json.loads(block)
@@ -373,7 +373,7 @@ class AutostartTest(unittest.TestCase):
         text, _ = self.spawn()
         self.assertIn("The hook then records the child as running", text)
         self.assertIn("make no started call", text)
-        self.assertNotIn("run('orchestra', 'started'", text)
+        self.assertNotIn("orchestra_write.started(", text)
 
 
 class HeardStoryTest(bell.Drafts):

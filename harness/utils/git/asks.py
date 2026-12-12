@@ -17,7 +17,7 @@ from harness.utils.contracts import YES
 from harness.utils.shapes import PlanStore
 
 QUESTION = re.compile("^Approve git (?P<command>.+) in (?P<repo>.+) \\[(?P<code>g[0-9a-f]{12})\\]\\?$")
-ACCEPTED = "GATE: the user accepted git {command} [{code}]; run it now with run('git', 'run', ...), once."
+ACCEPTED = "GATE: the user accepted git {command} [{code}]; run it now with git_write.run(...), once."
 
 
 def code_of(repo: str | Path, words: Sequence[str]) -> str:

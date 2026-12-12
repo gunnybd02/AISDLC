@@ -177,8 +177,8 @@ def ticket_seen(port: PlanStore, event: Event) -> list[str]:
             path.unlink(missing_ok=True)  # the harness keeps no copy: the file Claude Code saved goes too
         return [f"The harness checked the ticket {want.get('title')}" + (" (the file Drive's answer was saved to, now "
                                                                          "deleted)" if path is not None else "") + ": "
-                + ("its row matches your brief; run('orchestra', 'take') again." if not problems else
-                   "it does NOT match your brief: " + "; ".join(problems) + ". run('orchestra', 'take') again; it "
+                + ("its row matches your brief; orchestra_write.take() again." if not problems else
+                   "it does NOT match your brief: " + "; ".join(problems) + ". orchestra_write.take() again; it "
                    "records why and stops you.")]
     return []
 
@@ -307,7 +307,7 @@ def check(port: PlanStore, sid: str, root: str, github: Callable[..., Any]) -> s
                             + "download your ticket file once with the Google Drive tool. "
                             + ticket_words(title, (record.get("store") or {}).get("path"))
                             + " The harness checks the file itself at Drive's answer and keeps no copy of it. Then "
-                            "run('orchestra', 'take') again.")
+                            "orchestra_write.take() again.")
     block, problems = issue_problems(role, github)
     problems = list(result.get("problems") or []) + problems
     if block and result.get("planSha") != block.get("planSha"):
