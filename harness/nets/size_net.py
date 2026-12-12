@@ -6,7 +6,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from harness.nets import files, read
+from harness.nets import files, nodes, parse, read
 
 LIMITS = {".py": 400, ".md": 300}  # lines of code of a .py file, lines of a .md file
 TOTAL = 700  # all the lines of a .py file, docstrings and blank lines too
@@ -22,7 +22,7 @@ def docstring_lines(tree: ast.AST) -> set[int]:
         The numbers, from 1.
     """
     out: set[int] = set()
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
             first = node.body[0]
             if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
@@ -34,7 +34,7 @@ def code_lines(text: str) -> int:
     """The lines of a Python text that are not docstrings; every line when it does not parse."""
     lines = text.splitlines()
     try:
-        docs = docstring_lines(ast.parse(text))
+        docs = docstring_lines(parse(text))
     except SyntaxError:
         return len(lines)
     return sum(1 for n in range(1, len(lines) + 1) if n not in docs)

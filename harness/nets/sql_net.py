@@ -7,7 +7,7 @@ import ast
 import re
 from pathlib import Path
 
-from harness.nets import files, read
+from harness.nets import files, nodes, parse, read
 
 BUDGET = 15  # SQL texts still copied in 2+ files; lower it as each gets one owner, never raise it
 SQL = re.compile(r"^\s*(SELECT|INSERT|UPDATE|DELETE)\b", re.I)
@@ -19,10 +19,10 @@ def copies(claude_dir: Path) -> dict[str, list[str]]:
     where: dict[str, set[str]] = {}
     for rel, path in files(claude_dir, (".py",), ("harness",)):
         try:
-            tree = ast.parse(read(path))
+            tree = parse(read(path))
         except SyntaxError:
             continue
-        for node in ast.walk(tree):
+        for node in nodes(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str) and SQL.match(node.value):
                 text = " ".join(node.value.split())
                 if len(text) >= SHORTEST:

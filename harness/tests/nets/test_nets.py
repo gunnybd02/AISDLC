@@ -370,5 +370,41 @@ class NoConfigTest(unittest.TestCase):
         self.assertNotIn("project.json", layout["allow"])
 
 
+class ParseOnceTest(unittest.TestCase):
+    def test_the_same_text_is_parsed_once_and_a_changed_text_is_parsed_again(self):
+        """speed.parse-cache: the key is the text, so an edited file is never served from a stale entry."""
+        nets.parse.cache_clear()
+        first = nets.parse("x = 1\n")
+        self.assertIs(nets.parse("x = 1\n"), first)
+        changed = nets.parse("x = 2\n")  # the same size, other text
+        self.assertIsNot(changed, first)
+        self.assertEqual(changed.body[0].value.value, 2)
+
+    def test_the_nodes_are_those_of_ast_walk_in_its_order_and_listed_once(self):
+        """speed.nodes-once: one list per tree, shared by every net that walks it."""
+        tree = nets.parse("def f(a):\n    return [a, 1]\n")
+        listed = nets.nodes(tree)
+        self.assertEqual([type(n) for n in listed], [type(n) for n in ast.walk(tree)])
+        self.assertIs(nets.nodes(tree), listed)
+
+    def test_a_file_rewritten_with_other_text_of_the_same_size_is_read_new(self):
+        """speed.no-stale-read: python() reads a file again each time and parses it by its text."""
+        root = tree(self, {"harness/a.py": "x = 1\n"})
+        before = [t for _, t in nets.python(root, ("harness",))][0]
+        (root / "harness" / "a.py").write_text("y = 2\n", encoding="utf-8")
+        after = [t for _, t in nets.python(root, ("harness",))][0]
+        self.assertEqual(before.body[0].targets[0].id, "x")
+        self.assertEqual(after.body[0].targets[0].id, "y")
+
+    def test_every_net_together_parses_each_file_of_the_real_tree_once(self):
+        """speed.once-per-run: the doctor's nets share one parse of each file instead of one each."""
+        from harness.nets import doctext_net, layers_net, sql_net
+        nets.parse.cache_clear()
+        for net in NETS + (doctext_net, layers_net, sql_net):
+            net.check(CODE_DIR)
+        files = len(list(nets.files(CODE_DIR, (".py",))))  # every .py of the tree, its tests too: doctext reads them
+        self.assertLessEqual(nets.parse.cache_info().misses, files + 3)  # the anchor is read beside them
+
+
 if __name__ == "__main__":
     unittest.main()

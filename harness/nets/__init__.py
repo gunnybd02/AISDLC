@@ -6,6 +6,7 @@ old harness's record of the tests here, until the cutover)."""
 from __future__ import annotations
 
 import ast
+import functools
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
@@ -155,9 +156,42 @@ def python(claude_dir: str | Path, tops: tuple[str, ...]) -> Iterator[tuple[str,
     """
     for rel, path in files(claude_dir, (".py",), tops):
         try:
-            yield rel, ast.parse(read(path))
+            yield rel, parse(read(path))
         except (SyntaxError, UnicodeDecodeError, ValueError):
             continue
+
+
+@functools.lru_cache(maxsize=1024)
+def parse(text: str) -> ast.Module:
+    """The syntax tree of a source text, parsed once for as long as the text is the same: the key is the text itself, so
+    a file that changed is never read from a stale entry. A tree is read, never changed.
+
+    Args:
+        text: the module's source.
+
+    Returns:
+        Its syntax tree.
+
+    Raises:
+        SyntaxError: the text does not parse (a failure is not kept, so it is reported each time it is read).
+    """
+    return ast.parse(text)
+
+
+def nodes(tree: ast.AST) -> list[ast.AST]:
+    """Every node of a tree, in the order of ast.walk, listed once and kept on the tree for the nets that follow.
+
+    Args:
+        tree: a syntax tree (a module from parse, or any node).
+
+    Returns:
+        The list of its nodes; the same list each time it is asked for.
+    """
+    found = getattr(tree, "_all_nodes", None)
+    if found is None:
+        found = list(ast.walk(tree))
+        tree._all_nodes = found
+    return found
 
 
 def module_level(tree: ast.Module) -> Iterator[ast.AST]:

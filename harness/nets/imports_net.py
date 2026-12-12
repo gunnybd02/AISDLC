@@ -10,7 +10,7 @@ import ast
 import sys
 from pathlib import Path
 
-from harness.nets import files, module_level, read
+from harness.nets import files, module_level, nodes, parse, read
 
 ALLOWED = {
     "hooks": ("harness.hooks", "harness.utils"),
@@ -101,7 +101,7 @@ def check(claude_dir: Path) -> list[str]:
     out = []
     for rel, path in files(claude_dir, (".py",), ("harness", "harness/nets")):
         try:
-            tree = ast.parse(read(path))
+            tree = parse(read(path))
         except UnicodeDecodeError:
             continue  # size_net reports it
         except (SyntaxError, ValueError) as e:
@@ -115,7 +115,7 @@ def check(claude_dir: Path) -> list[str]:
                 if isinstance(node, (ast.Import, ast.ImportFrom)) and \
                         any(under(n, ("harness.nets",)) for n in targets(node, rel)):
                     out.append(f"imports: {rel}:{node.lineno} imports the nets at load time; import them inside a function")
-        for node in ast.walk(tree):
+        for node in nodes(tree):
             names = targets(node, rel) if isinstance(node, (ast.Import, ast.ImportFrom)) else []
             for name in names:
                 if name.split(".")[0] in INTERNAL and not under(name, ALLOWED.get(who, ())):

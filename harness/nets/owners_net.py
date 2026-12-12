@@ -12,7 +12,7 @@ import ast
 import re
 from pathlib import Path
 
-from harness.nets import files, read
+from harness.nets import files, nodes, parse, read
 
 SHORT = 120  # characters of ast.dump below which a body is too small to be a copy
 ACTIONS_DIR = "harness/mcp/actions"
@@ -67,7 +67,7 @@ def looked_up(tree: ast.Module) -> list[int]:
     Returns:
         The line numbers.
     """
-    return [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+    return [n.lineno for n in nodes(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
             and n.func.attr == "get" and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "ports"]
 
 
@@ -83,12 +83,12 @@ def check(claude_dir: Path) -> list[str]:
     trees = {}
     for rel, path in files(claude_dir, (".py",), ("harness",)):
         try:
-            trees[rel] = ast.parse(read(path))
+            trees[rel] = parse(read(path))
         except (SyntaxError, ValueError, UnicodeDecodeError):
             continue  # imports_net and size_net report it
     out, seen = [], {}
     for rel, tree in sorted(trees.items()):
-        for node in ast.walk(tree):
+        for node in nodes(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 key = body_key(node)
                 if not key:
@@ -103,7 +103,7 @@ def check(claude_dir: Path) -> list[str]:
                     for n in looked_up(tree)]
     known = actions(trees)
     for rel, tree in sorted(trees.items()):
-        for node in ast.walk(tree):
+        for node in nodes(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 for m in NAMED.finditer(node.value):
                     if f"{m.group(1)}.{m.group(2)}" not in known:

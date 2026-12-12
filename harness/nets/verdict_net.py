@@ -5,7 +5,7 @@ judges nothing. Making one, Verdict(...), or reading a constant stays the arbite
 import ast
 from pathlib import Path
 
-from harness.nets import python
+from harness.nets import nodes, python
 
 WORDS = ("allow", "ask", "refuse", "deny")
 NAMES = ("ALLOW", "ASK", "REFUSE", "Verdict")
@@ -15,7 +15,7 @@ OWNERS = ("harness/gear/decide/arbiter.py", "harness/utils/contracts.py")
 def hinted(tree: ast.AST) -> set[int]:
     """The ids of the nodes inside a type hint of the tree: a parameter's, a return's, an annotated name's."""
     roots = []
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if isinstance(node, ast.arg) and node.annotation is not None:
             roots.append(node.annotation)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.returns is not None:
@@ -47,7 +47,7 @@ def check(claude_dir: Path) -> list[str]:
         if rel in OWNERS:
             continue
         hints = hinted(tree)
-        for node in ast.walk(tree):
+        for node in nodes(tree):
             what = "" if id(node) in hints else judging(node)
             if what:
                 out.append(f"verdict: {rel}:{node.lineno} {what}; only gear/decide/arbiter.py judges")
