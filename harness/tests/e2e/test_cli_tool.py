@@ -16,6 +16,9 @@ from harness.tests.e2e.test_flow import Flow
 PLAN = {"plan": {"title": "Set X", "what": ["X becomes 2"], "files": ["a.py"], "tests": ["test_a.py"]}}
 
 
+TIER = "flow"
+
+
 class CliToolTest(unittest.TestCase):
     def setUp(self):
         self.claude_dir = copy_tree(self)

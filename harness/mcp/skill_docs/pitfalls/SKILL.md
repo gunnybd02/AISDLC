@@ -19,6 +19,7 @@ What you see, why, and what to do. Read it when a call is blocked, before a chan
 ## Verify takes long
 - The whole suite, run alone on 4 cores, takes about 2.5 minutes. Never run two at once (a shell verify and `verify_write.run`, or two shells): on 4 cores each takes far longer.
 - `verify_write.run(plan=...)` starts the run in a process of its own and answers that it runs. Call it again later, and change no file meanwhile: a change starts the run again. Wait with a background sleep, not with many calls.
+- Run only the tier you need: `python3 harness/tests/parallel.py --tier unit` for a lane; add `seam,flow` for the parent; CI runs all. The `guard` tier (nets) is for a change to a net or to `docs/architecture.md`. A module sets `TIER = "..."`, or takes the tier of its folder.
 - An answer over 8000 characters is cut: print only the lines that start with `FAIL:` or `ERROR:`.
 - `tests/e2e/test_outsource_live.py` calls an outside endpoint when `OPENROUTERKEY1` is set, and fails where the network is closed. That is the environment, not your change: run `anchor.py cli verify -- env -u OPENROUTERKEY1 python3 harness/tests/parallel.py` so those tests skip.
 

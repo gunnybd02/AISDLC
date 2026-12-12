@@ -15,6 +15,9 @@ from harness.tests.e2e import copy_tree, git_repo, run
 PLAN = {"plan": {"title": "Set X", "what": ["X becomes 2"], "files": ["a.py"], "tests": []}}
 
 
+TIER = "flow"
+
+
 def call(block, action, args):
     return json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
         "name": "run", "arguments": {"block": block, "action": action, "args": args}}}) + "\n"

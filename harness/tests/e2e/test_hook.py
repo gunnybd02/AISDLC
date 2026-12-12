@@ -22,6 +22,9 @@ FAKE = {
 }
 
 
+TIER = "flow"
+
+
 def hook(root, payload):
     return run(entry_of(root, "hook"), json.dumps(payload))
 

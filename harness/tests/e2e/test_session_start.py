@@ -16,6 +16,9 @@ from harness.utils.secret import vault
 CODE = Path(__file__).resolve().parents[3]
 
 
+TIER = "flow"
+
+
 class SessionStartKeysTest(unittest.TestCase):
     def setUp(self):
         self.home = tree(self, {})
