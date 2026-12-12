@@ -302,8 +302,17 @@ class OwnersNetTest(unittest.TestCase):
     def test_a_next_step_that_names_no_action_is_reported(self):
         files = {"harness/mcp/actions/plan.py": 'ACTIONS = [("plan.plan_show", "Show")]\n',
                  "harness/utils/x.py": 'HINT = "then run(\'plan\', \'plan_show\') or run(\'orchestra\', \'nope\', {name})"\n'}
-        self.assertEqual(owners_net.check(tree(self, files)),
-                         ["owners: harness/utils/x.py:1 tells the model run('orchestra', 'nope'), which is no action"])
+        found = owners_net.check(tree(self, files))
+        self.assertIn("owners: harness/utils/x.py:1 tells the model run('orchestra', 'nope'), which is no action", found)
+
+    def test_s9_old_text_a_call_in_the_older_form_is_reported_even_for_an_action_that_exists(self):
+        """s9.old-text: a text that writes run('plan', 'plan_show') is reported as the older form, naming the call to write
+        instead; a text in the code form is not."""
+        files = {"harness/mcp/actions/plan.py": 'ACTIONS = [("plan.plan_show", "Show")]\n',
+                 "harness/utils/x.py": 'OLD = "then run(\'plan\', \'plan_show\')"\nNEW = "then plan_read.plan_show()"\n'}
+        self.assertEqual(owners_net.check(tree(self, files)), [
+            "owners: harness/utils/x.py:1 tells the model run('plan', 'plan_show') in the older form; "
+            "write plan_write.plan_show(...) or plan_read.plan_show(...)"])
 
     def test_s1_hint_check_a_next_step_in_the_code_form_that_names_no_action_is_reported(self):
         """s1.hint-check: a text that names group.function( for a function that is not there is reported, and one that is

@@ -71,8 +71,8 @@ def stale(ticket: Optional[Ticket], name: str) -> str:
     issue = (((ticket or {}).get(ISSUES) or {}).get("children") or {}).get(name)
     if card is None or not issue or issue.get("card") == digest(card):  # no issue: the plan has no tickets to update
         return ""
-    return (f"the card of {name} changed in the approved revision and its issue is not updated yet: run('orchestra', "
-            "'tickets', {}) first (it updates the issue and the ticket row), then send the order again")
+    return (f"the card of {name} changed in the approved revision and its issue is not updated yet: "
+            "orchestra_write.tickets() first (it updates the issue and the ticket row), then send the order again")
 
 
 def payload(ticket: Optional[Ticket], name: str) -> str:
