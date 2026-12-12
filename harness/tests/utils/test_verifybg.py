@@ -96,11 +96,11 @@ class BackgroundTest(unittest.TestCase):
         """s1.verify.bg-result: while the run lasts the call answers running; once it ended, the next call answers
         passed or failed from the receipt the run kept, with no new run; red gives the log's last lines."""
         calls: list = []
-        self.assertIn("runs", self.ask(starter(1.0, calls=calls), wait=0.1))
-        self.assertIn("runs", self.ask(starter(1.0, calls=calls), wait=0.1))
+        self.assertIn("runs", self.ask(starter(3.0, calls=calls), wait=0.1))
+        self.assertIn("runs", self.ask(starter(3.0, calls=calls), wait=0.1))
         self.assertEqual(len(calls), 1)  # the second call found the run going and started none
         finish()
-        self.assertEqual(self.ask(starter(1.0, calls=calls), wait=0.1), "verify passed for plan pd-1.")
+        self.assertEqual(self.ask(starter(3.0, calls=calls), wait=0.1), "verify passed for plan pd-1.")
         self.assertEqual(len(calls), 1)
         red = FakePort(tree(self, {}))
         verifybg.answer(red, "pd-1", "s1", wait=0.1, starter=starter(0.2, ok=False), files_of=lambda plan: dict(FILES))
