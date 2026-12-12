@@ -10,7 +10,7 @@ folder, which the shell, Read, Grep and Glob never open. You use a key by projec
 **Nothing loads by itself.** A session starts with no key loaded; when its project has none, the session's start note
 gives the calls that load `<project>/.env`. Load a project's keys only when the user asks for them.
 
-**Keys in every command (the user's choice, 2026-11-24, plan 105).** Each load rewrites `state/secrets/env.sh` (mode
+**Keys in every command (the user's choice, 2026-11-24).** Each load rewrites `state/secrets/env.sh` (mode
 600): `export KEY='value'` for every key of every loaded project, no `# use` line needed. Each session's start adds one
 line to Claude Code's `CLAUDE_ENV_FILE` that sources it, so every later Bash command has the keys, as on the user's own
 computer (from the next session start after the harness got it). `GH_TOKEN` and `GITHUB_TOKEN` go in only when
@@ -22,7 +22,7 @@ a Bash command's output is not masked.
 GitHub connection: `gh api user` answers the same with the loaded `GH_TOKEN`, a fake token or none, and
 `gh auth status` says "invalid" for any of them. So in the cloud the loaded `GH_TOKEN` is in every Bash command but
 GitHub never sees it; `gh` works through the connection. The gh check above cannot tell a bad token there; a token's
-own validity shows only on the user's computer. The load says so (plan 107): when `gh api user` also accepts a made-up
+own validity shows only on the user's computer. The load says so: when `gh api user` also accepts a made-up
 token (one call per load, only when a GitHub key is loaded), each GitHub key still goes into env.sh, and the answer
 says "`<KEY>` of project `<project>` could not be checked here".
 

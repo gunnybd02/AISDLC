@@ -66,7 +66,7 @@ map for the tests.
 1. Stand in the repository the work is in: the plan's root is the folder the call is made from, and every path of
    the plan is relative to it (no `..`, nothing in `.git`). You make no branch: when the form approves a plan on a
    protected branch (main) or a detached HEAD, the harness makes its branch `plan/p<N>-<6 hex of its desk id>` at
-   HEAD, keeping any change not committed yet; step_done commits there and `git.push` pushes it (plan 192).
+   HEAD, keeping any change not committed yet; step_done commits there and `git.push` pushes it.
 2. Pick the tier. Light, for a small change: `title`, `what`, `files`, and `tests` when there are any.
    ```json
    {"title": "Fix the date parser", "what": ["A date without a year reads as this year"],
@@ -106,7 +106,7 @@ map for the tests.
 `plan_write.plan_drop()` stops one that still waits. A new plan approved while another is open closes the old
 one as superseded: to change work in hand, revise.
 
-**Parts as subagent lanes in this session** (`orchestra: {"mode": "own", "atOnce": N}`, plan 195): the skill
+**Parts as subagent lanes in this session** (`orchestra: {"mode": "own", "atOnce": N}`): the skill
 `lanes` (`code(skill="lanes")`). A lane that takes its card follows its brief, not this skill.
 
 **Parts for child sessions**: the whole procedure is the skill `orchestrate` (`code(skill="orchestrate")`). In
@@ -122,7 +122,7 @@ runs no other plan opens in the session; revise it instead. When a child says "h
 `orchestra_write.check(name=...)` (the project's CI not red, or no CI; then, on its pull request merged with the
 newest main, every AC needs a green test the child named for it; each AC's tests are kept in your ledger and every
 older test it changed is named), then `accept` (it merges the child into main itself) or `reject` with why (3
-rounds). A card that names `acTests` (the old way: tests you wrote and locked) is refused since plan 140. A question:
+rounds). A card that names `acTests` (the old way: tests you wrote and locked) is refused. A question:
 `answer`. Both post a comment on its draft and give the signed order (fix or answer) for the child's running session: send it with `send_message` as given. When every child
 is merged or forgotten: `orchestra_write.close()` closes the plan once each child's ledger copy is in the store.
 CI is the project's own: the harness never adds a CI file by itself (a plan may write one as normal work).
@@ -130,7 +130,7 @@ CI is the project's own: the harness never adds a CI file by itself (a plan may 
 **A child session** (its first prompt is a brief: `You are child session ...`): nobody is at its keyboard.
 `orchestra_write.take()` first. When the brief names your draft pull request, take's first answer is only the
 call that watches it (`subscribe_pr_activity`): make it, then run take again; the harness holds you until its hook
-saw that watch, so the orchestrator's orders and your CI results wake you (plan 106). When the brief names an issue and a ticket file, take registers you before any
+saw that watch, so the orchestrator's orders and your CI results wake you. When the brief names an issue and a ticket file, take registers you before any
 work: it gives two Drive calls (find the ticket file, download it once); the harness checks the file and the issue
 against the brief and keeps no copy; run take again. Registered, the harness posts your registration as a comment on your issue (no file,
 no commit); your card plan opens on your branch, cut from main by the orchestrator. Write your own tests: you may
@@ -156,7 +156,7 @@ check out is ignored. Never AskUserQuestion, a plan of its own, a merge or a clo
 2. Write the step's tests: each behaviour of the step needs its test file to exist.
 3. Verify: `verify_write.run(plan="<pd-id>")`, or `python3 <core>/anchor.py cli verify` (another command:
    add `-- <command>`; a longer run: `--timeout <seconds>`). It runs the tests in the plan's root and keeps a receipt
-   of each file as the tests saw it. Through MCP the run is a process of its own (plan 253): a suite longer than
+   of each file as the tests saw it. Through MCP the run is a process of its own: a suite longer than
    15 seconds answers that it runs; call it again about a minute later, changing no file meanwhile, until it says
    passed or failed (a change starts it again). The CLI waits for the end.
    Run tests only this way, never `python3 -m unittest` or `npm test` by hand: the harness cannot read those, and
@@ -165,7 +165,7 @@ check out is ignored. Never AskUserQuestion, a plan of its own, a merge or a clo
 5. Green: `plan_write.step_done(message="<the commit message>")`. The harness checks what the step owes and
    commits its changed files; the next step opens. Write the message as the author of the change: no AI co-author,
    footer or tool name, no robot emoji. Then it pushes the plan's branch to origin and the turn's end backs the
-   ledger up at once (plan 226), so another session can take the plan over; a failed push is said, the step stays done.
+   ledger up at once, so another session can take the plan over; a failed push is said, the step stays done.
 6. A step that will not be done: `plan_write.step_skip(why="<one line>")`, with changed plan files put back.
 7. When an answer ends with a `Store:` line, or the end of a turn is held for the store (`store.unsaved`), the
    ledger's copy is due: `code(skill="store")`.
@@ -239,20 +239,20 @@ the working folder and answers the totals and the calls that publish it: with a 
 `publish_files` of `index.html` only (the slug is an argument, never kept in a file); with none, `publish_files` for a
 new artifact. The page loads the artifact's own `assets/gate.js`, its password gate, which a republish keeps. From a
 folder with no repository, name it: `{"repo": "owner/name"}` (else GitHub is not read).
-A child's cost comes first from the platform's record of its whole session (plan 120), which the hook keeps from the
+A child's cost comes first from the platform's record of its whole session, which the hook keeps from the
 answer of `archive_session` or `get_session`: its USD on the page is the platform's own figure. For an archived child
 with no record, call `get_session` with its session id once. Next comes the `Usage:` line of its last handback, which
 stops at the handback; for an older child, give its copy's totals once with `{"copies": {"97/copyfill": {...}}}`
-(plan and name: names repeat across plans). Prices are the published list prices (plan 120): a cache write of 1 hour
+(plan and name: names repeat across plans). Prices are the published list prices: a cache write of 1 hour
 costs 2 times the input price, of 5 minutes 1.25 times, and a Haiku 5.5 message whose prompt is over 100K tokens is
 priced on its long card.
-A project report (history, tool calls, the store; plan 229) is the skill `fullreport` (`code(skill="fullreport")`):
+A project report (history, tool calls, the store) is the skill `fullreport` (`code(skill="fullreport")`):
 `report_write.load()` until every store copy is in the memory, then `report_write.analyze()`; no script.
 
-## Load an old session (resume, plans 212 and 214)
+## Load an old session (resume)
 Only when the user asks to load, resume or continue an old session. When they name it (its app title, the name its row
 has in the sessions index `sessions.csv`; a child is `<title>_child<k>`): `sessions_read.resume(name="<its name>")`, never the platform's session list and never a search of the whole store. Then make only the Drive
-calls the harness names (plan 220): its answer names the first, and each next one comes with the Drive answer itself, as
+calls the harness names: its answer names the first, and each next one comes with the Drive answer itself, as
 a note after a search or in the download's own answer (the index search and download, that session's folder searched
 newest first, the download of its newest copy; the hook reads the index and joins the copy). The copy's download
 answers with the brief, down to its line `End of the brief`: one resume call and four Drive calls at most. Call resume
@@ -265,7 +265,7 @@ in the store yet (the backup's pace, `code(skill="store")`).
 `{"sid": "<session id>"}` reads a session the ledger or the memory holds; `{"sid", "turn": n}` gives one turn whole.
 When the user gives a rule for all later work, keep it in their words: `sessions_write.rule(text="...")`
 (`{"drop": "<id>"}` ends one).
-**Takeover** (plan 226): when the brief shows an open plan and the user asks to carry it on here,
+**Takeover**: when the brief shows an open plan and the user asks to carry it on here,
 `plan_write.takeover(sid="<its session id>")` checks it and presents it under its own desk id; ask its form
 exactly as given. The user's Approve moves the plan here (its number, branch and finished steps; the clone goes on its
 branch at origin's head), and the answer gives the old session's `archive_session` call: make it. A refusal says why

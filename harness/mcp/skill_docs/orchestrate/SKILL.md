@@ -59,14 +59,14 @@ Each child costs a whole cloud session. Four children at most, three running at 
      shows it on every child line (`model: haiku`), so the user's Approve is the consent for it: the child opens on
      it with no second form. Another type is refused with the list. Pick the cheapest model that can do the card.
    - `gate: true` on a card that touches a gate (a hook, a net, the shell or write guards, the orchestra's check or
-     accept, the order key, a price; plan 133): form 1 says it on the child's line, and the shell autopilot checks
+     accept, the order key, a price): form 1 says it on the child's line, and the shell autopilot checks
      that child but never accepts it; you read its code, then accept. Any value but true or false is refused.
-   - What a card's `change` may name (plan 157): harness code (`harness/...`) and any project file freely; under
+   - What a card's `change` may name: harness code (`harness/...`) and any project file freely; under
      `.claude/` only `.claude/docs/`, and then the card must be `gate: true`, so you read it before you accept.
      Any other `.claude/` path, and `CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json`, `AGENTS.md` and `anchor.py`, stay the
      user's word: `plan_present` refuses them with why. `read` and `tests` paths are not narrowed.
    - Write no tests yourself: the child writes them (the user's choice, 2026-11-24). A card that names `acTests` (the
-     old way: tests you wrote and locked) is refused since plan 140. With a test command per file, write `{test}` in
+     old way: tests you wrote and locked) is refused. With a test command per file, write `{test}` in
      the repo's `verify` (`["{python}", "{test}"]`): the check then runs each AC's tests alone.
    - Each AC names a visible case (an input and its result); "it works" is refused. The check judges an AC only by a
      green test the child named for it, so make each AC exact enough that its test cannot miss the point.
@@ -102,7 +102,7 @@ Spawn first cuts the child's branch from the unit's base with one start commit (
 file), and opens its draft pull request into the base, once.
 You do not watch it: the child's take answers the watch call of its own draft, alone, and holds the child until its
 hook saw that watch, so the reviews on it wake the child. The brief names your control pull request, and the child's
-record keeps it, so its question and handback post their review there (plan 106). Make the `create_session` call and wait for its answer: the hook records the child as running with the session id that answer gives, and the card's
+record keeps it, so its question and handback post their review there. Make the `create_session` call and wait for its answer: the hook records the child as running with the session id that answer gives, and the card's
 model (`crew.autostart`, only for a call filled from a spawn's kept call). You type no session id and make no
 `started` call; `orchestra_write.started(name=..., sid=...)` is the fallback for a session opened by hand (the same
 id says it is recorded already; another id is refused). After the first child, set the one check-in the hook's note
@@ -114,12 +114,12 @@ Do not poll. A child cannot message you (auto mode refuses it). It pushes, and i
 handback as a comment on its draft pull request, then one short review on your control pull request
 (`<kind> of <name> at <sha12>`): that review wakes you at once (a review wakes a watching session; a plain comment does
 not). While a handback waits for CI, the doorbell gives a 3-minute check-in (its CI result wakes the child, not you).
-A child with no CI and no handback yet gets no check-in: its handback's review wakes you (plan 108).
+A child with no CI and no handback yet gets no check-in: its handback's review wakes you.
 Then ring the doorbell: the harness reads each child's pull request on GitHub itself (every check run
 and status of the project's CI, new comments, the head), records them, and names the next step. A check runs the
 child's tests, past the MCP door's 60 seconds, so through MCP (`orchestra_write.doorbell()`) it only reads and
-names its shell command (plan 119); that command, `python3 <core>/anchor.py cli tool run orchestra doorbell
-'{"shell": true}'`, also checks and accepts. Since plan 120 the wake-up line and the check-ins name it themselves:
+names its shell command; that command, `python3 <core>/anchor.py cli tool run orchestra doorbell
+'{"shell": true}'`, also checks and accepts. The wake-up line and the check-ins name it themselves:
 
 | The doorbell says | Do |
 |---|---|
@@ -133,7 +133,7 @@ names its shell command (plan 119); that command, `python3 <core>/anchor.py cli 
 call: a green check is accepted (merged), a check that is not green is sent back with the check's own lines, red CI is
 sent back with the failed checks. Its lines start `Autopilot:`. The harness posts each order (fix, answer, stop)
 itself, as a review on the child's draft (`orders.give`): the child watches its draft, so the review wakes it, and its
-harness checks the order's mac, round and your session named in it. Since plan 136 a child holds no key that signs:
+harness checks the order's mac, round and your session named in it. A child holds no key that signs:
 its brief holds only the end of a one-way sha256 chain (`anchor`, and `from`, the last round sent before it); each
 order carries its round's link (` | key <64 hex>`) and is signed with it (`utils/orchestra/chain.py`, 64 rounds), so
 a child can check an order but cannot make the next one. A child spawned before keeps its key. You send nothing. Only when that post fails (or
@@ -141,28 +141,28 @@ with an older child that does not watch its draft) the answer gives the `send_me
 question stays yours to `answer`. A check that cannot go yet, or a send-back the rounds refuse, is said: ring again
 soon, or ask the user. A child whose card touches a gate (the shell guard, the order key, a hook, a price): ring through
 MCP (it only reads), run its `check` alone, read its changed code, then `accept` or `reject`: the autopilot would merge
-a green check unread (plans 116 and 119 sent such children back for holes their tests did not show). A card with
-`gate: true` (plan 133) is safe from that: the shell autopilot checks it and stops with "touches a gate: read its code,
+a green check unread (such children were sent back for holes their tests did not show). A card with
+`gate: true` is safe from that: the shell autopilot checks it and stops with "touches a gate: read its code,
 then accept"; a red check is still sent back.
 
-**A revision reaches started children** (plan 116, from the release after it). After the user approves a revision
+**A revision reaches started children**. After the user approves a revision
 that changes a started child's card, run `orchestra_write.tickets()`: it updates that child's issue and ticket
 row. Then an answer or fix order to the running child carries the new card, signed with the order, and the child's
 harness opens its card plan again for it; a child spawned again registers against the updated issue. An order is
-checked by its mac and its round. Since plan 119 its words travel encoded in its signed line (any character is safe)
+checked by its mac and its round. Its words travel encoded in its signed line (any character is safe)
 and a child takes any round above the last one it took, so a refused or skipped order no longer blocks the next; an
 old or repeated round is still refused. A child started on an older release still wants the very next round and its
-words plain: write those with no angle brackets or braces (plan 116: such an order failed its mac).
-Plan 136 found two bugs that kept a revision from a started child; plan 138 fixed both. `cardsync.changed` no
+words plain: write those with no angle brackets or braces (such an order failed its mac).
+Two bugs that kept a revision from a started child are fixed. `cardsync.changed` no
 longer leaves out a child marked `fresh` (reject and answer mark it before the order is made), so the order carries
-the card (seen live in plan 138). After a revision, tickets uploads the ticket files into the plan's number folder
+the card. After a revision, tickets uploads the ticket files into the plan's number folder
 (`P<number>-...`, `tickets.numbered`), where a child spawned again looks; its take searches the newest `ticket.csv`
 (`orderBy: modifiedTime desc`, an argument of `search_files`), and a download that is not its brief's is only named
 in "Register first" (a soft note: it never refuses). Only the uploads made before that merge went to `P<id>-...`.
-**A question keeps the child's work** (plan 116): a child's question commits its changed card files and its test
+**A question keeps the child's work**: a child's question commits its changed card files and its test
 files in its signal commit, so a new session of the child continues from its branch; any other changed file is named.
 When nothing changes after it, the child's bare `step_done` adopts that commit once a green verify saw its files
-(plan 203), so the step is done with its ACs active; `step_skip` would leave them skipped and the check uncovered.
+, so the step is done with its ACs active; `step_skip` would leave them skipped and the check uncovered.
 
 A repository with no CI skips the CI phase: each step's full verify in the session is then the check, and the check
 reruns each AC's tests. The harness's own repository has CI: a child's pull request waits for its green run. When only the user can decide, ask the user
@@ -183,10 +183,10 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    are kept in your ledger (`pl_notes` of kind `proof.test`, the ticket's `proof`); every older test file the child
    changed is named; the unit's command runs (a `{test}` command runs each AC's tests apart, and the older changed
    tests too). Green only when every AC has a green test; an AC with none is named. **The card is the limit**
-   (plan 120): every file the branch's own commits added, changed or deleted since its fork from the newest base is
+  : every file the branch's own commits added, changed or deleted since its fork from the newest base is
    compared with the card: a file outside its `change` list that is not a test file of its unit is named
    `outside its card: <path>` and the check is red. Its code is judged against the card the user approved, not
-   against an order (a child spawned before plan 136 holds the key that signs its orders). A child whose card misses
+   against an order (an older child holds the key that signs its orders). A child whose card misses
    a file asks a question; a revision then adds the file. **What the change reaches**: the files the branch's own
    commits added or changed give the tests they reach (imports, test names, the fast map:
    `utils/context/layers.check_impact`); those run with the AC tests, and a red one makes the check red. The last
@@ -200,12 +200,12 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    at exactly the commit the check tested (a head that moved since, or a pull request into another base, is refused:
    check again, and no stop order goes). The user's approval of the plan covers this merge; it runs in harness code,
    and the merge gate still asks the user for any other merge. Once those checks pass it posts the signed stop order as
-   a review on the child's draft **before it merges** (plan 108): the merge closes the draft, and GitHub then ends the
-   child's watch, so a stop posted after the merge never arrived (plan 107). The child uploads its ledger copy and
+   a review on the child's draft **before it merges**: the merge closes the draft, and GitHub then ends the
+   child's watch, so a stop posted after the merge never arrived. The child uploads its ledger copy and
    ends; a failed post gives the `send_message` call instead, and the merge goes on; a merge GitHub refuses after the
    stop says the child was told to stop. Its answer gives the `archive_session` call. GitHub's automatic delete of head branches (the
    user turns it on once in the repository's settings) removes the child's branch. After the merge it closes the
-   child's issue as completed (plan 179); a refusal is one line of its answer. **The map follows the merge**: with a
+   child's issue as completed; a refusal is one line of its answer. **The map follows the merge**: with a
    context folder that maps the unit's repository (accept's `path`, else `HARNESS_CONTEXT`; the autopilot uses the
    setting), accept then syncs the map at the merge commit and drafts the child's ACs as
    `<ac> [from p<plan>.<name>.ac<n>]` into the features its tests import, with a `checkpoints.csv` row. A sync error is
@@ -215,7 +215,7 @@ The doorbell runs these by itself; call them by hand only when it says so or the
    merge of the base is refused): give such docs to a gate child, or write them in a small plan after the close.
 4. A child that will not come back: `orchestra_write.forget(name=..., why=...)`: it closes nothing at once (it may
    be spawned again on its issue and draft); the plan's close closes them as not planned. It posts the child's signed
-   stop order as a review on its draft, as accept does (plan 185; a failed post gives the `send_message` call): the
+   stop order as a review on its draft, as accept does (a failed post gives the `send_message` call): the
    child uploads its stop copy and ends, and the close waits for that copy. A session the user wants back: `orchestra_write.release(name=..., why=...)`: its issue and draft are the user's.
    `orchestra_read.read(name=...)` shows a receipt.
 
@@ -224,23 +224,23 @@ The hook closes the plan by itself when it sees the last child's copy in a Drive
 forgotten: its note starts `Autopilot: Plan ... is delivered` and gives your plan-close copy's upload call and each
 archive call. Else, when every child is merged or forgotten: `orchestra_write.close()`. When no child was
 merged and no step of your own was done, close says the plan `is closed with nothing delivered` and keeps it as
-abandoned (plan 171): tell the user so; then it also closes the control pull request (plan 179).
+abandoned: tell the user so; then it also closes the control pull request.
 After a stop order the close waits for the child's stop copy (`child-stop-...`): "its stop copy is not in the store
-yet" means search again a little later; ten minutes after the stop its handback copy is enough (plan 179).
-Old harness issues and drafts of plans before plan 179: `orchestra_write.tidy(repos=["owner/name"])` from the
+yet" means search again a little later; ten minutes after the stop its handback copy is enough.
+Old harness issues and drafts of older plans: `orchestra_write.tidy(repos=["owner/name"])` from the
 shell door (many GitHub reads); it answers one form of groups; ask it exactly as given, then tidy again, once: it
 closes exactly the ticked groups. A plan open here and a draft touched in the last day are left alone.
 - Your own files: on your control branch `plan/p<plan>` (fetch it, then `switch -c plan/p<plan> FETCH_HEAD`), commit
   them as the branch is, with no merge of the base (the commit gate refuses `git merge`): a bare `step_done` commits
-  there, its empty start commit on the plan's base counting as where the branch may stand (plan 109; before it,
+  there, its empty start commit on the plan's base counting as where the branch may stand (before it,
   `git_write.commit(files=..., message=...)` came first and `step_done` adopted the commit). Push it, and once CI is
   green on your control pull request, or at once with no CI, merge it with `plan_write.merge(pr=...)` (no form:
   the plan's Approve covers it; it waits a few seconds for GitHub to show the pushed head before it refuses). The plan stays open after that merge;
   then close again. (A plan opened before the control pull request uses a branch of its own and opens its pull
   request.) Merge it last, once every child is merged or forgotten: each handback review lands on it and wakes you only
-  while it is open, so `plan.merge` refuses it before (`merge-children-running`, plan 191).
+  while it is open, so `plan.merge` refuses it before (`merge-children-running`).
 - **The children's databases.** With a store folder set (`HARNESS_DRIVE_FOLDER`), the plan is done only when every
-  child that ended has its database in the store. Each child uploads its own at handback, as `child-...db.xz` (`.db.gz` before plan 134) in its
+  child that ended has its database in the store. Each child uploads its own at handback, as `child-...db.xz` (older copies: `.db.gz`) in its
   own folder `<project>/P<plan>-<title>/<child>/` (beside its `ticket.csv`). When close says "Not synced yet": search
   the store folder with the Drive tool
   as it says; the harness reads Drive's answer itself; close again. A child with no copy: wait a little and search
@@ -248,7 +248,7 @@ closes exactly the ticked groups. A plan open here and a draft touched in the la
   form.
 - Then the plan is delivered: make the archive calls it gives, delete the check-in, and upload your plan-close copy
   (the harness made it in your working folder; the answer gives the exact call).
-- **A child's cost** (plan 120): the answer of `archive_session` (or of `get_session`) is the platform's record of the
+- **A child's cost**: the answer of `archive_session` (or of `get_session`) is the platform's record of the
   child's whole session; the hook keeps its tokens by type and its cost in your ledger, a newer record over an older
   one. `report.mr_cost` takes it before the `Usage:` line of the child's handback, which stops at the handback.
 
@@ -264,7 +264,7 @@ Accept gave each merged child's archive call. For a forgotten or released child:
 
 | Refused | Move |
 |---|---|
-| `acTests ... is the old way and is refused` (plan_present, plan 140) | drop `acTests`: the child writes its tests, one per AC |
+| `acTests ... is the old way and is refused` (plan_present) | drop `acTests`: the child writes its tests, one per AC |
 | `has no issue yet` (spawn) | `orchestra_write.tickets()` |
 | `is not in the store yet` (spawn) | make the Drive upload the tickets answer gave |
 | `is watched by another session or agent` (watch) | stop that watch, then watch it here again |

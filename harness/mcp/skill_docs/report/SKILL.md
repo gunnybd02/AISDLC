@@ -50,7 +50,7 @@ cost from the ledger and writes nothing there. A plan with no children is refuse
 The answer gives the totals (children, USD, working minutes) and the publish calls: `slug` and `into` work as for
 `mr_cost`, and the page goes up as `index.html` only.
 
-## A project report (plans 227, 229)
+## A project report
 The whole way, from loading the Drive store to the published page, is the skill `fullreport`
 (`code(skill="fullreport")`): `report_write.load()` until it says every copy is loaded, then
 `report_write.analyze()`, which writes the project page and answers the core results and the publish calls.

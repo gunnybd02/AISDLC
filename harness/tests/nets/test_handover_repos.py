@@ -90,7 +90,7 @@ class HandoverReposTest(unittest.TestCase):
                       "and makes the close wait for the stop copy.", section)
         docs = Path(__file__).resolve().parents[2] / "mcp" / "skill_docs"
         orchestrate = " ".join((docs / "orchestrate" / "SKILL.md").read_text(encoding="utf-8").split())
-        for part in ("closes the child's issue as completed (plan 179)", "it closes nothing at once",
+        for part in ("closes the child's issue as completed", "it closes nothing at once",
                      '"its stop copy is not in the store yet"', 'orchestra_write.tidy(repos=["owner/name"])'):
             self.assertIn(part, orchestrate)
         store = " ".join((docs / "store" / "SKILL.md").read_text(encoding="utf-8").split())
@@ -156,7 +156,7 @@ class HandoverReposTest(unittest.TestCase):
         skill = Path(__file__).resolve().parents[2] / "mcp" / "skill_docs" / "orchestrate" / "SKILL.md"
         orchestrate = " ".join(skill.read_text(encoding="utf-8").split())
         for part in ("it closes nothing at once", "It posts the child's signed stop order as a review on its draft, as "
-                     "accept does (plan 185", "the child uploads its stop copy and ends, and the close waits for that copy"):
+                     "accept does (a failed post", "the child uploads its stop copy and ends, and the close waits for that copy"):
             self.assertIn(part, orchestrate)
 
     def test_s1_docs_lookback_design_187(self):

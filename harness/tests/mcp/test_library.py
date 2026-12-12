@@ -124,7 +124,7 @@ class SkillsTest(unittest.TestCase):
         lib = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         for name in ("orchestrate", "work"):
             text = " ".join(lib.get(name).text.split())
-            self.assertIn("A card that names `acTests` (the old way: tests you wrote and locked) is refused since plan 140",
+            self.assertIn("A card that names `acTests` (the old way: tests you wrote and locked) is refused",
                           text, name)
             for gone in ("orchestra_write.lock(", "own copy", "Locked acceptance tests, when your card"):
                 self.assertNotIn(gone, text, name)
@@ -367,7 +367,7 @@ class ByReferenceDocsTest(unittest.TestCase):
                      '"97/copyfill"'):
             self.assertIn(part, work)
         orchestrate = " ".join(skills.get("orchestrate").text.split())
-        for part in ("its words travel encoded in its signed line", "any round above the last one it took",
+        for part in ("words travel encoded in its signed line", "any round above the last one it took",
                      "an old or repeated round is still refused"):
             self.assertIn(part, orchestrate)
         store = " ".join(skills.get("store").text.split())

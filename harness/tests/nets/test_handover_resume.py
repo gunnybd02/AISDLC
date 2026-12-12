@@ -16,7 +16,7 @@ class HandoverResumeTest(unittest.TestCase):
         work = flat(skills / "work" / "SKILL.md")
         for part in ("sessions_read.resume()", 'sessions_write.rule(text="...")',
                      "Only when the user asks to load, resume or continue an old session",
-                     "**Takeover** (plan 226): when the brief shows an open plan"):
+                     "**Takeover**: when the brief shows an open plan"):
             with self.subTest(part=part):
                 self.assertIn(part, work)
         store = flat(skills / "store" / "SKILL.md")
@@ -54,7 +54,7 @@ class HandoverResumeTest(unittest.TestCase):
             with self.subTest(part=part):
                 self.assertIn(part, work)
         store = flat(skills / "store" / "SKILL.md")
-        for part in ("## The sessions index (sessions.csv, plan 214)", "children are `<title>_child1..N`",
+        for part in ("## The sessions index (sessions.csv)", "children are `<title>_child1..N`",
                      "each change adds a new `sessions.csv`; the newest counts", "session_<id>/",
                      "the harness's clone in `~/.harness` is `AISDLC`"):
             with self.subTest(part=part):
@@ -84,7 +84,7 @@ class HandoverResumeTest(unittest.TestCase):
         """s3.docs.folder-fix (plan 216): the handover has this plan's row; the store skill says the oldest same-name
         folder counts."""
         store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
-        self.assertIn("the oldest counts (plan 216)", store)
+        self.assertIn("the oldest counts", store)
         text = read_handover()
         row = text[text.index("| #399 | Plan 216"):].split("\n")[0]
         for part in ("Drive's `title =` matches words", "keeps, of same-name folders, the oldest (createdTime)",
@@ -98,7 +98,7 @@ class HandoverResumeTest(unittest.TestCase):
         """s2.docs.sorted-find (plan 217): the handover has this plan's row; the store skill says the folder search is
         sorted oldest first."""
         store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
-        self.assertIn("the folder search is sorted oldest first (`modifiedTime asc`, plan 217)", store)
+        self.assertIn("the folder search is sorted oldest first (`modifiedTime asc`)", store)
         text = read_handover()
         row = text[text.index("| #400 | Plan 217"):].split("\n")[0]
         for part in ("at most 5 results a page", "sorted `modifiedTime asc` shows only folders of exactly that name",
@@ -124,7 +124,7 @@ class HandoverResumeTest(unittest.TestCase):
         """s4.docs.backup-mode (plan 219): the store skill names the pace setting, store_every and the harness's own
         upload; the map names the mode; the handover has this plan's row."""
         store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
-        for part in ("## The backup mode (plan 219)", "`HARNESS_STORE_EVERY` in the environment",
+        for part in ("## The backup mode", "`HARNESS_STORE_EVERY` in the environment",
                      "`ledger_write.store_every(turns=5)` for this machine, from now",
                      "`HARNESS_STORE_UPLOAD_URL` and `HARNESS_STORE_UPLOAD_KEY` in the environment",
                      "the model uploads only when that is not set up or fails",
@@ -146,14 +146,14 @@ class HandoverResumeTest(unittest.TestCase):
         store skill lists the upload races and the limits; the map names it; the handover has this plan's row."""
         skills = HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs"
         work = flat(skills / "work" / "SKILL.md")
-        for part in ("Then make only the Drive calls the harness names (plan 220)",
+        for part in ("Then make only the Drive calls the harness names",
                      "one resume call and four Drive calls at most",
                      "Call resume again only when no next call is named, or the brief's end line is missing",
                      "turns typed after it are not in the store yet"):
             with self.subTest(part=part):
                 self.assertIn(part, work)
         store = flat(skills / "store" / "SKILL.md")
-        for part in ("## When two sessions upload at once (plan 220)",
+        for part in ("## When two sessions upload at once",
                      "each session looks once at the newest index 2 minutes after its own write and adds its rows again",
                      "the other never writes it again, so they do not write in turns",
                      "the join takes a copy once, by its hash",
@@ -177,10 +177,10 @@ class HandoverResumeTest(unittest.TestCase):
         """s2.docs.fresh-copy (plan 221): the store skill says the pace counts from the session's own copy and a plan's
         close is followed by one session copy; the handover has this plan's row."""
         store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
-        for part in ("The pace counts from the newest copy in the session's own folder (plan 221)",
+        for part in ("The pace counts from the newest copy in the session's own folder",
                      "After a plan's close copy the next turn's end asks one session copy at once",
                      "one more upload per finished plan",
-                     "a plan's close is followed by a session copy, plan 221"):
+                     "a plan's close is followed by a session copy"):
             with self.subTest(part=part):
                 self.assertIn(part, store)
         text = read_handover()
@@ -196,7 +196,7 @@ class HandoverResumeTest(unittest.TestCase):
         """s2.docs.upload-script (plan 222): the store skill gives the script's setup steps and where its URL and word
         go; the handover has this plan's row."""
         store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
-        for part in ("## Set up the harness's own upload (plans 222, 223)", "`harness/ggdrive/loader.gs`",
+        for part in ("## Set up the harness's own upload", "`harness/ggdrive/loader.gs`",
                      "`STORE_FOLDER` = the store folder's id", "Execute as Me, Who has access Anyone",
                      "In the environment's settings, never in the chat: `HARNESS_STORE_UPLOAD_URL`",
                      "`script.google.com` and `script.googleusercontent.com`",
@@ -238,7 +238,7 @@ class HandoverResumeTest(unittest.TestCase):
         """s2.docs.two-ways (plan 225): the store skill gives both ways to set up the script and says to tick Select
         all; the handover has this plan's row."""
         store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
-        for part in ("Two ways (plan 225)", "| `upload.gs` itself | not needed | full Drive | pasted again, a new version |",
+        for part in ("Two ways", "| `upload.gs` itself | not needed | full Drive | pasted again, a new version |",
                      "| `loader.gs` | read from main, the owner's merges only | full Drive and the external service | "
                      "arrives by itself |", "tick Select all", "read-only Drive fails every upload"):
             with self.subTest(part=part):
