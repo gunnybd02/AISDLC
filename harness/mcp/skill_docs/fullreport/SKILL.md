@@ -3,7 +3,7 @@ name: fullreport
 description: Make a full project report in four steps, load every Drive store backup into the memory with report load, then report analyze writes the project page and answers the core results, publish the page as an artifact, tell the user; history of PRs, features, files per feature, hotspots, tool calls per session and day, refused and asked calls, the store.
 ---
 # Full report
-A project report is four steps, and the harness names every call of them (plan 229). Write no script of your own, parse
+A project report is four steps, and the harness names every call of them. Write no script of your own, parse
 nothing by hand, keep no scratch file: the numbers come from `report analyze`, the page from its template.
 
 ## 1. Load the store
@@ -51,7 +51,7 @@ Make the publish calls as the answer gives them, the page as `index.html` only.
   `publish_files` to it. The artifact keeps its own `assets/gate.js`, its password gate.
 - With none: a new artifact. It has no password gate until its own `assets/gate.js` is added.
 - When the session has no artifacts tool of those names, publish the written `project.html` with the Artifact tool
-  (plan 230). Read the page first. Keep the password gate by copying it server side from an artifact that has one
+ . Read the page first. Keep the password gate by copying it server side from an artifact that has one
   (an earlier report, or the MR cost page; find it with the Artifact tool's list, and read its `assets/gate.js` before
   you copy it): `files: {"assets/gate.js": {"artifact": "<its URL>", "path": "assets/gate.js"}}`. To update the same
   report later, publish the same file path again. Never keep an artifact's URL in a file.

@@ -209,7 +209,7 @@ class HandoverPlansTest(unittest.TestCase):
         for part in ("Done in plan 138, the user's word (2026-11-27)", "Seen in plan 138: the order chain's first orders"):
             self.assertIn(part, section)
         skill = (HANDOVER.parents[2] / "harness" / "mcp" / "skill_docs" / "orchestrate" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("plan 138 fixed both", skill)
+        self.assertIn("Two bugs that kept a revision from a started child are fixed", skill)
         self.assertNotIn("not fixed yet", skill)
 
     def test_s2_docs_handover_plan_140_records_step_1_of_the_locked_test_removal(self):

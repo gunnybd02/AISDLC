@@ -3,7 +3,7 @@ name: lanes
 description: Subagent lanes (orchestra own) - each card of an orchestra run as an Agent subagent in its own clone, lanes at once, the lane brief, take with a lane, test_add, check and accept each lane, SendMessage orders. For the orchestrator and for each lane.
 ---
 # Lanes (orchestra own)
-A plan's cards can run two ways, and the plan says which (plan 195):
+A plan's cards can run two ways, and the plan says which:
 
 | Mode | Each card is | Start one with |
 |---|---|---|
@@ -43,7 +43,7 @@ No issues, ticket files, control pull request or store copies are needed for lan
 | take its card: the hook binds this subagent to the lane | `orchestra_write.take(lane="<name>")` in a script of `mcp__harness__code` |
 | write the tests of each AC, then the code, in its own clone only | Write/Edit, full paths |
 | register each AC's test | `plan_write.test_add(file=..., behavior=..., what=...)` |
-| verify until green: the only way it runs tests, never by hand. A long suite runs in a process of its own (plan 253): the call answers at once that it runs; call it again about a minute later, changing no file meanwhile, until it says passed or failed | `verify_write.run(plan="<card plan id>")` |
+| verify until green: the only way it runs tests, never by hand. A long suite runs in a process of its own: the call answers at once that it runs; call it again about a minute later, changing no file meanwhile, until it says passed or failed | `verify_write.run(plan="<card plan id>")` |
 | delete a file it made outside its card (a refusal names it) | `plan_write.undo(files=[...])` |
 | commit | `plan_write.step_done(message=...)` |
 | push its branch | `orchestra_write.push()` |
@@ -67,8 +67,8 @@ When a lane's report comes back:
 - A lane that will not finish: `orchestra_write.forget(name=..., why=...)`, then `TaskStop` its task if it still
   runs. Its card is not built: the close ends its card plan abandoned, removes its clone and closes its draft (plan
   207). A forgotten lane is not started again in the same plan (its key stays bound to its first subagent). A
-  card that never started can be forgotten too (plan 253): nothing is stopped, and the close goes on without it.
-  A later plan of this session may use a card name again (plan 255): its lane opens afresh, with a fresh ticket,
+  card that never started can be forgotten too: nothing is stopped, and the close goes on without it.
+  A later plan of this session may use a card name again: its lane opens afresh, with a fresh ticket,
   and only the subagent launched for it takes it.
 - `orchestra_read.status()` lists the lanes with the children's states.
 

@@ -51,7 +51,7 @@ or a wildcard, a loop, inline code that may write, a git that changes the work t
 | `commit.agent_files` | agent files in a unit's commit | `add drop-file` |
 
 A commit the gate cannot see as plain git is refused like a raw one (`git run by another program`): git in another
-program's words (`python3 -c`, `sh -c`), and since plan 136 git in the text a program is fed by a heredoc or a
+program's words (`python3 -c`, `sh -c`), and git in the text a program is fed by a heredoc or a
 here-string (`python3 - <<'EOF'`, `node <<< "..."`). Only `cat` or `tee` alone on the line writes such text (a note
 that names `git status`); piped or joined to another command it is refused too. An unquoted heredoc whose text runs
 `$( )` or a backtick cannot be read whole: quote its end word (`<<'EOF'`) so the text stays text.
@@ -62,9 +62,9 @@ the ledger store on Drive only grows (`code(skill="store")`). Uploading and read
 
 ## Repositories
 `repo.attach`: `add_repo` would attach a repository to this session, with the access named (`read` or `push`). The
-user is asked each time (plan 169): a session works in another repository only with the user's word. Listing
+user is asked each time: a session works in another repository only with the user's word. Listing
 repositories is free. A child session nobody watches cannot attach one at all (Claude Code's own classifier refuses
-it, plans 165 and 167): a card of another repository is worked by the session the user guides.
+it): a card of another repository is worked by the session the user guides.
 
 ## Merges
 `merge.no_pass`: a pull request is merged only with the user's Allow for it at its head commit. Ask the question in

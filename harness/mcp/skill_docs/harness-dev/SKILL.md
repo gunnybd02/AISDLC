@@ -31,7 +31,7 @@ The run of a call: Claude Code -> `anchor.py hook` -> `entry/hook.py` -> `assemb
 rule rows) -> the answer. A broken harness exits 2, which blocks the call.
 
 Read `.claude/docs/architecture.md` for the part to change, and what was built with `lookback_read.built()`:
-each merged pull request's own description, newest first (`.claude/docs/handover.md` holds the history up to #411 and
+each merged pull request's own description, newest first (`.claude/docs/handover.md` is the old history and
 no longer grows: never add a row to it). `health_read.items()` lists what each block declares.
 
 ## 2. Plan
@@ -108,7 +108,7 @@ with `from __future__ import annotations`.
    ```
    `needs` names ports of `ACTION_PORTS` (`assemble/engine/ports.py`); `run` returns text; `ActionError` says no.
 2. A `write` action needs its row in `gear/rules/actions.json` (`"finding": "action.<block>.<name>"`, verdict
-   `allow`), or it never runs. A `read` action is never judged. The doctor checks both sides (plan 230): a write action
+   `allow`), or it never runs. A `read` action is never judged. The doctor checks both sides: a write action
    with no row, or a row naming no write action, is an error. There is no list to pin.
 3. Logic of more than a few lines goes to `utils/`.
 
@@ -161,7 +161,7 @@ only goes down.
 1. Commit each step with `step_done` (the `work` skill).
 2. Push the branch: `git push -u origin <branch>`. Git is free off a protected branch.
 3. Open the pull request on the host (GitHub: the `gh` tool or the web; GitLab: `mr_open`): what changed under a
-   `## What changed` heading, the tests, what was not tested. That description is the handover (plan 230):
+   `## What changed` heading, the tests, what was not tested. That description is the handover:
    `lookback.built` tells it back; no handover file is edited.
 4. `plan_write.merge(pr=n)` merges it once its `tests` check is green. main is protected: it changes only
    through a pull request with that check green, admins too. Never push to `main`, never force push.
@@ -171,7 +171,7 @@ A session never runs the files it edits. It runs a release: a copy of `harness/`
 - A new session takes the newest main at its start, when the doctor is clean.
 - A running session: `python3 <core>/anchor.py cli live update` brings merged main and puts it in force when its doctor
   is clean, with no form (the merge was the user's word). No restart. At a turn's start the harness does the same by
-  itself, at most once in 10 minutes, when the home is on `main` and clean (plan 192): one note says so.
+  itself, at most once in 10 minutes, when the home is on `main` and clean: one note says so.
 - The work tree's own code before a merge (a PC): `python3 <core>/anchor.py cli live publish`, the same form.
 - `python3 <core>/anchor.py cli live status` says which release is in force.
 

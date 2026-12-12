@@ -4,7 +4,7 @@ description: Look back at what was done - what was built PR by PR (the handover,
 ---
 # Look-back
 The ledger records every step of every plan by itself. Look-back reads it back in plain answers, with no SQL, no plan
-and no form (`lookback-design.md`, plan 187; built in plan 188). Its actions only read: each answer is short text
+and no form (`lookback-design.md`). Its actions only read: each answer is short text
 and says where its facts came from (the ledger, the memory, the clone's history, GitHub).
 
 | Question | Call |
@@ -15,11 +15,11 @@ and says where its facts came from (the ledger, the memory, the clone's history,
 | What did we learn? | `lookback_read.notes(plan=186)` |
 | What did it cost? | `lookback_read.cost(plan=186)` |
 
-## built: what was built, PR by PR (plan 230)
+## built: what was built, PR by PR
 The handover. GitHub's merged pull requests, newest first, in one call: each one's number, the day it merged, its plan
 (from its branch, else its title), its title and the part of its description under `## What changed` (else its first
 lines). `since` is the lowest PR number told, `last` how many (20 by default), `repo` an owner/name or a URL (the
-harness's own by default). `.claude/docs/handover.md` holds the history up to #411 and no longer grows; from #412 on,
+harness's own by default). `.claude/docs/handover.md` is the old history and no longer grows; since then
 each pull request's own description is the record, so write it with a `## What changed` part. A GitHub that cannot be
 read is said in the answer.
 
@@ -37,8 +37,8 @@ its approval, where it is now, the close, its steps and commits, its verify runs
 last state and whether its own record is in the memory, the pull requests merged, the refusals. A later revision's id
 names its plan (`id 180 is revision 2 of plan 179`). The same number in other sessions' records is listed by desk id:
 ask again with `{id}`. Two sessions can take one number: by number, the answer also names another session's store
-folder of it (`Another session's plan 191 is in the store, folder P191-...`) with its copy to download or its search
-(plan 192). A story is cut at 40 lines; read the rest with `ledger.db_query`.
+folder of it (`Another session's plan 191 is in the store, folder P191-...`) with its copy to download or its search.
+A story is cut at 40 lines; read the rest with `ledger.db_query`.
 
 ```text
 Plan 185 "Forget tells the child to stop" (pd-mx2n7y3m-cb7058), read from the ledger
@@ -62,8 +62,8 @@ A new session's ledger holds none of the old plans, so its story comes from the 
    newest first). Make exactly the search the answer names; the hook keeps the folders it shows.
 2. **Copy search.** Ask again: it names the search of the plan's folder, `'<plan folder id>' in parents`, with
    `orderBy: modifiedTime desc`, so the newest copies, the close copy among them, come first. Copies end in `.db.xz`
-   (`.db.gz` before plan 134). A child's copies sit in its own folder under the plan folder. Until that newest-first
-   search is seen, the answer names it again rather than an older copy kept from another search (plan 192).
+   (older copies: `.db.gz`). A child's copies sit in its own folder under the plan folder. Until that newest-first
+   search is seen, the answer names it again rather than an older copy kept from another search.
 3. **Download.** Call `download_file_content` with the id of each copy you need. The hook joins it into the memory;
    you see one line, never the bytes.
 4. **Then lookback.plan again.** `lookback_read.plan(plan=<n>)`, or `plan(id="<desk id>")`. The story now
