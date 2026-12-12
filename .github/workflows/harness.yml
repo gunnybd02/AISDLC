@@ -25,3 +25,13 @@ jobs:
         run: python3 harness/tests/parallel.py
       - name: The doctor
         run: python3 harness/entry/doctor.py
+      - name: The release, built as a session gets it, with its doctor and its flow tests
+        run: |
+          sha=$(python3 -c "from harness.utils.gateway.release import build; print(build('.claude'))")
+          rel=$(mktemp -d)
+          mkdir "$rel/.claude"
+          cp -r ".claude/state/live/$sha/harness" "$rel/harness"
+          cp anchor.py "$rel/anchor.py"
+          cd "$rel"
+          python3 harness/entry/doctor.py
+          python3 harness/tests/parallel.py --tier flow
