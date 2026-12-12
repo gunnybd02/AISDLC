@@ -7,7 +7,7 @@ import ast
 import re
 from pathlib import Path
 
-from harness.nets import files, read
+from harness.nets import files, nodes, parse, read
 
 BUDGET = 116  # doc-wording tests today; lower it as they are rewritten, never raise it
 DOC = re.compile(r"SKILL\.md|skill_docs|\.md\b|docs/")
@@ -29,10 +29,10 @@ def count(claude_dir: Path) -> int:
         if not path.name.startswith("test_"):
             continue
         try:
-            tree = ast.parse(read(path))
+            tree = parse(read(path))
         except SyntaxError:
             continue
-        found += sum(1 for n in ast.walk(tree)
+        found += sum(1 for n in nodes(tree)
                      if isinstance(n, ast.FunctionDef) and n.name.startswith("test") and wording(n))
     return found
 

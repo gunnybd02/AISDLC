@@ -8,7 +8,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from harness.nets import files, read
+from harness.nets import files, nodes, parse, read
 
 ORDER = ({"", "secret"}, {"shell", "gateway", "git", "maint"}, {"ledger"}, {"forge"}, {"plan"}, {"sessions"},
          {"orchestra"}, {"report", "context"})  # "" is the files right in utils/; report and context read the rest
@@ -31,7 +31,7 @@ def targets(tree: ast.AST) -> list[str]:
     """The utils modules a file's import statements name, one per statement (`from harness.utils import a, b` names
     each), at any depth."""
     out: list[str] = []
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
             if node.module == "harness.utils":
                 out += [f"harness.utils.{alias.name}" for alias in node.names]
@@ -59,7 +59,7 @@ def upward(claude_dir: str | Path) -> tuple[list[str], list[str]]:
         if own is None:
             continue
         try:
-            tree = ast.parse(read(path))
+            tree = parse(read(path))
         except (SyntaxError, UnicodeDecodeError):
             continue
         for module in targets(tree):
