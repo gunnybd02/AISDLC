@@ -1,10 +1,10 @@
 ---
 name: code
-description: Code mode - write a short Python script that calls the harness's functions in one call (loops, filters, joins) and get one envelope back; the groups of hx, search, what a script may not do, and the actions that stay with run.
+description: Code mode - write a short Python script that calls the harness's functions in one call (loops, filters, joins) and get one envelope back; the groups of hx, search, and what a script may not do.
 ---
 # Code
-`run` does one action per call. `code` takes a short Python script: it calls many functions, loops, filters and joins,
-and only what it prints comes back, as one envelope. Use it when a job needs more than one call, or when you would copy
+`code` takes a short Python script: it calls many functions, loops, filters and joins, and only what it prints comes
+back, as one envelope. Use it when a job needs more than one call, or when you would copy
 data from one answer into the next call.
 
 The functions are the harness's own actions, nothing new: the same arguments, the same rules, the same refusals.
