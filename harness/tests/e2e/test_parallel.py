@@ -51,6 +51,48 @@ class ParallelTest(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("FAILED (errors=1)"), out)
 
 
+class TierTest(unittest.TestCase):
+    fake, runner = ParallelTest.fake, ParallelTest.runner
+
+    def test_a_run_names_the_tiers_it_runs(self):
+        """speed.tier-run: --tier flow runs the module that says TIER = "flow" and no other; --tier unit the others."""
+        top = self.fake({"test_a.py": PASS, "sub/test_b.py": PASS, "test_f.py": 'TIER = "flow"\n' + PASS})
+        code, out, err = self.runner(top, "--tier", "flow")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Ran 2 tests in", out)
+        self.assertIn("(1 modules)", out)
+        code, out, err = self.runner(top, "--tier", "unit")
+        self.assertIn("(2 modules)", out)
+        code, out, err = self.runner(top, "--tier", "unit,flow")
+        self.assertIn("(3 modules)", out)
+
+    def test_a_folder_gives_a_module_its_tier(self):
+        """speed.tier-folder-run: a module under nets is guard, one under e2e is seam, with no TIER line."""
+        top = self.fake({"nets/test_n.py": PASS, "e2e/test_e.py": PASS, "test_a.py": PASS})
+        for tier, count in (("guard", 1), ("seam", 1), ("unit", 1)):
+            with self.subTest(tier=tier):
+                code, out, err = self.runner(top, "--tier", tier)
+                self.assertIn(f"({count} modules)", out)
+
+    def test_an_unknown_tier_is_refused_naming_it(self):
+        """speed.tier-unknown: a word that is no tier stops the run before any test runs."""
+        code, out, err = self.runner(self.fake({"test_a.py": PASS}), "--tier", "slow")
+        self.assertEqual(code, 2)
+        self.assertIn("slow", err)
+        self.assertNotIn("Ran ", out)
+
+    def test_a_run_of_some_tiers_never_rewrites_the_map(self):
+        """speed.tier-map: the map of what each module reads is kept only by a run of every tier."""
+        top = self.fake({"test_a.py": PASS, "test_f.py": 'TIER = "flow"\n' + PASS})
+        kept = top / "map.json"
+        code, out, err = self.runner(top, "--tier", "flow", "--map", str(kept))
+        self.assertEqual(code, 0, out + err)
+        self.assertFalse(kept.exists())
+        code, out, err = self.runner(top, "--map", str(kept))
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue(kept.exists())
+
+
 def mover(marker, always):
     """A test module that commits to the repository: always, or only the first time (the marker file is then made)."""
     gate = "" if always else (f"        import os\n        if os.path.exists({str(marker)!r}):\n            return\n"

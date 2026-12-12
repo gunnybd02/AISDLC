@@ -12,6 +12,9 @@ from harness.tests.e2e import copy_tree, run
 SCRIPT = entry_of(CODE_DIR, "mcp_server")  # only for a call that records nothing; a recorded call runs a copy
 
 
+TIER = "flow"
+
+
 def request(id, method, params=None):
     return json.dumps({"jsonrpc": "2.0", "id": id, "method": method, "params": params or {}})
 

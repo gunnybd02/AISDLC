@@ -32,6 +32,9 @@ SESSION = "mcp__claude-code-remote__create_session"
 WATCH = "mcp__claude-code-remote__subscribe_pr_activity"
 
 
+TIER = "flow"
+
+
 class GitHub(FakeGitHub):
     """The review's fake GitHub, and issues: each POST to an issues path opens the next issue number."""
 

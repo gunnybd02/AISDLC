@@ -21,6 +21,9 @@ WIRE = ("harness", "assemble", "engine", "cli_wire.py")
 OLD, NEW = "Every problem of the tree", "Every problem of the tree, as the doctor sees it"
 
 
+TIER = "seam"
+
+
 def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
 

@@ -18,6 +18,9 @@ REPOS = {"flow": {"url": "https://github.com/acme/flow", "verify": ["{python}", 
 TEST_A = "import unittest\n\nimport a\n\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertEqual(a.X, 2)\n"
 
 
+TIER = "flow"
+
+
 def flow_repo(test, files):
     """A git repository whose origin is the repo REPOS names: a plan with those repos may work in it."""
     repo = git_repo(test, files)

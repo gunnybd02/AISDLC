@@ -18,6 +18,9 @@ from harness.tests.e2e import copy_tree, run
 ITEMS_SUMMARY = "Every problem of the tree: the indexes, the build, the skills, the nets"
 
 
+TIER = "seam"
+
+
 def call(n, block_name):
     return json.dumps({"jsonrpc": "2.0", "id": n, "method": "tools/call",
                        "params": {"name": "guide", "arguments": {"name": block_name, "mode": "mcp"}}}) + "\n"

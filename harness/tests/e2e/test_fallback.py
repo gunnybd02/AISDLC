@@ -13,6 +13,9 @@ CRASH_FLAG = ('import os, sys\nos.environ["HARNESS_HOOK_FAILED"] = "1"\nsys.stde
               'sys.exit(2)\n')
 
 
+TIER = "flow"
+
+
 def event(tool, cwd):
     return json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"pattern": "*.md"},
                        "session_id": "t-fallback", "cwd": str(cwd)})

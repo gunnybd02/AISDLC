@@ -3,17 +3,20 @@ harness/tests is run (the same tests as `python3 -m unittest discover -s harness
 worker of a pool, the longest files first; one summary is printed, and the exit code is 1 when any test fails or errs.
 Tests already run in their own temporary folders, so modules run side by side; CI keeps the plain serial run.
 
-Run it from the repository root: python3 harness/tests/parallel.py [-j N] (N: the workers, the cores by
-default)."""
+Run it from the repository root: python3 harness/tests/parallel.py [-j N] [--tier T] (N: the workers, the cores by
+default; T: tiers, comma list of unit, seam, flow, guard; a module says TIER = "..." or takes its folder's tier;
+no --tier runs all)."""
 from __future__ import annotations
 
 import argparse
 import io
 import multiprocessing
 import os
+import re
 import sys
 import time
 import unittest
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any, Optional
 
@@ -21,17 +24,42 @@ TOP = Path(__file__).resolve().parents[2]  # the repository root: the folder the
 START = Path(__file__).resolve().parent  # harness/tests
 
 
-def modules(start: Path, top: Path) -> list[str]:
+TIERS = ("unit", "seam", "flow", "guard")  # unit: one part alone; seam: where two parts meet; flow: a whole path; guard: the tree's rules
+FOLDER_TIER = {"nets": "guard", "e2e": "seam", "features": "seam"}  # the tier of a module with no TIER line; any other folder is unit
+TIER_LINE = re.compile(r'^TIER = "(\w+)"[ \t]*$', re.M)
+
+
+def tier_of(path: Path, start: Path) -> str:
+    """The tier of a test module: its own line TIER = "<name>", else the tier of its folder under start.
+
+    Args:
+        path: the test file.
+        start: the folder the tests are found in.
+
+    Returns:
+        The tier's name (a TIER line is returned as written, so a wrong one is found by the tests of the tiers).
+    """
+    marked = TIER_LINE.search(path.read_text(encoding="utf-8", errors="replace"))
+    if marked:
+        return marked.group(1)
+    parts = path.relative_to(start).parts
+    return FOLDER_TIER.get(parts[0], "unit") if len(parts) > 1 else "unit"
+
+
+def modules(start: Path, top: Path, tiers: Optional[Collection[str]] = None) -> list[str]:
     """The dotted names of the test modules under start (test_*.py in packages), the largest files first.
 
     Args:
         start: the folder the tests are found in.
         top: the folder the dotted names start from.
+        tiers: only the modules of these tiers (None: every module).
 
     Returns:
         The module names.
     """
     files = sorted(start.rglob("test_*.py"), key=lambda p: (-p.stat().st_size, str(p)))
+    if tiers is not None:
+        files = [p for p in files if tier_of(p, start) in tiers]
     return [".".join(p.relative_to(top).with_suffix("").parts) for p in files]
 
 
@@ -168,11 +196,17 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--top", default=str(TOP))
     parser.add_argument("--start", default=str(START))
     parser.add_argument("--map", default=None, help="the fast map to keep (default: verify.map_path(top), in the clone's own folder)")
+    parser.add_argument("--tier", default=",".join(TIERS),
+                        help="the tiers to run, joined by commas (default: all of " + ", ".join(TIERS) + ")")
     args = parser.parse_args(argv)
+    tiers = [t for t in args.tier.split(",") if t]
+    unknown = [t for t in tiers if t not in TIERS]
+    if unknown or not tiers:
+        parser.error(f"--tier names {', '.join(unknown) or 'no tier'}: the tiers are {', '.join(TIERS)}")
     top, start = Path(args.top).resolve(), Path(args.start).resolve()
     sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != START]  # the tests folder is no top package
     prepare(str(top))
-    names, began = modules(start, top), time.monotonic()
+    names, began = modules(start, top, tiers), time.monotonic()
     jobs = max(1, min(args.jobs, len(names) or 1))
     method = "fork" if "fork" in multiprocessing.get_all_start_methods() else "spawn"
     results = []
@@ -187,7 +221,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if result.get("alone") and not result["ok"]:
             print(f"=== {result['name']} (alone) ===\n{result['output']}", flush=True)
     map_path = args.map or default_map(top)
-    if map_path:
+    if map_path and set(tiers) == set(TIERS):  # a run of some tiers knows only those modules: it never rewrites the map
         fast().keep(Path(map_path), names, results)
     text, ok = summary(results, time.monotonic() - began, jobs)
     print(text, flush=True)
