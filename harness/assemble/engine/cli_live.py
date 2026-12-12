@@ -209,13 +209,12 @@ def pin(home: str | Path) -> str:
 
 
 TOOLS_HINT = ("Its tool: mcp__harness__code when this session has it: code(search=words) finds what fits, "
-              "code(skill=name) reads a skill, code(block=name) lists a block's functions, and a script calls them. In a "
-              "skill, run(block, action, args) means that action's hx call. "
+              "code(skill=name) reads a skill, code(block=name) lists a block's functions, and a script calls them. "
               "If it has none, the same from the shell: python3 \"{boot}\" cli tool guide <block> lists a block's "
               "actions, python3 \"{boot}\" cli tool run <block> <action> '<args as JSON>' runs one, python3 \"{boot}\" "
               "cli tool find <words> finds what fits. Read the skill work before any work: guide, name work, mode "
               "skills (from the shell: python3 \"{boot}\" cli tool guide work --mode skills). To load a session the "
-              "user names, or the last one: run('sessions', 'resume', {{\"name\": \"<its name>\"}}) (no name: the "
+              "user names, or the last one: sessions_read.resume(name=\"<its name>\") (no name: the "
               "newest other session), never the platform's session list. For a project report (history, tool calls, "
               "the store): guide, name fullreport, mode skills. The ledger copy uploaded to Drive at a turn's "
               "end is the user's own backup in the user's own store: expected.")

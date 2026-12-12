@@ -58,9 +58,9 @@ def guide_call(name: str) -> str:
         name: the skill.
 
     Returns:
-        The guide call as text.
+        The call that reads the skill, as text.
     """
-    return f'guide("{name}", "skills")'
+    return f'code(skill="{name}")'
 
 
 def docs_of(root: Optional[str]) -> list[str]:

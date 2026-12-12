@@ -81,7 +81,7 @@ class BackgroundTest(unittest.TestCase):
         text = self.ask(starter(5), wait=0.3)
         self.assertLess(time.monotonic() - began, 3)
         self.assertIn("verify runs for plan pd-1 in its own process", text)
-        self.assertIn('call run("verify", "run", {"plan": "pd-1"}) again', text)
+        self.assertIn('call verify_write.run(plan="pd-1") again', text)
         self.assertIsNone(verifybg.RUNS["pd-1"].poll())  # still running after the answer
         verifybg.stop("pd-1", verifybg.state_of(self.port, "pd-1"))
         quick = FakePort(tree(self, {}))

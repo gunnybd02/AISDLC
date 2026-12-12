@@ -99,7 +99,7 @@ def found(port: PlanStore, me: str, sid: str) -> dict[str, Any]:
     ticket, platform, pushed = held(port, sid)
     if ticket is None:
         raise TakeoverError(f"session {sid} is in neither the ledger nor the memory: load it first with "
-                            "run('sessions', 'resume', {\"name\": \"<its name>\"})")
+                            "sessions_read.resume(name=\"<its name>\")")
     plan = tickets.approved_plan(ticket)
     if plan is None:
         raise TakeoverError(f"session {sid} has no plan in force (closed, or never approved): nothing to take over")
