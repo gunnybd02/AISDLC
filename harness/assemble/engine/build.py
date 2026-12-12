@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Optional
@@ -55,6 +56,7 @@ def skill_docs(claude_dir: str | Path) -> Path:
 BASES = {"translator": Translator, "detector": Detector}
 SHELL_HINT = (" (No mcp__harness__ tools in this session? The same from the shell: python3 \"{boot}\" cli tool run "
               "<block> <action> '<args as JSON>'; python3 \"{boot}\" cli tool guide <block> lists a block's actions.)")
+NAMES_A_CALL = re.compile(r"run\('|\b[a-z]+_(?:read|write)\.[a-z_]+\(|\bcode\((?:skill|block|search)=")
 
 
 class BuildError(ValueError):
@@ -133,16 +135,17 @@ def build_runner(claude_dir: str | Path = CLAUDE_DIR, items: Optional[dict[str, 
 
 
 def with_hint(reason: str, claude_dir: str | Path) -> str:
-    """A reason that names run(...) also says how to call it from the shell (engine/cli_tool.py).
+    """A reason that names a call also says how to make it from the shell (engine/cli_tool.py).
 
     Args:
         reason: the reason of a verdict.
         claude_dir: the home, whose anchor the hint names.
 
     Returns:
-        The reason, with the shell hint added when it names run('.
+        The reason, with the shell hint added when it names a call: <block>_read|write.<function>(, code(skill=...) or
+        the older run('.
     """
-    if "run('" not in reason:
+    if not NAMES_A_CALL.search(reason):
         return reason
     return reason + SHELL_HINT.format(boot=anchor(claude_dir).as_posix())
 
@@ -160,10 +163,10 @@ def run_hook(text: str, claude_dir: str | Path = CLAUDE_DIR, waive: bool = False
         and is recorded and shown as its key names only (utils/secret/vault.caught, updatedMCPToolOutput). A call
         whose fill tag the harness may fill is judged as the kept call and answered with it as updatedInput; after
         it ran, the tag is used (utils/forge/fill.py). A call of a subagent bound to a lane is judged and recorded as
-        the lane's session (utils/orchestra/lanes.routed, plan 195), and its call of the run tool gets its caller as
+        the lane's session (utils/orchestra/lanes.routed), and its call of the run tool gets its caller as
         updatedInput (lanes.stamp); a caller the model wrote into another call is taken off. The caught download of a
         load (the sessions index, a copy sessions.resume named) also carries the load's next step, or its brief
-        (utils/sessions/follow.after, plan 220).
+        (utils/sessions/follow.after).
     """
     items = items_of(claude_dir)
     hook_io = Loader.resolve(items["hook_io"])

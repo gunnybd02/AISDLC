@@ -5,7 +5,7 @@ has_plan, in_plan, read_whole, explained, auto. The rows:
 - plan.outside: a write to a file the approved plan does not allow (its file and test patterns, its add file
   grants; a drop grant refuses), under its root;
 - read.state: a call that names a place in the harness's own state, read or written by any tool (the shell, Read,
-  Grep, Glob...): the ledger is read only through run('ledger', 'db_query');
+  Grep, Glob...): the ledger is read only through ledger_read.db_query();
 - shell.unread: a shell call the reader cannot see whole, with the agent's words on what it does, the command, the
   files the reader did see and what it could not read: the user is the one to say;
 - shell.unexplained: the same call with no words of the agent that explain it (fewer than three words, or the command

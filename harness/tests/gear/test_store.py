@@ -32,7 +32,7 @@ class StoreGuardTest(unittest.TestCase):
         self.assertEqual(self.stop(active=True), [])  # the Stop repeated after the block ends the turn
         row = Decide.load(CODE_DIR).rules["store.unsaved"]
         self.assertEqual(row["verdict"], "refuse")
-        self.assertIn("run('ledger', 'export', {reason: 'turn-end'})", row["why"])
+        self.assertIn("ledger_write.export(reason='turn-end')", row["why"])
         held = Verdict("refuse", "why", (Finding("store.unsaved", "1 commit(s)"),))
         Act(self.port).run(Event("Stop", "", {"stop_hook_active": False}, "s1"), {}, held)
         self.assertEqual(self.stop(), [])  # held once for this work, whether or not it was uploaded

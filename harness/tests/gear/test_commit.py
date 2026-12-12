@@ -35,7 +35,7 @@ class RawCommitTest(unittest.TestCase):
                 self.assertEqual(kinds(command), ["commit.raw"])
         self.assertEqual(JUDGE.codes["commit.raw"]["verdict"], "refuse")
         self.assertEqual(JUDGE.codes["commit.raw"]["when"], {"kind": "commit"})
-        self.assertIn("run('plan', 'step_done', {message})", JUDGE.codes["commit.raw"]["why"])  # found live
+        self.assertIn("plan_write.step_done(message=...)", JUDGE.codes["commit.raw"]["why"])  # found live
         self.assertEqual(found("git -C sub commit -q -m x")[0].detail, "git commit in C:/r/sub")  # the same words
 
     def test_a_line_that_does_not_commit_is_no_finding(self):
