@@ -3,7 +3,7 @@ name: report
 description: Write the MR cost page of a time range in one call, run report mr_cost with from and to, read GitHub's merged pull requests or the memory joined from Drive copies, and publish the page to the artifact with get_artifact and publish_files of index.html only; the children page of a plan; the inputs of report analyze (a full project report is the skill fullreport).
 ---
 # Report
-One call writes the MR cost page: `run("report", "mr_cost", {"from": "2026-11-01", "to": "2026-11-26"})`. It needs no
+One call writes the MR cost page: `report_write.mr_cost(**{"from": "2026-11-01", "to": "2026-11-26"})` (`from` is a Python word, so it goes in a dict). It needs no
 plan and asks no model: it reads rows and adds numbers, fills the page from the template, and writes the page and its
 data. The answer gives the totals and the calls that publish the page.
 
@@ -28,9 +28,9 @@ data. The answer gives the totals and the calls that publish the page.
 
 ## Joining Drive copies in a new session
 A new session's ledger is empty. To report on the work of older sessions, join their copies first:
-1. Download the ledger copies from the store folder with the Drive tool (`guide('store', 'skills')` says how).
-2. `run("ledger", "join", {"files": [...]})` adds their rows to the memory beside the ledger.
-3. `run("report", "mr_cost", {"from": ..., "to": ..., "memory": true})` reads that memory. With no memory yet it is
+1. Download the ledger copies from the store folder with the Drive tool (`code(skill="store")` says how).
+2. `ledger_write.join(files=[...])` adds their rows to the memory beside the ledger.
+3. `report_write.mr_cost(**{"from": ..., "to": ...}, memory=True)` reads that memory. With no memory yet it is
    refused and says to join first.
 
 ## Publish
@@ -43,7 +43,7 @@ a republish that names only `index.html` leaves it in place. With no slug a new 
 own `assets/gate.js` is added.
 
 ## Children of a plan
-`run("report", "children", {"plan": 136})` writes the page of one plan's children: `.harness-export/report/children.html`
+`report_write.children(plan=136)` writes the page of one plan's children: `.harness-export/report/children.html`
 and its data `children.json` of the working folder. One row per child (name, model, last state, rounds, first and last
 time in UTC, working minutes, USD), then each child's story rows in order. It reads the plan's story, working time and
 cost from the ledger and writes nothing there. A plan with no children is refused, naming its number.
@@ -52,8 +52,8 @@ The answer gives the totals (children, USD, working minutes) and the publish cal
 
 ## A project report (plans 227, 229)
 The whole way, from loading the Drive store to the published page, is the skill `fullreport`
-(`guide("fullreport", "skills")`): `run("report", "load", {})` until it says every copy is loaded, then
-`run("report", "analyze", {})`, which writes the project page and answers the core results and the publish calls.
+(`code(skill="fullreport")`): `report_write.load()` until it says every copy is loaded, then
+`report_write.analyze()`, which writes the project page and answers the core results and the publish calls.
 Write no script of your own to count the history or the calls. The inputs of analyze:
 
 | Input | Meaning |

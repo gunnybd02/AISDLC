@@ -7,7 +7,7 @@ A project report is four steps, and the harness names every call of them (plan 2
 nothing by hand, keep no scratch file: the numbers come from `report analyze`, the page from its template.
 
 ## 1. Load the store
-`run("report", "load", {})`. Each answer names the next calls: make them exactly as given.
+`report_write.load()`. Each answer names the next calls: make them exactly as given.
 
 With the harness's own upload set up (the store skill), the store script does the work: the first call lists the store
 and joins up to 25 copies itself, with no Drive call by you. Call it again while it says copies are left. When the
@@ -17,7 +17,7 @@ Without the script:
 1. The first answer is one Google Drive `search_files` call: the listing of every ledger copy under the store, 50 a page.
    The hook keeps each page, and its line after the answer names the next page's call: make it, page after page, until
    the line says the listing is done.
-2. Call `run("report", "load", {})` again. It names up to 25 `download_file_content` calls of the copies the memory
+2. Call `report_write.load()` again. It names up to 25 `download_file_content` calls of the copies the memory
    lacks: send them all in one message. The hook joins each download into the memory and shows you one line, never the
    bytes.
 3. Call it again after each batch, until it says the memory holds every copy the store showed.
@@ -33,7 +33,7 @@ Without the script:
 A new session's memory starts empty, so it loads every copy of the store, 25 a call.
 
 ## 2. Analyze
-`run("report", "analyze", {})`. It reads main's merges (a shallow clone is deepened first), the ledger with the memory,
+`report_write.analyze()`. It reads main's merges (a shallow clone is deepened first), the ledger with the memory,
 and the store the hook kept, and leaves the live tests out by itself: files under `orch-probe/` and `.harness/` never
 count, and a PR left with no file is skipped. Add more with `skipPlans`, `skipPrs` or `skipPaths`; `repo`, `branch`,
 `sessions` and `into` work as the `report` skill says.

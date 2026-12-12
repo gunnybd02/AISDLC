@@ -8,17 +8,18 @@ Read this first in every session. The harness judges each tool call; work passes
 is the whole way, from the request to the closed plan.
 
 ## The tool
-One tool: `mcp__harness__code`. It takes a script (`code`, `groups`), or `search`, `skill` or `block`. The skills write
-their calls as `find`, `guide` and `run`; this is what each means with the one tool:
+One tool: `mcp__harness__code`. It takes a script (`code`, `groups`), or `search`, `skill` or `block`:
 
-| In a skill | With the tool |
+| To | Call |
 |---|---|
-| `find(query)` | `code(search=query)`: the functions, then the skills that fit |
-| `guide(name, "skills")` | `code(skill=name)`: the skill's text |
-| `guide(name, "mcp")` | `code(block=name)`: the block's functions by group |
-| `run(block, action, args)` | a script `from hx import <group>; print(<group>.<action>(**args))`, the group `<block>_write` for an action that changes something and `<block>_read` for the others, declared in `groups` |
+| find what exists: the functions, then the skills that fit | `code(search="words")` |
+| read a skill | `code(skill="<name>")` |
+| list a block's functions by group | `code(block="<name>")` |
+| run a function | a script: `from hx import plan_write; print(plan_write.step_done(message="..."))`, with `groups=["plan_write"]` |
 
-The skill `code` shows how to write a script. `find`, `guide` and `run` are still answered, unlisted, for one release.
+The skills write a function call as it stands in the script: `<block>_write.<function>(key=value)` changes something,
+`<block>_read.<function>(...)` only reads. Import its group and declare it in `groups`. The skill `code` shows how to
+write a script.
 
 Four skills are core: `work`, `refused`, `store` and `harness-dev`. Claude Code lists them in every session (the
 install and each session start copy them from the release into `~/.claude/skills`; a copy edited by hand is
@@ -36,12 +37,12 @@ python3 <core>/anchor.py cli tool run <block> <action> '<args as JSON>'
 - No edit before the user's "Approve" in the form. A typed "ok" approves nothing.
 - Only the user answers a form: call AskUserQuestion with the questions alone, exactly as the harness gave them.
 - Never `git commit` in the shell: `step_done` commits.
-- Never open `.claude/state/`: read the ledger with `run("ledger", "db_query", {"sql": "SELECT ..."})`.
+- Never open `.claude/state/`: read the ledger with `ledger_read.db_query(sql="SELECT ...")`.
   The harness records every call, shell line, file write, skill load and the tokens of each turn by itself;
-  you record nothing. `run("ledger", "chain_check")` says whether the evidence is whole.
+  you record nothing. `ledger_read.chain_check()` says whether the evidence is whole.
 - Say in a shell call's description, in plain words, what the command does and what it changes.
-- A call was refused: read the reason, then `guide("refused", "skills")`. Never look for a way around a gate.
-- The work is on the harness itself: `guide("harness-dev", "skills")`.
+- A call was refused: read the reason, then `code(skill="refused")`. Never look for a way around a gate.
+- The work is on the harness itself: `code(skill="harness-dev")`.
 - `plan_present` and a child's `take` are refused until the skills of the work are read and, when the repository has a
   `CLAUDE.md` or `AGENTS.md` at its root, a Read of each, all in this epoch: one refusal names every unread one.
 
@@ -49,9 +50,9 @@ python3 <core>/anchor.py cli tool run <block> <action> '<args as JSON>'
 Reading needs no plan. Read the code the request touches, its tests, and how the repository runs them (its CI, its
 README). Ask the user what is unclear. Go on when you can name every file to change and the test of each behaviour.
 
-With a context folder of repository maps (a path, or `HARNESS_CONTEXT`): `run("context", "now", {"path": "..."})`
-first says where you stand and the next calls, and `run("context", "where", {"words": "..."})` finds a feature's files
-and tests (`guide("context", "skills")`). Before a step's verify, `run("context", "impact", {})` names the tests the
+With a context folder of repository maps (a path, or `HARNESS_CONTEXT`): `context_read.now(path="...")`
+first says where you stand and the next calls, and `context_read.where(words="...")` finds a feature's files
+and tests (`code(skill="context")`). Before a step's verify, `context_read.impact()` names the tests the
 change reaches, with the verify line that runs only those, and the rules (ac) of the features it touches; it needs no
 map for the tests.
 
@@ -95,39 +96,39 @@ map for the tests.
      at most.
    - A behaviour id looks like `a.b-c`; one in a step becomes `s<n>.<id>`. Each needs `what`, `how`, `why`.
    - `services`: `agent-code` (the work is in this root) or the declared units.
-3. `run("plan", "plan_present", {"plan": {...}})`. Problems come back as a list: fix all of them, present again.
+3. `plan_write.plan_present(plan={...})`. Problems come back as a list: fix all of them, present again.
 4. The answer ends with the form call. Write one line (the title and the revision), then call AskUserQuestion with
    exactly that question, header and options. Nothing after it.
 5. "Approve" opens the plan. "Change plan": take the user's words,
-   `run("plan", "plan_revise", {"plan": "<pd-id>", "changes": {...}})` with only the items that change, ask the new form.
+   `plan_write.plan_revise(plan="<pd-id>", changes={...})` with only the items that change, ask the new form.
 
-`run("plan", "plan_show", {})` shows the plan as the user reads it; `run("plan", "plan_status", {})` its state;
-`run("plan", "plan_drop", {})` stops one that still waits. A new plan approved while another is open closes the old
+`plan_read.plan_show()` shows the plan as the user reads it; `plan_read.plan_status()` its state;
+`plan_write.plan_drop()` stops one that still waits. A new plan approved while another is open closes the old
 one as superseded: to change work in hand, revise.
 
 **Parts as subagent lanes in this session** (`orchestra: {"mode": "own", "atOnce": N}`, plan 195): the skill
-`lanes` (`guide("lanes", "skills")`). A lane that takes its card follows its brief, not this skill.
+`lanes` (`code(skill="lanes")`). A lane that takes its card follows its brief, not this skill.
 
-**Parts for child sessions**: the whole procedure is the skill `orchestrate` (`guide("orchestrate", "skills")`). In
+**Parts for child sessions**: the whole procedure is the skill `orchestrate` (`code(skill="orchestrate")`). In
 short (`docs/05b-orchestra-cloud.md`): a full plan with `children`, each card
 `{name, unit, goal, ac, read?, change, tests?, actions?}`; each AC names a visible case; a unit is `home`
 or a repo the plan names in `repos` (any repository, or a folder of a shared one). One "Approve" approves them all.
-You write no test: each child writes its own. `run("orchestra", "tickets", {})` opens each child's issue; per child,
-`run("orchestra", "spawn", {"name"})` gives the brief and the `create_session` call; the hook records the child from
-that call's answer, so you type no session id (`run("orchestra", "started", {"name", "sid"})` only for a session
-opened by hand; 3 run at most; `run("orchestra", "status", {})`). A harness plan's test paths must each name a module
+You write no test: each child writes its own. `orchestra_write.tickets()` opens each child's issue; per child,
+`orchestra_write.spawn(name=...)` gives the brief and the `create_session` call; the hook records the child from
+that call's answer, so you type no session id (`orchestra_write.started(name=..., sid=...)` only for a session
+opened by hand; 3 run at most; `orchestra_read.status()`). A harness plan's test paths must each name a module
 of their block (`utils/plan/testlayout.py`): plan_present refuses one that does not. While it
 runs no other plan opens in the session; revise it instead. When a child says "handed back":
-`run("orchestra", "check", {"name"})` (the project's CI not red, or no CI; then, on its pull request merged with the
+`orchestra_write.check(name=...)` (the project's CI not red, or no CI; then, on its pull request merged with the
 newest main, every AC needs a green test the child named for it; each AC's tests are kept in your ledger and every
 older test it changed is named), then `accept` (it merges the child into main itself) or `reject` with why (3
 rounds). A card that names `acTests` (the old way: tests you wrote and locked) is refused since plan 140. A question:
 `answer`. Both post a comment on its draft and give the signed order (fix or answer) for the child's running session: send it with `send_message` as given. When every child
-is merged or forgotten: `run("orchestra", "close", {})` closes the plan once each child's ledger copy is in the store.
+is merged or forgotten: `orchestra_write.close()` closes the plan once each child's ledger copy is in the store.
 CI is the project's own: the harness never adds a CI file by itself (a plan may write one as normal work).
 
 **A child session** (its first prompt is a brief: `You are child session ...`): nobody is at its keyboard.
-`run("orchestra", "take", {})` first. When the brief names your draft pull request, take's first answer is only the
+`orchestra_write.take()` first. When the brief names your draft pull request, take's first answer is only the
 call that watches it (`subscribe_pr_activity`): make it, then run take again; the harness holds you until its hook
 saw that watch, so the orchestrator's orders and your CI results wake you (plan 106). When the brief names an issue and a ticket file, take registers you before any
 work: it gives two Drive calls (find the ticket file, download it once); the harness checks the file and the issue
@@ -141,9 +142,9 @@ starts `#N <name>: `. Your merge request goes into main; you never push to main 
 runs your AC tests on it merged with main, names every older test you changed, and merges it when each AC is green. "Registration failed": the reason is a question comment on your draft; stop at once. You talk by comments your
 harness posts on your draft (question, handback); the orchestrator's are there too. Nothing goes under `.harness/`.
 Then the loop of part 3, and
-`run("orchestra", "push", {})` after every step. A question: `run("orchestra", "question", {"question"})`; it commits
+`orchestra_write.push()` after every step. A question: `orchestra_write.question(question=...)`; it commits
 your changed card files, and when nothing changes after it `step_done` adopts that commit (never `step_skip` it). Last:
-`run("orchestra", "handback", {"changed", "checked", "notChecked", "risks", "testsChanged"})`. Both are pushed, and
+`orchestra_write.handback(changed=..., checked=..., notChecked=..., risks=..., testsChanged=...)`. Both are pushed, and
 the harness posts each as a comment on your draft pull request: that is how your words reach the orchestrator, whom
 your push wakes. Never `send_message` (auto mode refuses it), then stop: you wait, and the harness
 lets you change nothing until a signed order of the orchestrator arrives in your notifications (ReadNotifications).
@@ -153,7 +154,7 @@ check out is ignored. Never AskUserQuestion, a plan of its own, a merge or a clo
 ## 3. Build each step
 1. Edit only the files the plan names; any other file is refused.
 2. Write the step's tests: each behaviour of the step needs its test file to exist.
-3. Verify: `run("verify", "run", {"plan": "<pd-id>"})`, or `python3 <core>/anchor.py cli verify` (another command:
+3. Verify: `verify_write.run(plan="<pd-id>")`, or `python3 <core>/anchor.py cli verify` (another command:
    add `-- <command>`; a longer run: `--timeout <seconds>`). It runs the tests in the plan's root and keeps a receipt
    of each file as the tests saw it. Through MCP the run is a process of its own (plan 253): a suite longer than
    15 seconds answers that it runs; call it again about a minute later, changing no file meanwhile, until it says
@@ -161,13 +162,13 @@ check out is ignored. Never AskUserQuestion, a plan of its own, a merge or a clo
    Run tests only this way, never `python3 -m unittest` or `npm test` by hand: the harness cannot read those, and
    outside auto mode each one asks the user.
 4. Red: fix and verify again. A file changed after a green verify needs a new verify.
-5. Green: `run("plan", "step_done", {"message": "<the commit message>"})`. The harness checks what the step owes and
+5. Green: `plan_write.step_done(message="<the commit message>")`. The harness checks what the step owes and
    commits its changed files; the next step opens. Write the message as the author of the change: no AI co-author,
    footer or tool name, no robot emoji. Then it pushes the plan's branch to origin and the turn's end backs the
    ledger up at once (plan 226), so another session can take the plan over; a failed push is said, the step stays done.
-6. A step that will not be done: `run("plan", "step_skip", {"why": "<one line>"})`, with changed plan files put back.
+6. A step that will not be done: `plan_write.step_skip(why="<one line>")`, with changed plan files put back.
 7. When an answer ends with a `Store:` line, or the end of a turn is held for the store (`store.unsaved`), the
-   ledger's copy is due: `guide("store", "skills")`.
+   ledger's copy is due: `code(skill="store")`.
 
 | `step_done` refuses | Move |
 |---|---|
@@ -175,7 +176,7 @@ check out is ignored. Never AskUserQuestion, a plan of its own, a merge or a clo
 | `step-other-files`: a changed file belongs to another step | commit it in its own step |
 | `step-owed`: a behaviour without its test, or no green verify of the current files | write the test, verify again |
 | `step-protected-branch`: the branch is protected | work on a branch of the plan |
-| a commit guard: a secret, an AI mark, a banned word, agent files | `guide("refused", "skills")` |
+| a commit guard: a secret, an AI mark, a banned word, agent files | `code(skill="refused")` |
 
 One more file or test with no new approval, from the shell:
 ```
@@ -192,17 +193,17 @@ Shell commands: write them plain (one command, plain paths), and edit files with
 the harness cannot read whole (a script, a loop, `$VAR` paths, `git checkout <branch>`) asks the user, except in
 auto mode: there it runs, and the harness compares the repositories before and after. A file it changed outside the
 plan is named right after (`plan.outside_after`) and holds the turn (`stop.outside`) until it is undone or added; a
-file it made (a `.pyc` of a test run) goes with `run("plan", "undo", {"files": [...]})`.
+file it made (a `.pyc` of a test run) goes with `plan_write.undo(files=[...])`.
 
 ## 4. Ship
-- Commit named files outside a step: `run("git", "commit", {"files": ["a.py"], "message": "..."})`. Paths from the
+- Commit named files outside a step: `git_write.commit(files=["a.py"], message="...")`. Paths from the
   plan's root, never `.` or a folder; the next `step_done` adopts the commit.
-- Push: `run("git", "push", {})` pushes the plan's branch to origin, after the last step, from a unit's repository,
+- Push: `git_write.push()` pushes the plan's branch to origin, after the last step, from a unit's repository,
   on a branch that is not protected. The repository that holds the harness never pushes this way.
-- Merge request: push first, then `run("git", "mr_open", {"title": "...", "description": "...", "target": "main"})`.
+- Merge request: push first, then `git_write.mr_open(title="...", description="...", target="main")`.
   The answer is a form with the full text; ask it exactly as given, and after the user's "Allow" call `mr_open`
   again with exactly the same text. No AI mark and no banned word in it. It goes through GitLab REST.
-- Merge a GitHub pull request of the plan: `run("plan", "merge", {"pr": <its number>})`, once CI is green on it, or
+- Merge a GitHub pull request of the plan: `plan_write.merge(pr=<its number>)`, once CI is green on it, or
   at once when the repository has no CI. The
   plan's one Approve covers this merge, as it covers each child's: no form is asked. The harness merges only the
   plan's own pull request: open, its head the plan's last commit, its base the plan's base, CI green on that commit.
@@ -224,12 +225,12 @@ GitHub, and the base of the plan in force). There
 these ask the user first: `git add -A`/`.`, `--no-verify`, `reset --hard`, a force push, any write on the branch, a
 push from the harness's repository, agent files (`.claude/`, `CLAUDE.md`, `.mcp.json`, `AGENTS.md`) staged or
 pushed, git with `-c`/`--git-dir`/`--work-tree`. To run one:
-`run("git", "run", {"repo": "<folder>", "args": ["push", "origin", "work"]})` (`args` are the words after `git`). Asked:
+`git_write.run(repo="<folder>", args=["push", "origin", "work"])` (`args` are the words after `git`). Asked:
 the answer is a form question; ask it exactly as given, then run exactly the same command again. Prefer a branch of
 the plan and a merge request.
 
 ## The cost report
-`run("report", "mr_cost", {"from": "2026-11-01", "to": "2026-11-26", "slug": "<artifact>"})` writes the MR cost page of a
+`report_write.mr_cost(**{"from": "2026-11-01", "to": "2026-11-26"}, slug="<artifact>")` (`from` is a Python word, so it goes in a dict) writes the MR cost page of a
 UTC time range in one call, with no plan (guide `report` for all of it): one row per merged MR (read once from GitHub
 and kept in the ledger), a row for the work tied to no plan, the mode of each row (single, parent or child, in the
 user's Vietnamese headers), parent and child tokens by type, tool calls and USD at the harness list prices; a plan's
@@ -245,28 +246,27 @@ stops at the handback; for an older child, give its copy's totals once with `{"c
 (plan and name: names repeat across plans). Prices are the published list prices (plan 120): a cache write of 1 hour
 costs 2 times the input price, of 5 minutes 1.25 times, and a Haiku 5.5 message whose prompt is over 100K tokens is
 priced on its long card.
-A project report (history, tool calls, the store; plan 229) is the skill `fullreport` (`guide("fullreport", "skills")`):
-`run("report", "load", {})` until every store copy is in the memory, then `run("report", "analyze", {})`; no script.
+A project report (history, tool calls, the store; plan 229) is the skill `fullreport` (`code(skill="fullreport")`):
+`report_write.load()` until every store copy is in the memory, then `report_write.analyze()`; no script.
 
 ## Load an old session (resume, plans 212 and 214)
 Only when the user asks to load, resume or continue an old session. When they name it (its app title, the name its row
-has in the sessions index `sessions.csv`; a child is `<title>_child<k>`): `run("sessions", "resume", {"name":
-"<its name>"})`, never the platform's session list and never a search of the whole store. Then make only the Drive
+has in the sessions index `sessions.csv`; a child is `<title>_child<k>`): `sessions_read.resume(name="<its name>")`, never the platform's session list and never a search of the whole store. Then make only the Drive
 calls the harness names (plan 220): its answer names the first, and each next one comes with the Drive answer itself, as
 a note after a search or in the download's own answer (the index search and download, that session's folder searched
 newest first, the download of its newest copy; the hook reads the index and joins the copy). The copy's download
 answers with the brief, down to its line `End of the brief`: one resume call and four Drive calls at most. Call resume
 again only when no next call is named, or the brief's end line is missing. An unknown name answers the names the index
-holds: ask the user which one, never guess. With no name, `run("sessions", "resume", {})` loads the newest other session
+holds: ask the user which one, never guess. With no name, `sessions_read.resume()` loads the newest other session
 the same way (the store search, then the download of its newest copy). Its brief gives that session's standing rules,
 its last turns typed by the user with your final replies, its open plan and crew, and the user's last request: follow
 it, and do not ask the user to say it again. It is as new as that session's last backup: turns typed after it are not
-in the store yet (the backup's pace, `guide("store", "skills")`).
+in the store yet (the backup's pace, `code(skill="store")`).
 `{"sid": "<session id>"}` reads a session the ledger or the memory holds; `{"sid", "turn": n}` gives one turn whole.
-When the user gives a rule for all later work, keep it in their words: `run("sessions", "rule", {"text": "..."})`
+When the user gives a rule for all later work, keep it in their words: `sessions_write.rule(text="...")`
 (`{"drop": "<id>"}` ends one).
 **Takeover** (plan 226): when the brief shows an open plan and the user asks to carry it on here,
-`run("plan", "takeover", {"sid": "<its session id>"})` checks it and presents it under its own desk id; ask its form
+`plan_write.takeover(sid="<its session id>")` checks it and presents it under its own desk id; ask its form
 exactly as given. The user's Approve moves the plan here (its number, branch and finished steps; the clone goes on its
 branch at origin's head), and the answer gives the old session's `archive_session` call: make it. A refusal says why
 (a plan in force here, a newer step on origin than the copy knows...). A plan with children or lanes is not taken
@@ -274,13 +274,13 @@ over yet.
 
 ## 5. Close
 1. A plan in the harness's own repository stays open in Deliver after its last `step_done`: push its branch
-   (`run("git", "run", {"repo", "args": ["push", "-u", "origin", "<branch>"]})`), open its pull request into the
-   plan's base, wait for its green CI check, then `run("plan", "merge", {"pr"})`;
+   (`git_write.run(repo=..., args=["push", "-u", "origin", "<branch>"])`), open its pull request into the
+   plan's base, wait for its green CI check, then `plan_write.merge(pr=...)`;
    that merge closes it delivered.
-2. Any other plan: `run("plan", "plan_close", {"summary": "<what was done>"})`. The harness builds the account from
+2. Any other plan: `plan_read.plan_close(summary="<what was done>")`. The harness builds the account from
    the ledger and answers with the close form. Ask it exactly as given; only the user's answer closes the plan:
    "Delivered", "Drop plan" (abandoned), "Keep open" (it stays open).
 3. Tell the user in one or two lines what was delivered and what was not.
-4. Old plans still open: `run("ledger", "plans_settle", {})` lists them and what proves their end; with
+4. Old plans still open: `ledger_write.plans_settle()` lists them and what proves their end; with
    `{"write": true}` it ends the proven ones; `{"drop": ["<pd-id>"]}` ends unproven plans of sessions that no longer
    run, after the user's "Allow" in the form it gives.

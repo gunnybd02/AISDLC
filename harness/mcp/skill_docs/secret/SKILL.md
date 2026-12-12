@@ -55,14 +55,14 @@ DEMO_SECRET=change-me
 ## Steps (when the user asks to load a project's keys)
 1. Find the file: the Drive tool `search_files` with `title = '<project>' and parentId = '<store folder id>'` gives
    the project folder; then `title = '.env' and parentId = '<project folder id>'`.
-2. `run("secret", "expect", {"fileId": "<its id>", "project": "<project>"})`.
+2. `secret_write.expect(fileId="<its id>", project="<project>")`.
 3. Download it once with the Drive tool `download_file_content` and that fileId, within 10 minutes. The hook keeps
    the keys in that project's space (the other projects stay as they are); you see only their names. Claude Code
    saves a downloaded file to its tool-results folder: the hook reads that copy and deletes it. Never download an env
    file any other way.
-4. `run("secret", "keys")` lists every loaded project, its keys and the programs each may be used by
+4. `secret_read.keys()` lists every loaded project, its keys and the programs each may be used by
    (`{"project": "<project>"}` for one).
-5. `run("secret", "run", {"project": "Aegis", "keys": ["DATABASE_URL"], "command": ["psql", "-c", "select 1"]})`:
+5. `secret_write.run(project="Aegis", keys=["DATABASE_URL"], command=["psql", "-c", "select 1"])`:
    only that project's named keys are environment variables of that one command; every loaded value, its base64 and
    its hex are `****` in its output.
 

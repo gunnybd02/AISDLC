@@ -115,7 +115,7 @@ class ReportTest(unittest.TestCase):
         skills = Skills(CODE_DIR / "harness" / "mcp" / "skill_docs")
         for name in ("work", "orchestrate"):
             text = skills.get(name).text
-            self.assertIn("report.mr_cost" if name == "orchestrate" else 'run("report", "mr_cost"', text)
+            self.assertIn("report.mr_cost" if name == "orchestrate" else "report_write.mr_cost(", text)
             self.assertNotIn("cost_report", text)
 
     def test_p123_ac5_the_report_skill_says_the_call_its_inputs_joining_and_the_publish_calls(self):
@@ -124,8 +124,8 @@ class ReportTest(unittest.TestCase):
         from harness.mcp.skills.library import Skills
         from harness.tests import CODE_DIR
         text = " ".join(Skills(CODE_DIR / "harness" / "mcp" / "skill_docs").get("report").text.split())
-        for part in ('run("report", "mr_cost"', "`from`, `to`", "A reversed range", "all time", "`memory`", "`slug`",
-                     "join their copies first", 'run("ledger", "join"', "mcp__claude-artifacts__get_artifact",
+        for part in ("report_write.mr_cost(", "`from`, `to`", "A reversed range", "all time", "`memory`", "`slug`",
+                     "join their copies first", "ledger_write.join(", "mcp__claude-artifacts__get_artifact",
                      "mcp__claude-artifacts__publish_files", "**`index.html` only**"):
             self.assertIn(part, text)
 

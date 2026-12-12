@@ -14,7 +14,7 @@ class HandoverResumeTest(unittest.TestCase):
         this plan's row."""
         skills = HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs"
         work = flat(skills / "work" / "SKILL.md")
-        for part in ('run("sessions", "resume", {})', 'run("sessions", "rule", {"text": "..."})',
+        for part in ("sessions_read.resume()", 'sessions_write.rule(text="...")',
                      "Only when the user asks to load, resume or continue an old session",
                      "**Takeover** (plan 226): when the brief shows an open plan"):
             with self.subTest(part=part):
@@ -49,7 +49,7 @@ class HandoverResumeTest(unittest.TestCase):
         handover has this plan's row."""
         skills = HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs"
         work = flat(skills / "work" / "SKILL.md")
-        for part in ('`run("sessions", "resume", {"name": "<its name>"})`', "never the platform's session list",
+        for part in ('`sessions_read.resume(name="<its name>")`', "never the platform's session list",
                      "four Drive calls at most", "ask the user which one, never guess"):
             with self.subTest(part=part):
                 self.assertIn(part, work)
@@ -125,10 +125,10 @@ class HandoverResumeTest(unittest.TestCase):
         upload; the map names the mode; the handover has this plan's row."""
         store = flat(HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs" / "store" / "SKILL.md")
         for part in ("## The backup mode (plan 219)", "`HARNESS_STORE_EVERY` in the environment",
-                     '`run("ledger", "store_every", {"turns": 5})` for this machine, from now',
+                     "`ledger_write.store_every(turns=5)` for this machine, from now",
                      "`HARNESS_STORE_UPLOAD_URL` and `HARNESS_STORE_UPLOAD_KEY` in the environment",
                      "the model uploads only when that is not set up or fails",
-                     'When the user asks to save, or says they leave: `run("ledger", "export", {"reason": "manual"})`'):
+                     'When the user asks to save, or says they leave: `ledger_write.export(reason="manual")`'):
             with self.subTest(part=part):
                 self.assertIn(part, store)
         self.assertIn("Plan 219: the backup mode", flat(HANDOVER.parent / "map.md"))
@@ -257,7 +257,7 @@ class HandoverResumeTest(unittest.TestCase):
         says a step is backed up at once."""
         skills = HANDOVER.parent.parent.parent / "harness" / "mcp" / "skill_docs"
         work = flat(skills / "work" / "SKILL.md")
-        for part in ('run("plan", "takeover", {"sid": "<its session id>"})', "Then it pushes the plan's branch to origin",
+        for part in ('plan_write.takeover(sid="<its session id>")', "Then it pushes the plan's branch to origin",
                      "the answer gives the old session's `archive_session` call: make it",
                      "A plan with children or lanes is not taken over yet"):
             with self.subTest(part=part):
