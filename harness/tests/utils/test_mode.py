@@ -39,7 +39,7 @@ class ModeTest(unittest.TestCase):
         ports = {"plans": port, "session": lambda: "s1", "units": lambda: {}, "limits": lambda: {}, "github": None}
         with self.assertRaises(ActionError) as caught:
             Spawn().run(ActionContext(ports), {"name": "echo"})
-        self.assertIn("start each with run('orchestra', 'lane', {name}), not spawn", str(caught.exception))
+        self.assertIn("start each with orchestra_write.lane(name=...), not spawn", str(caught.exception))
 
 
 if __name__ == "__main__":

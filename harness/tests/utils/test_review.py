@@ -314,7 +314,7 @@ class ReviewTest(Scenario):
         text = review.reject(self.port, "s1", "hello", "AC2 is not tested", 3, github)
         self.assertIn("round 1 of 3", text)
         self.assertNotIn("send_message", text)
-        self.assertIn("run('orchestra', 'spawn', {name: 'hello'})", text)
+        self.assertIn("orchestra_write.spawn(name='hello')", text)
         spawned = Spawn().run(self.ctx(), {"name": "hello"})  # the same child, in a fresh session
         prompt = fill.call_in(self.port, spawned)["prompt"]  # the whole call, kept behind the fill tag
         self.assertIn("You are a fresh session of this child", prompt)

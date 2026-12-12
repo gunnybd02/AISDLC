@@ -151,7 +151,7 @@ def gate(port: PlanStore, sid: str, name: str, card: Card, entry: CrewEntry, whe
                           "the code after it")
     if state == "red":
         raise ReviewError(f"the project CI is red on {head[:12]}: {'; '.join(failed) or 'see the pull request'}. Send "
-                          f"it back: run('orchestra', 'reject', {{name: '{name}', why: '<these failures>'}}).")
+                          f"it back: orchestra_write.reject(name='{name}', why='<these failures>').")
     if state in (NONE, WAITING) and pr.get("draft") and entry.get("readied") != head:
         ready(port.ticket(sid), name, github)
         set_entry(port, sid, name, card, {"readied": head}, CHECKED)
@@ -203,7 +203,7 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
     ref, said = branch(tickets.number(ticket), name), last_word(ticket, entry, name, github, port, sid)
     if said and said.get("kind") == "question":
         raise ReviewError(f"{name} asked a question and stopped: ({said.get('n')}) {said.get('words')} Answer it with "
-                          "run('orchestra', 'answer', {name, text}); a fresh session goes on from the answer.")
+                          "orchestra_write.answer(name=..., text=...); a fresh session goes on from the answer.")
     receipt = (said or {}).get("receipt")
     if not receipt:
         raise ReviewError(f"{name} has posted no handback on its draft: it has not handed back (it is still working)")
@@ -244,8 +244,8 @@ def check(port: PlanStore, sid: str, name: str, units: dict[str, Any], verify: l
                                       "lastCheck": {"green": green, "at": now(), "lines": lines[:12],
                                                     "sha": said.get("sha")},
                                       "receipt": receipt, "handbackUrl": said.get("url")}, CHECKED)
-    head = "Green: accept it with run('orchestra', 'accept', {name}): it merges the pull request." if green else \
-        "Not green: send it back with run('orchestra', 'reject', {name, why})."
+    head = "Green: accept it with orchestra_write.accept(name=...): it merges the pull request." if green else \
+        "Not green: send it back with orchestra_write.reject(name=..., why=...)."
     return "\n".join([f"Check of {name}: {head}"] + lines)
 
 
@@ -287,8 +287,8 @@ def say_back(port: PlanStore, sid: str, name: str, card: Card, kind: str, n: int
     fresh = {"note": f"{what} ({url}): {words}", "words": words, "url": url, "at": now()}  # crew.status shows note
     set_entry(port, sid, name, card, {**change, "sent": sent, "fresh": fresh}, state)
     return (f"The {what} is the comment {url} on its draft; nothing is sent to the child. Open a fresh session for it "
-            f"now: run('orchestra', 'spawn', {{name: '{name}'}}) gives the create_session call (its brief holds the "
-            f"words), then run('orchestra', 'started', {{name: '{name}', sid}}).")
+            f"now: orchestra_write.spawn(name='{name}') gives the create_session call (its brief holds the "
+            f"words), then orchestra_write.started(name='{name}', sid=...).")
 
 
 def reject(port: PlanStore, sid: str, name: str, why: str, rounds: int, github: Callable[..., Any]) -> str:

@@ -36,9 +36,9 @@ class LaneBriefTest(unittest.TestCase):
                      "Goal: Add a hello module", "- AC1 (p7.hello.ac1): hello('Ann') is 'Hello, Ann'",
                      "- AC2 (p7.hello.ac2): an empty name raises ValueError", "orch-probe/hello.py",
                      "orch-probe/test_hello.py", "mcp__harness__code", 'orchestra_write.take(lane="hello")',
-                     'is this script for mcp__harness__code', 'run("plan", "test_add"',
-                     'run("verify", "run"', 'run("plan", "step_done"', 'run("orchestra", "push", {})',
-                     'run("orchestra", "handback"', "handed back", "Never: AskUserQuestion",
+                     'is this script for mcp__harness__code', "plan_write.test_add(",
+                     "verify_write.run(", "plan_write.step_done(", "orchestra_write.push()",
+                     "orchestra_write.handback(", "handed back", "Never: AskUserQuestion",
                      "the harness's CLI in the shell"):
             self.assertIn(part, text)
         self.assertEqual(lanebrief.parse(text), {"name": "hello", "plan": 7})
@@ -52,7 +52,7 @@ class LaneBriefTest(unittest.TestCase):
         never = text[text.index("Never:"):]
         self.assertIn("running tests by hand (python3 -m unittest, pytest", never)
         self.assertIn("it is the only way you run tests, and it leaves no bytecode behind", text)
-        self.assertIn('run("plan", "undo", {"files": ["<its path>"]})', text)
+        self.assertIn('plan_write.undo(files=["<its path>"])', text)
 
     def test_p256_lanefeat_ac1_brief_holds_each_features_layers_and_the_impact_line(self):
         """p256.lanefeat.ac1: a card with features gets their lines (does, why, ac, code, tests, impact line)."""

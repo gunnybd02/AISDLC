@@ -9,7 +9,7 @@ from pathlib import Path
 from harness.nets import files, read
 from harness.utils.plan.clean import NOTE  # the one owner of the pattern
 
-BUDGET = 63 # the notes left after the cleanup of the simple tags; lower it as more go, never raise it
+BUDGET = 60 # the notes left after the cleanup of the simple tags; lower it as more go, never raise it
 
 
 def count(claude_dir: Path) -> int:

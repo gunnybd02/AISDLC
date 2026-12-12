@@ -88,8 +88,8 @@ class DraftTest(DraftScenario):
         for line in ("Your features: what each is for", "orch-probe.hello: greets a person by name",
                      "  why: the probe proves a child's work end to end", "  code: orch-probe/hello.py",
                      "  ac: hello with an empty name raises ValueError",
-                     "  Tests a change reaches (0 of 0 test modules): none", "Before your handback: run('context', "
-                     "'impact', {}) on your branch."):
+                     "  Tests a change reaches (0 of 0 test modules): none", "Before your handback: "
+                     "context_read.impact() on your branch."):
             self.assertIn(line, prompt)
 
     def test_spawn_opens_one_draft_after_an_empty_start_commit_and_gives_the_watch_call(self):

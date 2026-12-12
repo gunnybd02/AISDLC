@@ -194,7 +194,7 @@ class SendTest(Scenario):
         self.hand_back()
         text = Reject().run(self.ctx(), {"name": "hello", "why": "AC2 is not tested"})
         self.assertIn("nothing is sent to the child", text)
-        self.assertIn("run('orchestra', 'spawn', {name: 'hello'})", text)
+        self.assertIn("orchestra_write.spawn(name='hello')", text)
         self.assertNotIn(cloud.MESSAGE, text)
         self.assertEqual(orders.target_of({}, "hello"), {})
 

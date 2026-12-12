@@ -41,23 +41,23 @@ class SituationTest(unittest.TestCase):
             "May change: src/greet.py, tests/test_greet.py",
             "Owes: s2.greet.hello (test written)",
             "Last verify: green",
-            'Next: run("plan", "step_done", {"message": "<what the step did>"})'])
+            'Next: plan_write.step_done(message="<what the step did>")'])
 
         red = situation.lines({**BASE, "map": RMAP, "problem": "",
                                "plan": plan(owed=[("s2.greet.hello", False)], verified=False, changed=["src/a.py"])})
         self.assertIn("Owes: s2.greet.hello (test missing)", red)
         self.assertIn("Last verify: RED; changed since a green one: src/a.py", red)
-        self.assertTrue(red[-1].startswith('Next: write the test of s2.greet.hello; then run("verify", "run", {})'))
+        self.assertTrue(red[-1].startswith('Next: write the test of s2.greet.hello; then verify_write.run(plan=...)'))
 
         done = situation.lines({**BASE, "map": RMAP, "problem": "", "plan": plan(phase="deliver")})
         self.assertIn("Plan 7: Greet people; all 3 steps done, in Deliver.", done)
-        self.assertIn('run("plan", "merge", {"pr": <its number>})', done[-1])
+        self.assertIn("plan_write.merge(pr=<its number>)", done[-1])
 
         bare = situation.lines({**BASE, "map": None, "problem": "no context folder: give path", "plan": None})
         self.assertEqual(bare[1:3], ["Map: none (no context folder: give path)",
                                      "Plan: none in force in this session."])
-        self.assertTrue(bare[-1].startswith('Next: present a plan: run("plan", "plan_present"'))
-        self.assertIn('run("context", "map"', bare[-1])
+        self.assertTrue(bare[-1].startswith("Next: present a plan: plan_write.plan_present("))
+        self.assertIn("context_write.map(", bare[-1])
 
     def test_s3_context_now_reads_the_open_step_of_the_ticket(self):
         """s3.context.now: the facts of an open ticket: its number, open step, files, owed behaviours with whether

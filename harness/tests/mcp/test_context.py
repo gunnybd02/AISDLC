@@ -108,7 +108,7 @@ class ContextActionTest(unittest.TestCase):
             with mock.patch.dict("os.environ", {"HARNESS_CONTEXT": ""}):
                 bare = Now().run(ctx, {"repo": str(self.clone)})
         self.assertIn("Map: none (no context folder: give path", bare)
-        self.assertIn('run("context", "map"', bare)
+        self.assertIn("context_write.map(", bare)
 
     def test_p256_nowpr_ac3_now_says_in_one_line_that_github_was_not_asked_and_answers_the_rest(self):
         """AC3: with no GitHub access or a repository not on GitHub, now says so in one line and answers the rest."""

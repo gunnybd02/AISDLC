@@ -115,19 +115,19 @@ def next_calls(f: dict[str, Any]) -> list[str]:
     """The next one to three moves, in order."""
     plan, out = f["plan"], []
     if plan is None:
-        out.append('present a plan: run("plan", "plan_present", {"plan": {...}}) (guide("work", "skills"), part 2)')
+        out.append('present a plan: plan_write.plan_present(plan={...}) (code(skill="work"), part 2)')
     elif plan["phase"] == tickets.DELIVER:
         out += ["open the pull request into the plan's base and wait for its CI",
-                'run("plan", "merge", {"pr": <its number>})']
+                'plan_write.merge(pr=<its number>)']
     else:
         missing = [i for i, written in plan["owed"] if not written]
         if missing:
             out.append("write the test of " + ", ".join(missing))
         if missing or plan["verified"] is not True or plan["changed"]:
-            out.append('run("verify", "run", {}) and fix what is red')
-        out.append('run("plan", "step_done", {"message": "<what the step did>"})')
+            out.append('verify_write.run(plan=...) and fix what is red')
+        out.append('plan_write.step_done(message="<what the step did>")')
     if f["map"] is None:
-        out.append('no map of this repository: run("context", "map", {"path": "<the context folder>"}) drafts one')
+        out.append('no map of this repository: context_write.map(path="<the context folder>") drafts one')
     return out
 
 

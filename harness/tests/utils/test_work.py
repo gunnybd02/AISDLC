@@ -227,7 +227,7 @@ class WorkTest(unittest.TestCase):
         self.assertIn("Handback posted as the comment https://github.com/o/r/pull/5#issuecomment-901 on your draft", text)
         self.assertNotIn("send_message", text)
         self.assertTrue(text.endswith("You send no message; the orchestrator reads your draft and your branch."))
-        self.assertIn("Save your ledger to the store: run('ledger', 'export', {reason: 'handback'})", text)
+        self.assertIn("Save your ledger to the store: ledger_write.export(reason='handback')", text)
         post, = github.posts
         self.assertIn("Changed: app/orders.py lists orders", post["body"])
         self.assertIn("Risks: paging is not done", post["body"])
