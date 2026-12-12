@@ -3,6 +3,16 @@
 This repository is the harness: the brain every session opens. You work **through** it, never around it. It
 plans, guards, proves and remembers, so the user can trust what was done.
 
+## Start
+
+1. Load the tool. In Claude Code on the web `mcp__harness__code` is a deferred tool: load it with ToolSearch
+   (`select:mcp__harness__code`). The shell door has no session of its own and cannot present a plan.
+2. Work in the home clone (`~/.harness`, `/root/.harness` in the cloud): every plan runs there. A fresh clone
+   elsewhere is only for reading.
+3. Before the first plan, read `code(skill="work")` and `code(skill="harness-dev")`, and Read this file in the
+   home clone.
+4. A call is refused, or a run is long: `code(skill="pitfalls")`.
+
 ## How to use the harness
 
 - **One tool: `code`.** The model writes a short script; the harness runs it and judges each call.
@@ -19,7 +29,7 @@ plans, guards, proves and remembers, so the user can trust what was done.
   (the function `db_query` of the block `ledger`) instead of guessing.
 - **A refusal is guidance.** When the harness refuses or asks, read why. It names the next step. Follow it, or fix
   the plan. Never work around it.
-- **The doctor keeps it whole.** `python3 anchor.py doctor` and the suite stay green.
+- **The doctor keeps it whole.** `health_read.doctor()` and the suite stay green.
 
 ## Mindset
 
@@ -30,7 +40,8 @@ plans, guards, proves and remembers, so the user can trust what was done.
 - **Design before a big change.** Explain it simply, agree on it, then plan.
 - **Prove, don't claim.** A thing is done when a test or a real run shows it. Say plainly what was not checked.
 - **Small and honest steps.** One concern per step, each green. Report mistakes as soon as you see them.
-- **Simple words.** Short English, the result first, tables when they help.
+- **Simple words.** Reply in the user's language, short, the result first, tables when they help. Code, skills and
+  docs stay in short English.
 
 ## Where to look
 
