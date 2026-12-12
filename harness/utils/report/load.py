@@ -5,7 +5,7 @@ code cannot call Drive, so each answer names the next calls, and the hook does t
 2. listed: up to BATCH downloads of the copies the memory lacks (join.drive_ids), each expected (fetch.expect), so the
    hook joins each download into the memory and keeps its Drive id; this session's own session and plan copies are
    left out, its ledger holds their rows; a child's copy is always loaded, it is another ledger's, and so is a copy
-   named the long way from before short names (plan 230: the join takes each row once);
+   named the long way from before short names (the join takes each row once);
 3. none left: done, with the counts, and analyze named.
 A copy whose join failed keeps no Drive id, so the next call names it again.
 With the user's store script set up (storescript), load does steps 1 and 2 itself, with no Drive call by the model:
@@ -103,7 +103,7 @@ def missing(port: PlanStore) -> tuple[list[dict[str, str]], list[dict[str, str]]
 def done(kept: list[dict[str, str]], own: set[str]) -> str:
     """The line of a load with nothing left."""
     return (f"Loaded: the memory holds every copy the store showed ({len(kept) - len(own)} copies; {len(own)} of this "
-            "session's own left out, its ledger holds their rows). Next: run('report', 'analyze', {}) writes the page "
+            "session's own left out, its ledger holds their rows). Next: report_write.analyze() writes the page "
             "and answers the core results.")
 
 
@@ -129,7 +129,7 @@ def scripted(port: PlanStore) -> list[str]:
     still = len(missing(port)[1])
     if still >= len(left):
         return [f"Loaded through the store script: none of {len(lines)} copies joined, so the load stops here (the "
-                "lines say why); run('report', 'analyze', {}) reads what the memory holds."] + lines
+                "lines say why); report_write.analyze() reads what the memory holds."] + lines
     head = (f"Loaded through the store script: {len(lines)} of the {len(left)} copies the memory lacked, no Drive "
             f"call needed. {still} left: make this load call again." if still else
             f"Loaded through the store script: {len(lines)} copies, none left. " + done(kept, own))

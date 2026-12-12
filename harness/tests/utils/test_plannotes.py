@@ -35,7 +35,7 @@ class NotesTest(StoryBase):
         for part in ('Notes of plan 3 "Greet people with children"', "read from the ledger",
                      "- order.sent (1): stop round 1 to kid", "- child.cost (1): 3/kid: $0.16",
                      "- ci.result (1): o/r#31 none", "Also kept, not shown: shell.before 2",
-                     "Reviews: none yet.", '"unit": "plan"', f'"ref": "{self.parent}"', '"identifier": "plan-3"'):
+                     "Reviews: none yet.", 'unit="plan"', f'ref="{self.parent}"', 'identifier="plan-3"'):
             self.assertIn(part, text)
         self.assertFalse(self.port.annotate(lambda: "s1", {"unit": "plan", "ref": self.parent, "name": "review",
                                                     "identifier": "plan-3", "label": "went well", "score": 0.9,

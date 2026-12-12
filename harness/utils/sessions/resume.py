@@ -13,7 +13,7 @@ With name, no store-wide search: the newest sessions index (sessions.csv: its se
 the hook) names the session's folder; one newest-first search of that folder; the download of its newest copy; the
 brief. Four Drive calls at most; an unknown name answers the names the index holds.
 
-Every answer has a kind (answer, flow; plan 220): MOVE (one Drive call to make), BRIEF, or END (nothing can be loaded,
+Every answer has a kind (answer, flow): MOVE (one Drive call to make), BRIEF, or END (nothing can be loaded,
 and why). After a MOVE the hook names the next step itself with each Drive answer (follow.py), so one sessions.resume
 call and the Drive calls are a whole load; a move's words still say to call again when no next step is named."""
 from __future__ import annotations
@@ -116,8 +116,8 @@ def turns_of(cons: Sequence[sqlite3.Connection], sid: str) -> dict[int, dict[str
         sid: the session id.
 
     Returns:
-        Each turn once, with the newest reply any of them holds (None when none). A row stored as the user's before
-        plan 213 that holds a subagent's report or a restart notice is skipped (activity.from_others).
+        Each turn once, with the newest reply any of them holds (None when none). A row stored as the user's by an
+        older harness that holds a subagent's report or a restart notice is skipped (activity.from_others).
     """
     out: dict[int, dict[str, Any]] = {}
     for con in cons:
@@ -125,7 +125,7 @@ def turns_of(cons: Sequence[sqlite3.Connection], sid: str) -> dict[int, dict[str
             if not activity.from_others(text):
                 out.setdefault(int(n), {"text": text, "at": at, "reply": None})
     kept = [con for con in cons if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'pl_replies'").fetchone()]
-    for n, turn in out.items():  # a memory made before plan 212 has no replies table until a join raises it
+    for n, turn in out.items():  # an older memory has no replies table until a join raises it
         found = [r for r in (replies.newest(con, sid, n) for con in kept) if r]
         turn["reply"] = max(found, key=lambda r: r["at"]) if found else None
     return out
@@ -147,8 +147,8 @@ def work_lines(ticket: Optional[dict[str, Any]]) -> list[str]:
     step = f"step {int(ticket.get('step') or 0) + 1} of {steps}" if steps else "a plan with no steps"
     crewed = plan.get("children") or ticket.get("crew") or ticket.get("child")
     move = ("A plan with children or lanes cannot be taken over yet: carry it on with a plan of this session."
-            if crewed else "To carry it on here when the user asks: run('plan', 'takeover', "
-            f"{{\"sid\": \"{ticket.get('sid')}\"}}); the user's Approve in its form moves it here and archives that "
+            if crewed else "To carry it on here when the user asks: plan_write.takeover("
+            f"sid=\"{ticket.get('sid')}\"); the user's Approve in its form moves it here and archives that "
             "session.")
     out = [f"Open work: plan {plan.get('id')} \"{plan.get('title')}\" ({ticket.get('phase')}, {step}; desk id "
            f"{plan.get('plan_id')}). {move}"]
@@ -183,7 +183,7 @@ def brief(cons: Sequence[sqlite3.Connection], sid: str, count: int = TURNS, sour
                   f"  my reply: {cut(reply['text'], CUT) if reply else '(no reply kept)'}"]
     if numbers:
         lines.append(f"The user's last request (turn {numbers[-1]}): {cut(turns[numbers[-1]]['text'], CUT)}")
-    lines.append(f"One turn whole: run('sessions', 'resume', {{\"sid\": \"{sid}\", \"turn\": <n>}}).")
+    lines.append(f"One turn whole: sessions_read.resume(sid=\"{sid}\", turn=<n>).")
     return "\n".join(lines)
 
 

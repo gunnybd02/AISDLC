@@ -203,7 +203,7 @@ def collect(port: Any, start: int, end: int, memory: bool = False) -> dict[str, 
     """
     if memory:
         if not memory_of(port.path).is_file():
-            raise LedgerError("there is no memory yet: join ledger copies first with run('ledger', 'join', {files})")
+            raise LedgerError("there is no memory yet: join ledger copies first with ledger_write.join(files=...)")
         port = MemoryPort(port.path)
     known = costs.plans(port)
     days: dict[str, dict[str, float]] = {}

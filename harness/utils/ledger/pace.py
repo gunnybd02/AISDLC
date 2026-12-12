@@ -3,20 +3,20 @@ store, so each backup is one more call for the model; the user sets how many typ
 with no change of code:
 
   HARNESS_STORE_EVERY=5                    the environment's setting, for every new session
-  run('ledger', 'store_every', {turns})    this machine's own setting, from now (the newest counts)
+  ledger_write.store_every(turns=...)      this machine's own setting, from now (the newest counts)
 
-The default is 1: every typed turn ends with a backup, as since plan 212. A session's first copy is always asked at
+The default is 1: every typed turn ends with a backup. A session's first copy is always asked at
 once, so the session is in the store (and in the sessions index) from its first reply. Only the turn-end hold is paced
 (due): a plan's close copy, a copy after a push and a save the user asks for are made as before. The work the store
 does not hold is still counted by store.owed; due only says whether this turn's end asks for it.
 
-The count starts at the newest copy in the session's own folder (home, plan 221), not at a plan's close copy: that
+The count starts at the newest copy in the session's own folder, not at a plan's close copy: that
 one goes to the plan's folder (layout.scope_path), while a session loaded by name is read from its own folder
 (utils/sessions/resume.py). A close copy used to restart the count, so that folder got no copy for hours and a load
 was that old. And once the store holds a close copy newer than the session's own newest (behind), the next turn's end
 asks one session copy at once, even with no new work: the newest state is then where a load reads it.
 
-A commit or a plan event (a step done, an approval) makes the backup due at once, whatever the pace (plan 226, moved):
+A commit or a plan event (a step done, an approval) makes the backup due at once, whatever the pace:
 the copy a takeover reads (utils/plan/takeover.py) then knows the newest finished step and approved revision."""
 from __future__ import annotations
 
@@ -215,5 +215,5 @@ def status(port: PlanStore) -> str:
     often = "every typed turn" if turns == 1 else f"every {turns} typed turns"
     return (f"Backup at a turn's end: {often} ({source}), counted from the newest copy in the session's own folder; a "
             "session's first copy, a plan's close and a save the user asks for are at once, and a plan's close is "
-            f"followed by one session copy. Change it: run('ledger', 'store_every', {{turns}}), or {ENV} in the "
+            f"followed by one session copy. Change it: ledger_write.store_every(turns=...), or {ENV} in the "
             "environment for new sessions.")

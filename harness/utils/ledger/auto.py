@@ -1,6 +1,6 @@
 """Auto: the harness's own upload of a ledger copy, tried before the model is asked. The harness holds no
 login to Google Drive; it can only post the copy to an address the user set up over their own store (a small endpoint
-of theirs that adds files under the store folder: the Google Apps Script of harness/ggdrive, plans 222 and 223, whose
+of theirs that adds files under the store folder: the Google Apps Script of harness/ggdrive, whose
 loader.gs the user deploys once in their own Google account as the store skill says; it runs upload.gs from the
 owner's merges), named in the environment by the user, never in the tree:
 
@@ -75,7 +75,7 @@ def status() -> str:
         return (f"The harness's own upload: set up (host {host_of(url)}); a due backup is sent by the harness, and by "
                 "the model only when that fails.")
     return (f"The harness's own upload: not set up ({URL_ENV} and {KEY_ENV} in the environment set it, for the script "
-            "harness/ggdrive/loader.gs: guide('store', 'skills')), so the model uploads each due backup with one call.")
+            "harness/ggdrive/loader.gs: code(skill='store')), so the model uploads each due backup with one call.")
 
 
 def post(url: str, body: dict[str, Any], most: int = MOST, timeout: float = TIMEOUT) -> bytes:
@@ -147,7 +147,7 @@ def index_call(rows: list[tuple[str, str]]) -> tuple[str, list[tuple[str, str]]]
         (the sessions.csv file's Drive id, "" when the store holds none; the rows it holds now, in order).
 
     Raises:
-        AutoError: the address failed (send), or its answer holds no session list (a script older than plan 223
+        AutoError: the address failed (send), or its answer holds no session list (an older script
             answers that the body is no ledger copy).
     """
     answer = send({"action": "index", "rows": [[str(n), str(f)] for n, f in rows]})

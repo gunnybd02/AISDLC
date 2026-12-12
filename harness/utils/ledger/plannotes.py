@@ -1,10 +1,10 @@
-"""Plan notes (plan 188, Look-back step 4): what a plan's record kept besides its rows of proof, and its reviews.
+"""Plan notes: what a plan's record kept besides its rows of proof, and its reviews.
 
 A note (pl_notes) carries no plan id: a plan's notes are those its session kept from its first approval to its end
 (delivered or dropped; now while it runs), and each mr.merged note of its desk at any time. The kinds the harness keeps
 for its own work (shell.before, fill.call, store.path...) are counted, not shown. A review is the model's short judgment
 of a closed plan, kept by ledger.annotate (unit plan, ref its desk id, name review), marked as the model's and read by no
-gate; every close answer asks for one (review_call), as the user chose (plan 187, choice 3). Read only."""
+gate; every close answer asks for one (review_call), as the user chose. Read only."""
 from __future__ import annotations
 
 import json
@@ -33,8 +33,9 @@ def review_call(desk: str, number: int) -> str:
     args = {"unit": "plan", "ref": desk, "name": "review", "identifier": f"plan-{number}",
             "label": "went well | mixed | went badly", "score": "<0 to 1>",
             "explanation": "<one line: what went well, what was refused, what was found>"}
+    call = ", ".join(f"{key}={json.dumps(value)}" for key, value in args.items())
     return (f"Review: write one short review of plan {number} from what you saw (lookback.notes shows it later): "
-            f"run('ledger', 'annotate', {json.dumps(args)}), the label one of the three, the score a number.")
+            f"ledger_write.annotate({call}), the label one of the three, the score a number.")
 
 
 def line_of(kind: str, target: str, key: str, text: str) -> str:
