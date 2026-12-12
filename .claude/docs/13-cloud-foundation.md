@@ -50,7 +50,7 @@ gets a second owner:
 |---|---|---|
 | The same function body in two places (outside tests and nets; bodies of more than 120 characters of syntax, docstrings left out) | `owners: <file>:<line> <name> is a copy of <file>:<line> <name>` | import it from its owner |
 | An MCP action that looks a port up, `ctx.ports.get(...)` | `owners: <file>:<line> looks a port up (ports.get)` | declare it in `needs`, read `ctx.ports[name]`: the doctor then checks the server gives it |
-| A text telling the model `run('block', 'action')` for no existing action | `owners: <file>:<line> tells the model run('x', 'y'), which is no action` | rename the text with the action |
+| A text telling the model a function (`<block>_write.<function>(`) for no existing action | `owners: <file>:<line> tells the model plan_write.x(...), which is no action` | rename the text with the action |
 
 What the plan moved to one owner:
 

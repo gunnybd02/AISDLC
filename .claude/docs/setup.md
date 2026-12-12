@@ -130,24 +130,24 @@ When it expires, GitHub answers 401 and the backups fall back to the model's Dri
 - At a turn's end it makes a copy of the session's record and sends it through the store script; only if that fails
   does it ask the model for one Drive call, with the reason. A plan's close, a finished step and an approval are
   backed up at once, whatever the pace.
-- A later session loads it by name: `run("sessions", "resume", {"name": "<its title>"})`.
+- A later session loads it by name: `sessions_read.resume(name="<its title>")`.
 
 ## 6. Checks
 
 | Check | Expected |
 |---|---|
 | A new session's first note | `The harness is up to date: main ...` and the core skills listed |
-| `run("ledger", "store_status", {})` | the store folder set; the pace; `The harness's own upload: set up` |
+| `ledger_read.store_status()` | the store folder set; the pace; `The harness's own upload: set up` |
 | The script's address in a browser | `AISDLC store upload: ready (main <commit>)` |
 | `python3 ~/.harness/anchor.py doctor` | `0 errors` |
-| `run("report", "load", {})` | `Listed through the store script: ...`, then copies loaded with no Drive call |
+| `report_write.load()` | `Listed through the store script: ...`, then copies loaded with no Drive call |
 | A pull request on GitHub | its `tests` check runs and turns green before `plan.merge` merges it |
 
 ## CI and the protected main
 
 GitHub runs `.github/workflows/harness.yml` on every pull request and every push to main: the whole suite, then the
 doctor. main is protected (Settings, Branches): it changes only through a pull request whose `tests` check is green,
-admins too, so a change made outside the harness is tested before it lands. `run("plan", "merge", {"pr": n})` waits
+admins too, so a change made outside the harness is tested before it lands. `plan_write.merge(pr=n)` waits
 for that check. A red check: read its log on the pull request, fix in the branch, push again.
 
 ## 7. When something fails
@@ -162,7 +162,7 @@ starts with the reason.
 | Fixed in the editor, the address still fails | `HARNESS_STORE_UPLOAD_URL` names another, older deployment | copy the active deployment's URL into the setting; start a new session |
 | `the loader: GitHub answered 403 for /repos/.../commits/main` | GitHub's shared limit for calls with no token | part 4 |
 | `the loader: GitHub answered 401` | the token is wrong or expired | a new token, part 4 |
-| `main's newest commit is not ...: not loaded` | main's newest commit is not your verified merge (a direct push) | merge through the harness (`run("plan", "merge", {"pr": n})`) |
+| `main's newest commit is not ...: not loaded` | main's newest commit is not your verified merge (a direct push) | merge through the harness (`plan_write.merge(pr=n)`) |
 | `wrong key` | the setting and the script's `KEY` differ | make them the same word |
 | `report load` stops at 60 s (`timed out`) | a listing of about 500 copies takes about 2 minutes | call it again: the listing finished in the background and is kept |
 | A child or test session cannot make a Drive folder | Claude Code's own safety check refused the call | the parent or the user uploads; not a harness error |

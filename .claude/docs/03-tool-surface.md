@@ -4,7 +4,7 @@ The model reaches the outside through one tool, `code`: it writes a short Python
 call and gets back only what it prints. The actions are not replaced. They keep their own logic and their own refusals;
 code mode is a way to compose them. The old tools `find`, `guide` and `run` (one action per call) are not listed any
 more; the server still answers them for one release, so a client that fetched an older list is not broken. In the
-skills, `run(block, action, args)` is the notation for the hx call of that action (the skill `work` says how).
+skills, a call is written as it stands in a script: `plan_write.step_done(message=...)` (the skill `work` says how).
 
 ## 1. The idea, as in SQL
 

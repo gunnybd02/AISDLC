@@ -17,7 +17,7 @@ How it is built, in short:
   the subagent's first `orchestra.take` with `{lane}`, once the parent's Agent call of that lane was seen (note
   `lane.launch`); a lane has one agent, an agent one lane. The folder fallback was not needed: the hook input names
   the subagent (plan 194).
-- The MCP server is told no caller, so the hook stamps `caller {lane}` into a lane's `mcp__harness__run` call
+- The MCP server is told no caller, so the hook stamps `caller {lane}` into a lane's `mcp__harness__code` call
   (updatedInput) and the run tool runs it for the lane's session; a caller in any other call is taken off. A
   subagent's shell call of the harness CLI is refused (`lane.cli`); `plan.test_add` registers a lane's tests.
 - `orchestra.lane` (beside `spawn`) opens the draft, makes the lane's local clone at `<work>/lanes/p<N>-<name>` (its

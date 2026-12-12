@@ -8,8 +8,8 @@ plans, guards, proves and remembers, so the user can trust what was done.
 - **One tool: `code`.** The model writes a short script; the harness runs it and judges each call.
   - `code(search=words)`: what exists (functions, then skills).
   - `code(skill=name)` reads a skill; `code(block=name)` lists a block's functions.
-  - `code(code=..., groups=[...])` runs a script of those functions. The skill `work` says what `find`, `guide` and
-    `run(block, action, args)` mean in the skills.
+  - `code(code=..., groups=[...])` runs a script of those functions. The skills write a call as it stands in the
+    script: `plan_write.step_done(message=...)`.
   - When unsure, search, then read, then run.
 - **One way to change anything.** Plan, the user approves, build step by step, prove, ship.
   - `plan_present` shows the plan. The user answers the form it prints.
@@ -37,7 +37,7 @@ plans, guards, proves and remembers, so the user can trust what was done.
 - `.claude/docs/setup.md`: the one place to set the harness up for every session (cloud environment, the store, the
   Google store script, the GitHub token, checks, fixes); `.env.example` names every setting.
 - `.claude/docs/map.md`: the four parts (Sessions, Plan, DB, MCP server) and what comes next.
-- What was built, PR by PR: `run('lookback', 'built', {})` reads each merged pull request's own description (newest
+- What was built, PR by PR: `lookback_read.built()` reads each merged pull request's own description (newest
   first). `.claude/docs/handover.md` holds the history up to #411 and no longer grows: never add a row to it.
 - `.claude/docs/13-cloud-foundation.md`: the structure rules and how they are kept.
 - The user's specs (03, 04, 05, 12, 13) are the source of truth.

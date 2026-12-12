@@ -131,7 +131,7 @@ it, and `report load` listed 514 copies and joined 14 through it with no Drive c
 | Item | Why | How | Check |
 |---|---|---|---|
 | `GITHUB_TOKEN` in the Google script | the loader asks GitHub's API about main with no token; Google's servers share GitHub's 60 calls an hour for that, so GitHub sometimes answers 403 (seen once, 2026-12-02 15:28 UTC, in another session) and that upload falls back to the model | GitHub: Settings, Developer settings, Fine-grained tokens, new token: Public repositories (read-only), no permissions. Apps Script: Project Settings, Script Properties, add `GITHUB_TOKEN`. No new deployment. Never in a chat | the script's address still answers `ready (main ...)`; `GitHub answered 401` means a wrong or expired token |
-| `HARNESS_STORE_EVERY` from 50 to 1 | new machines back up a copy after every typed turn (this one is set to 1 by `store_every`) | the environment's settings | `run("ledger", "store_status", {})` says every typed turn |
+| `HARNESS_STORE_EVERY` from 50 to 1 | new machines back up a copy after every typed turn (this one is set to 1 by `store_every`) | the environment's settings | `ledger_read.store_status()` says every typed turn |
 
 **Later plans, named but not started:**
 

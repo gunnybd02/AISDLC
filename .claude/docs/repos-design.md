@@ -85,7 +85,7 @@ a repository's documents: `CLAUDE.md` and `AGENTS.md` at its root.
   `work`, a plan in the harness's own repository also `harness-dev`, a plan with children also `orchestrate`.
   `plan_present` (after the plan's root is found, so `harness-dev` follows the clone) and a child's `take` (after its
   registration, before its card plan opens) are refused until each skill is loaded in the session's current epoch
-  (`activity.loaded`); the refusal names each `guide("<skill>", "skills")` call and says that a compaction starts a new
+  (`activity.loaded`); the refusal names each `code(skill="<skill>")` call and says that a compaction starts a new
   epoch. A load counts from the `guide` tool (the MCP door and the shell door run the same tool), the `Skill` tool or a
   `Read` of its `SKILL.md`. `home.is_harness` tells the harness's own clone by its skill library; `clone_of`'s
   docstring now names its order. No other action or tool is refused.
