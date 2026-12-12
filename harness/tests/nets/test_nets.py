@@ -305,6 +305,14 @@ class OwnersNetTest(unittest.TestCase):
         self.assertEqual(owners_net.check(tree(self, files)),
                          ["owners: harness/utils/x.py:1 tells the model run('orchestra', 'nope'), which is no action"])
 
+    def test_s1_hint_check_a_next_step_in_the_code_form_that_names_no_action_is_reported(self):
+        """s1.hint-check: a text that names group.function( for a function that is not there is reported, and one that is
+        there is not."""
+        files = {"harness/mcp/actions/plan.py": 'ACTIONS = [("plan.plan_show", "Show")]\n',
+                 "harness/utils/x.py": 'HINT = "then plan_read.plan_show() or orchestra_write.nope(name=...)"\n'}
+        self.assertEqual(owners_net.check(tree(self, files)),
+                         ["owners: harness/utils/x.py:1 tells the model orchestra_write.nope(...), which is no action"])
+
 
 
 class EnglishNetTest(unittest.TestCase):
