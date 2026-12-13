@@ -7,7 +7,8 @@ turn_update does the same at a turn's start, at most once in 10 minutes and sile
 update brings the newest main of the harness's own clone into a running session: it pins the code that runs now when
 no release is in force, fast-forwards the clone (utils/git/pull.py: clean, on main, nothing untracked under harness/)
 and puts it in force when its doctor is clean, with no form: main changes only by a pull request the user allowed, so
-the merge was the user's word. Hooks run the new release at their next call, MCP servers at their next request.
+the merge was the user's word. The local doctor is skipped only when every CI check of the clone's exact commit is
+green and the clone is clean (ci_trust.ci_green); in every other case it runs first. Hooks run the new release at their next call, MCP servers at their next request.
 session_update is what Claude Code runs when a session starts (harness/entry/session_start.py, a SessionStart hook): a cloud
 machine is prepared ahead of time, so the harness is brought to the newest main then, with the trust of the setup
 script that installed it, and put in force when its doctor is clean; otherwise the session keeps what it runs. The
@@ -22,6 +23,7 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
+from harness.assemble.engine.ci_trust import ci_green
 from harness.assemble.engine.live_mcp import healthy
 from harness.utils.forge.merges import merged  # the one owner of the merge tool's name and answer
 from harness.utils.gateway.release import (ALLOW_LABEL, NO_LABEL, anchor, bad, build, current, publish, release_dir,
@@ -108,7 +110,7 @@ def publish_main(home: str | Path) -> tuple[int, str]:
     if sha in bad(home):
         return 1, (f"refused: release {sha} failed once and the fallback left it; release {current(home)} stays in "
                    f"force. Fix main with a new pull request.")
-    if not healthy(home, release_dir(home, sha)):
+    if not (ci_green(home) or healthy(home, release_dir(home, sha))):
         return 1, (f"refused: the doctor of release {sha} finds problems; release {current(home)} stays in force. "
                    f"Fix main with a new pull request.")
     publish(home, sha)
@@ -307,7 +309,7 @@ def harness_update(home: str | Path) -> str:
         return f"{pinned}The harness is up to date: main {after[:12]}, release {sha}."
     if sha in bad(home):
         return f"{pinned}The harness keeps release {current(home)}: release {sha} of main {after[:12]} failed once."
-    if not healthy(home, release_dir(home, sha)):
+    if not (ci_green(home) or healthy(home, release_dir(home, sha))):
         return f"{pinned}The harness keeps release {current(home)}: the doctor of main {after[:12]} finds problems."
     publish(home, sha)
     return f"{pinned}The harness was brought up to date: main {before[:12]} -> {after[:12]}, release {sha} in force."
