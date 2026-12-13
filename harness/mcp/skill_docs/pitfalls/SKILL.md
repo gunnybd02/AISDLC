@@ -21,6 +21,7 @@ What you see, why, and what to do. Read it when a call is blocked, before a chan
 - `verify_write.run(plan=...)` starts the run in a process of its own and answers that it runs. Call it again later, and change no file meanwhile: a change starts the run again. Wait with a background sleep, not with many calls.
 - Run only the tier you need: `python3 harness/tests/parallel.py --tier unit` for a lane; add `seam,flow` for the parent; CI runs all. The `guard` tier (nets) is for a change to a net or to `docs/architecture.md`. A module sets `TIER = "..."`, or takes the tier of its folder.
 - CI also builds the release (the copy a session runs) from the checkout and runs its doctor and the `flow` tier on it, so a green `tests` check means the built copy works: merge it, and the machine takes it (`plan_write.merge` does).
+- While a session is active a light watcher looks at main every `HARNESS_WATCH_SECONDS` (240) and, when main is new and fit, builds its release as `next`; it never puts it in force. Why it took nothing, and what waits as next: `anchor.py cli live status`. An author check needs the file `state/trusted-authors` on the machine (one email a line; no file, no check).
 - An answer over 8000 characters is cut: print only the lines that start with `FAIL:` or `ERROR:`.
 - `tests/e2e/test_outsource_live.py` calls an outside endpoint when `OPENROUTERKEY1` is set, and fails where the network is closed. That is the environment, not your change: run `anchor.py cli verify -- env -u OPENROUTERKEY1 python3 harness/tests/parallel.py` so those tests skip.
 
