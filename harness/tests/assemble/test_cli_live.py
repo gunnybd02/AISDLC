@@ -145,32 +145,49 @@ class LiveUpdateTest(unittest.TestCase):
         self.assertIn("failed once", session_update(self.home))
         self.assertEqual(current(self.home), running)
 
-    def test_a_file_git_does_not_track_under_harness_stops_the_update(self):
+    def test_a_file_git_does_not_track_under_harness_leaves_the_clone_alone_and_main_still_comes(self):
+        running = stamp(self.home)
+        update_door(self.port, self.home)  # pins what runs
         self.merge_on_origin()
         loose = self.home / "harness" / "loose.py"
         loose.write_text("x = 1\n", encoding="utf-8")
         code, text = update_door(self.port, self.home)
-        self.assertEqual(code, 1)
-        self.assertIn("does not track", text)
-        self.assertNotIn(NEW, (self.home / "/".join(HEALTH)).read_text(encoding="utf-8"))
-        loose.unlink()
-        code, text = update_door(self.port, self.home)
         self.assertEqual(code, 0, text)
+        self.assertIn("left as it is", text)
+        self.assertIn("is in force", text)
+        self.assertNotEqual(current(self.home), running)  # the release is origin's main, not the clone's tree
+        self.assertNotIn(NEW, (self.home / "/".join(HEALTH)).read_text(encoding="utf-8"))  # the clone did not move
+        self.assertTrue(loose.is_file())
+        self.assertFalse((self.home / "state" / "incoming").exists())  # the copy is deleted once built
+        loose.unlink()
+        code, text = update_door(self.port, self.home)  # now the old way: fast-forward, the same release
+        self.assertEqual(code, 0, text)
+        self.assertIn(NEW, (self.home / "/".join(HEALTH)).read_text(encoding="utf-8"))
 
-    def test_an_update_over_local_changes_or_off_main_is_refused(self):
+    def test_an_update_over_local_changes_or_off_main_takes_main_and_leaves_the_clone(self):
+        running = stamp(self.home)
+        update_door(self.port, self.home)  # pins what runs
         self.merge_on_origin()
         path = self.home / "/".join(HEALTH)
         path.write_text(path.read_text(encoding="utf-8") + "\n# a local edit\n", encoding="utf-8")
         code, text = update_door(self.port, self.home)
-        self.assertEqual(code, 1)
-        self.assertIn("local changes", text)
+        self.assertEqual(code, 0, text)
+        self.assertIn("left as it is", text)
+        self.assertNotEqual(current(self.home), running)
         self.assertNotIn(NEW, path.read_text(encoding="utf-8"))
+        self.assertIn("a local edit", path.read_text(encoding="utf-8"))
 
         git(self.home.parent, "checkout", "-q", "--", ".")
         git(self.home.parent, "checkout", "-q", "-b", "mine")
+        taken = current(self.home)
+        self.change_on_origin(HEALTH, NEW, NEW + " now", "Say it once more")
         code, text = update_door(self.port, self.home)
-        self.assertEqual(code, 1)
-        self.assertIn("not main", text)
+        self.assertEqual(code, 0, text)
+        self.assertIn("left as it is", text)
+        self.assertNotEqual(current(self.home), taken)
+        self.assertEqual(git(self.home.parent, "rev-parse", "--abbrev-ref", "HEAD"), "mine")
+        code, text = update_door(self.port, self.home)  # nothing new on main
+        self.assertIn("Up to date", text)
 
     def test_s4_live_turn_update_a_turns_start_takes_merged_main_at_most_once_in_ten_minutes(self):
         """s4.live.turn-update (plan 192): the fresh session kept the release it began with and needed a manual live
@@ -192,9 +209,13 @@ class LiveUpdateTest(unittest.TestCase):
         self.assertNotEqual(current(self.home), running)
         taken = current(self.home)
         git(self.home.parent, "checkout", "-q", "-b", "mine")  # off main, as a harness plan's branch is
+        self.assertEqual(turn_update(self.home, now=10 ** 6 + 2 * TURN_EVERY), [])  # nothing new on main
         self.change_on_origin(HEALTH, NEW, NEW + " now", "Say it once more")
-        self.assertEqual(turn_update(self.home, now=10 ** 6 + 2 * TURN_EVERY), [])
-        self.assertEqual(current(self.home), taken)
+        notes = turn_update(self.home, now=10 ** 6 + 3 * TURN_EVERY)  # off main, main moved: taken from origin
+        self.assertEqual(len(notes), 1, notes)
+        self.assertIn("left as it is", notes[0])
+        self.assertNotEqual(current(self.home), taken)
+        self.assertEqual(turn_update(self.home, now=10 ** 6 + 4 * TURN_EVERY), [])  # the same main: no note again
         git(self.home.parent, "checkout", "-q", "main")
         (self.home / "state" / "live-turn-check").unlink()  # the wait starts again: Act runs it at the real time
         notes = Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": "go on"}, "s1", "/tmp"), {}, Verdict("allow"))
@@ -264,8 +285,9 @@ class LiveUpdateTest(unittest.TestCase):
         self.assertEqual(current(self.home), running)  # the broken main never runs
         path = self.home / "/".join(HEALTH)
         path.write_text(path.read_text(encoding="utf-8") + "\n# a local edit\n", encoding="utf-8")
-        self.assertIn("local changes", self.started())
+        self.assertIn("finds problems", self.started())  # a clone with a local edit takes main from origin: still broken
         self.assertEqual(current(self.home), running)
+        self.assertIn("a local edit", path.read_text(encoding="utf-8"))
 
     def test_the_entry_never_blocks_a_session_from_starting(self):
         lone = copy_tree(self)  # a home in no git clone

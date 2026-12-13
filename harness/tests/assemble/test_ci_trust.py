@@ -67,6 +67,14 @@ class CiGreenTest(unittest.TestCase):
         (self.root / "a.txt").write_text("two\n", encoding="utf-8")
         self.assertFalse(ci_green(self.home, github_says([run("success")])))
 
+    def test_ci_trust_a_given_sha_is_asked_about_whatever_the_clone_holds(self):
+        """ci.sha: for a copy of origin's main the sha is what counts: the clone's own change does not matter."""
+        (self.root / "a.txt").write_text("two\n", encoding="utf-8")
+        seen = []
+        self.assertTrue(ci_green(self.home, github_says([run("success")], seen=seen), sha="f" * 40))
+        self.assertTrue(any("f" * 40 in path for path in seen), seen)
+        self.assertFalse(ci_green(self.home, github_says([run("failure")]), sha="f" * 40))
+
     def test_ci_trust_a_folder_that_is_no_clone_is_not_trusted(self):
         """ci.no-clone: with no repository the answer is False, never an error."""
         lone = tree(self, {".claude/keep": "x\n"})
@@ -93,6 +101,19 @@ class DoctorSkippedTest(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertFalse(doctor_ran)
         self.assertTrue(published)
+
+    def test_ci_trust_a_copy_of_main_asks_about_main_s_sha(self):
+        """ci.copy: built from a copy, CI is asked about origin's main sha, not about the clone."""
+        with mock.patch.object(cli_live, "build", return_value="abc123"), \
+                mock.patch.object(cli_live, "current", return_value="old"), \
+                mock.patch.object(cli_live, "bad", return_value=set()), \
+                mock.patch.object(cli_live, "release_dir", return_value="/nowhere"), \
+                mock.patch.object(cli_live, "publish"), \
+                mock.patch.object(cli_live, "healthy", return_value=False), \
+                mock.patch.object(cli_live, "ci_green", return_value=True) as asked:
+            code, text = cli_live.publish_main("/home", "/copy", "c" * 40)
+        self.assertEqual(code, 0, text)
+        asked.assert_called_once_with("/home", sha="c" * 40)
 
     def test_ci_trust_without_green_ci_the_doctor_decides(self):
         """ci.doctor: not trusted: the doctor ran; clean puts it in force, a problem refuses and keeps the old one."""
