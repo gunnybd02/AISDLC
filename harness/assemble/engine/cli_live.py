@@ -29,7 +29,7 @@ from harness.utils.forge.merges import merged  # the one owner of the merge tool
 from harness.utils.gateway.release import (ALLOW_LABEL, NO_LABEL, anchor, bad, build, current, publish, release_dir,
                                            stamp)
 from harness.utils.git.asks import take
-from harness.utils.git.pull import PullError, clone_root, fast_forward
+from harness.utils.git.pull import PullError, bring, clone_root, drop_incoming
 from harness.utils.git.run import GitError, git
 from harness.utils.shapes import PlanStore
 
@@ -85,32 +85,40 @@ def update_door(port: PlanStore, home: str | Path) -> tuple[int, str]:
     """
     pinned = pin(home)  # what runs now is the work tree: pin it before the clone changes under it
     try:
-        before, after = fast_forward(home)
+        before, after, source = bring(home)
     except PullError as e:
         return 1, f"{pinned}refused: {e}"
-    if before == after and stamp(home) == current(home):
-        return 0, f"{pinned}Up to date: main {after[:12]} is the release in force."
-    code, text = publish_main(home)
+    try:
+        if stamp(source or home) == current(home) and (source or before == after):
+            return 0, f"{pinned}Up to date: main {after[:12]} is the release in force."
+        code, text = publish_main(home, source, after)
+    finally:
+        drop_incoming(source)
     news = f"main {before[:12]} -> {after[:12]}. " if before != after else ""
-    return code, pinned + news + text
+    return code, pinned + news + (LEFT if source else "") + text
 
 
-def publish_main(home: str | Path) -> tuple[int, str]:
-    """Put the clone's main, just fast-forwarded, in force when its own doctor is clean; no form (the merge was it).
+LEFT = "Main was taken from origin; this clone is left as it is. "
+
+
+def publish_main(home: str | Path, source: Optional[Path] = None, main: str = "") -> tuple[int, str]:
+    """Put main in force when its own doctor is clean (or CI is green on it); no form (the merge was it).
 
     Args:
-        home: the home, the .claude folder of the harness's clone, exactly origin's main.
+        home: the home, the .claude folder of the harness's clone, exactly origin's main, unless source is given.
+        source: a copy of origin's main (pull.incoming) to build from, when the clone could not hold main.
+        main: the sha of origin's main, asked about CI when source is given.
 
     Returns:
         (exit code, text): 0 in force; 1 refused (its doctor finds problems, the release in force stays).
     """
-    sha = build(home)
+    sha = build(home, source)
     if current(home) == sha:
         return 0, f"Release {sha} is in force already."
     if sha in bad(home):
         return 1, (f"refused: release {sha} failed once and the fallback left it; release {current(home)} stays in "
                    f"force. Fix main with a new pull request.")
-    if not (ci_green(home) or healthy(home, release_dir(home, sha))):
+    if not ((ci_green(home, sha=main) if source else ci_green(home)) or healthy(home, release_dir(home, sha))):
         return 1, (f"refused: the doctor of release {sha} finds problems; release {current(home)} stays in force. "
                    f"Fix main with a new pull request.")
     publish(home, sha)
@@ -152,11 +160,14 @@ def after_merge(home: str | Path, event: Any) -> list[str]:
     except (GitError, PullError):
         return []
     try:
-        before, after = fast_forward(home)
+        before, after, source = bring(home)
     except PullError as e:
         return [f"The harness keeps release {current(home)} after the merge: {e}"]
-    _, text = publish_main(home)
-    return [f"After the merge, main {before[:12]} -> {after[:12]}. {text}"]
+    try:
+        _, text = publish_main(home, source, after)
+    finally:
+        drop_incoming(source)
+    return [f"After the merge, main {before[:12]} -> {after[:12]}. {LEFT if source else ''}{text}"]
 
 
 TURN_EVERY = 10 * 60 * 1000  # ms between two turn checks of main
@@ -185,13 +196,17 @@ def turn_update(home: str | Path, now: Optional[int] = None) -> list[str]:
         mark.write_text(str(at), encoding="utf-8")
         if current(home) is None:
             return []  # no release in force: the work tree runs, as a harness developer's may
-        before, after = fast_forward(home)
-        if before == after:
-            return []
-        _, text = publish_main(home)
-    except Exception:  # off main, local changes, no network: the session keeps its release and says nothing
+        before, after, source = bring(home)
+        try:
+            if before == after or (source and stamp(source) == current(home)):
+                return []
+            _, text = publish_main(home, source, after)
+        finally:
+            drop_incoming(source)
+    except Exception:  # no network, no clone: the session keeps its release and says nothing
         return []
-    return [f"At this turn's start the harness took the newest main: {before[:12]} -> {after[:12]}. {text}"]
+    return [f"At this turn's start the harness took the newest main: {before[:12]} -> {after[:12]}. "
+            f"{LEFT if source else ''}{text}"]
 
 
 def pin(home: str | Path) -> str:
@@ -301,15 +316,20 @@ def harness_update(home: str | Path) -> str:
     """
     pinned = pin(home)
     try:
-        before, after = fast_forward(home)
+        before, after, source = bring(home)
     except PullError as e:
         return f"{pinned}The harness keeps release {current(home)}: {e}"
-    sha = build(home)
-    if current(home) == sha:
-        return f"{pinned}The harness is up to date: main {after[:12]}, release {sha}."
-    if sha in bad(home):
-        return f"{pinned}The harness keeps release {current(home)}: release {sha} of main {after[:12]} failed once."
-    if not (ci_green(home) or healthy(home, release_dir(home, sha))):
-        return f"{pinned}The harness keeps release {current(home)}: the doctor of main {after[:12]} finds problems."
-    publish(home, sha)
-    return f"{pinned}The harness was brought up to date: main {before[:12]} -> {after[:12]}, release {sha} in force."
+    try:
+        sha = build(home, source)
+        if current(home) == sha:
+            return f"{pinned}The harness is up to date: main {after[:12]}, release {sha}."
+        if sha in bad(home):
+            return (f"{pinned}The harness keeps release {current(home)}: release {sha} of main {after[:12]} "
+                    f"failed once.")
+        if not ((ci_green(home, sha=after) if source else ci_green(home)) or healthy(home, release_dir(home, sha))):
+            return f"{pinned}The harness keeps release {current(home)}: the doctor of main {after[:12]} finds problems."
+        publish(home, sha)
+    finally:
+        drop_incoming(source)
+    return (f"{pinned}The harness was brought up to date: main {before[:12]} -> {after[:12]}, release {sha} in force. "
+            f"{LEFT if source else ''}").rstrip()

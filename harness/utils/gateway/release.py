@@ -146,21 +146,23 @@ def release_dir(home: str | Path, sha: str) -> Path:
     return live_dir(home) / sha
 
 
-def build(home: str | Path) -> str:
-    """Copy the work tree's code of home into a release (once per sha); its sha.
+def build(home: str | Path, source: Optional[str | Path] = None) -> str:
+    """Copy the work tree's code of home, or of a source folder, into a release (once per sha); its sha.
 
     Args:
-        home: the harness home whose work tree is copied.
+        home: the harness home whose releases folder gets the copy (its work tree is copied unless source is given).
+        source: a folder holding harness/ to copy instead of the work tree (a copy of origin's main).
 
     Returns:
         The release's sha; the copy is made in a temp folder and renamed into place.
     """
-    sha = stamp(home)
+    code = home if source is None else source
+    sha = stamp(code)
     target = release_dir(home, sha)
     if not (target / "harness").is_dir():
         live_dir(home).mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(prefix=f".{sha}-", dir=live_dir(home)))
-        for rel, path in code_files(home):
+        for rel, path in code_files(code):
             (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, tmp / rel)
         if target.exists():

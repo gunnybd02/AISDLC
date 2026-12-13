@@ -39,6 +39,17 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual([p.name for p in copy.iterdir()], ["harness"])  # the same shape in both layouts
         self.assertEqual(work_code(copy), copy)
 
+    def test_a_release_can_be_built_from_a_source_folder_and_not_from_the_work_tree(self):
+        """s3.release.source: build(home, source) copies the source's code and names it by the source's sha; the home's
+        own work tree is left out."""
+        code = {k: v for k, v in CODE.items() if k.startswith("harness/")}
+        home = tree(self, {**code, ".claude/project.json": "{}"})
+        other = tree(self, {**code, "harness/a.py": "A = 9\n"})
+        sha = build(home / ".claude", other)
+        self.assertEqual(sha, stamp(other))
+        self.assertNotEqual(sha, stamp(home / ".claude"))
+        self.assertEqual((release_dir(home / ".claude", sha) / "harness" / "a.py").read_text(), "A = 9\n")
+
     def test_leftover_bytecode_of_the_old_place_never_decides_the_layout(self):
         """s2.layout.init: a pull of the move leaves ignored __pycache__ folders in .claude/harness/; the code is still
         the root's harness/, and a release built from it holds that code."""
