@@ -95,6 +95,32 @@ class LiveTest(unittest.TestCase):
         self.assertIn("seen by the doctor", lines[1]["result"]["content"][0]["text"])
         self.assertEqual(len(ask(4)), 1)
 
+    def test_s3_an_owed_change_is_not_announced_at_the_swap_but_when_the_marker_is_written(self):
+        """s3.announce: with an owed file (a warm cache must not be rewritten) a swap to a changed tool list writes no
+        notice; the announce marker, written at a cold turn, makes the next request send one notice, once."""
+        from harness.utils.gateway.release import write_live
+        server = subprocess.Popen([sys.executable, str(anchor_of(self.home)), "mcp_server"],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        self.addCleanup(server.kill)
+
+        def ask(n):
+            server.stdin.write(call(n, "health"))
+            server.stdin.flush()
+            lines = [json.loads(server.stdout.readline())]
+            while "id" not in lines[-1]:
+                lines.append(json.loads(server.stdout.readline()))
+            return lines
+
+        self.assertEqual(len(ask(1)), 1)
+        write_live(self.home, "owed", current(self.home))
+        path = self.home / "harness" / "mcp" / "tools" / "code.py"
+        path.write_text(path.read_text().replace("Write a short Python script", "Write a short Python program"))
+        publish(self.home, build(self.home))
+        self.assertEqual(len(ask(2)), 1)  # swapped, not announced
+        write_live(self.home, "announce", "1")
+        self.assertEqual([m.get("method") for m in ask(3)], ["notifications/tools/list_changed", None])
+        self.assertEqual(len(ask(4)), 1)
+
     def test_a_skill_is_part_of_a_release(self):
         def guide(name):
             line = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {

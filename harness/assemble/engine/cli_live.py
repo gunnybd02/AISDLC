@@ -26,8 +26,9 @@ from typing import Any, Optional
 from harness.assemble.engine.ci_trust import ci_green
 from harness.assemble.engine.live_mcp import healthy
 from harness.utils.forge.merges import merged  # the one owner of the merge tool's name and answer
-from harness.utils.gateway.release import (ALLOW_LABEL, NO_LABEL, anchor, bad, build, current, publish, release_dir,
-                                           stamp)
+from harness.assemble.engine.turn_release import began, settle
+from harness.utils.gateway.release import (ALLOW_LABEL, NO_LABEL, anchor, bad, build, current, publish, read_live,
+                                           release_dir, stamp, wait_for, waiting)
 from harness.utils.git.asks import take
 from harness.utils.git.pull import PullError, bring, clone_root, drop_incoming
 from harness.utils.git.run import GitError, git
@@ -44,8 +45,15 @@ def status(home: str | Path) -> str:
         "In force: <sha or none>. Work tree: <stamp> (published|not published)."
     """
     running, tree = current(home), stamp(home)
-    return (f"In force: {running or 'none (sessions run the work tree)'}. Work tree: {tree}"
+    text = (f"In force: {running or 'none (sessions run the work tree)'}. Work tree: {tree}"
             + (" (published)." if running == tree else " (not published)."))
+    if waiting(home):
+        text += f" Next: {waiting(home)} (goes in force at a turn's start, by the cache rule)."
+    if read_live(home, "owed"):
+        text += " A tool list change is not announced yet (the cache was warm)."
+    if read_live(home, "watch-note"):
+        text += f" Watcher: {read_live(home, 'watch-note')}."
+    return text
 
 
 def publish_door(port: PlanStore, home: str | Path) -> tuple[int, str]:
@@ -112,17 +120,36 @@ def publish_main(home: str | Path, source: Optional[Path] = None, main: str = ""
     Returns:
         (exit code, text): 0 in force; 1 refused (its doctor finds problems, the release in force stays).
     """
-    sha = build(home, source)
-    if current(home) == sha:
-        return 0, f"Release {sha} is in force already."
-    if sha in bad(home):
-        return 1, (f"refused: release {sha} failed once and the fallback left it; release {current(home)} stays in "
-                   f"force. Fix main with a new pull request.")
-    if not ((ci_green(home, sha=main) if source else ci_green(home)) or healthy(home, release_dir(home, sha))):
-        return 1, (f"refused: the doctor of release {sha} finds problems; release {current(home)} stays in force. "
-                   f"Fix main with a new pull request.")
+    code, text, sha = prepare_main(home, source, main)
+    if not sha:
+        return code, text
     publish(home, sha)
     return 0, f"Release {sha} is in force: hooks run it at once, MCP servers at their next call."
+
+
+def prepare_main(home: str | Path, source: Optional[Path] = None, main: str = "") -> tuple[int, str, str]:
+    """Build main's release and check it (not a release that failed once; CI green on it, or its own doctor clean),
+    without putting it in force.
+
+    Args:
+        home: the home, the .claude folder of the harness's clone, exactly origin's main, unless source is given.
+        source: a copy of origin's main (pull.incoming) to build from, when the clone could not hold main.
+        main: the sha of origin's main, asked about CI when source is given.
+
+    Returns:
+        (exit code, text, sha): the sha of a release that is built, fit and not in force yet; else "" with 0 and why it
+        is in force already, or 1 and why it is refused (the release in force stays).
+    """
+    sha = build(home, source)
+    if current(home) == sha:
+        return 0, f"Release {sha} is in force already.", ""
+    if sha in bad(home):
+        return 1, (f"refused: release {sha} failed once and the fallback left it; release {current(home)} stays in "
+                   f"force. Fix main with a new pull request."), ""
+    if not ((ci_green(home, sha=main) if source else ci_green(home)) or healthy(home, release_dir(home, sha))):
+        return 1, (f"refused: the doctor of release {sha} finds problems; release {current(home)} stays in force. "
+                   f"Fix main with a new pull request."), ""
+    return 0, "", sha
 
 
 def slug(url: str) -> str:
@@ -141,15 +168,42 @@ def slug(url: str) -> str:
     return f"{parts[-2]}/{name}".lower()
 
 
+def take_main(home: str | Path) -> str:
+    """Bring origin's main for the home (the clone fast-forwarded, or a copy beside it), build its release, check it and,
+    when it is fit, name it next. Nothing goes in force here: a turn's start does that (turn_release.settle).
+
+    Args:
+        home: the home, the .claude folder of the harness's clone.
+
+    Returns:
+        What happened in a few words; "" when main is what runs already.
+
+    Raises:
+        PullError: no clone, or the fetch fails.
+    """
+    before, after, source = bring(home)
+    try:
+        if (before == after and not source) or (source and stamp(source) == current(home)):
+            return ""
+        _, text, sha = prepare_main(home, source, after)
+        if sha:
+            wait_for(home, sha)
+            text = f"release {sha} is prepared and goes in force at a turn's start, by the cache rule."
+    finally:
+        drop_incoming(source)
+    return f"main {before[:12]} -> {after[:12]}. {LEFT if source else ''}{text}"
+
+
 def after_merge(home: str | Path, event: Any) -> list[str]:
-    """After a merge of the harness's own repository, bring its main and put it in force (as live update does).
+    """After a merge of the harness's own repository, bring its main and prepare its release: it goes in force at the
+    next turn's start, never in the middle of this one.
 
     Args:
         home: the home, the .claude folder of the harness's clone.
         event: the hook call; only a PostToolUse of a merge tool that merged is read.
 
     Returns:
-        One note for the model saying which release is in force, or why the old one stays; [] for any other call.
+        One note for the model saying which release is prepared, or why the old one stays; [] for any other call.
     """
     repo = merged(event)
     if not repo:
@@ -160,53 +214,45 @@ def after_merge(home: str | Path, event: Any) -> list[str]:
     except (GitError, PullError):
         return []
     try:
-        before, after, source = bring(home)
+        text = take_main(home)
     except PullError as e:
         return [f"The harness keeps release {current(home)} after the merge: {e}"]
-    try:
-        _, text = publish_main(home, source, after)
-    finally:
-        drop_incoming(source)
-    return [f"After the merge, main {before[:12]} -> {after[:12]}. {LEFT if source else ''}{text}"]
+    return [f"After the merge, {text}"] if text else []
 
 
 TURN_EVERY = 10 * 60 * 1000  # ms between two turn checks of main
 TURN_MARK = "live-turn-check"  # in the state folder: the time of the last turn check, in ms
 
 
-def turn_update(home: str | Path, now: Optional[int] = None) -> list[str]:
-    """At a turn's start: at most once each TURN_EVERY, bring the newest main into the clone and put it in
-    force when its doctor is clean, as a session's start does, so a fix merged while a session runs reaches it. Only a
-    clone with a release in force, on main and clean, moves; it never raises and says nothing unless main moved.
+def turn_update(home: str | Path, now: Optional[int] = None, port: Any = None, sid: str = "") -> list[str]:
+    """At a turn's start: at most once each TURN_EVERY, look at main and prepare its release when nothing waits, then
+    put the release that waits in force when the cache rule allows (turn_release.settle). It never raises and says
+    nothing unless a release went in force.
 
     Args:
         home: the home, the .claude folder of the harness's clone.
         now: the time in ms (tests give it); the clock's by default.
+        port: the ledger port (the session's cache age is read from it); None: the cache counts as cold.
+        sid: the session.
 
     Returns:
-        One note for the model: the release put in force, or why the one in force stays; [] otherwise.
+        The notes for the model: the release put in force and what its tool list changed; [] otherwise.
     """
     try:
         at = int(time.time() * 1000) if now is None else int(now)
         mark = Path(home) / "state" / TURN_MARK
         last = int(mark.read_text(encoding="utf-8").strip() or 0) if mark.is_file() else 0
-        if at - last < TURN_EVERY:
-            return []
-        mark.parent.mkdir(parents=True, exist_ok=True)
-        mark.write_text(str(at), encoding="utf-8")
+        due = at - last >= TURN_EVERY
+        if due:
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            mark.write_text(str(at), encoding="utf-8")
         if current(home) is None:
             return []  # no release in force: the work tree runs, as a harness developer's may
-        before, after, source = bring(home)
-        try:
-            if before == after or (source and stamp(source) == current(home)):
-                return []
-            _, text = publish_main(home, source, after)
-        finally:
-            drop_incoming(source)
+        if due and waiting(home) is None:
+            take_main(home)
+        return settle(home, port, sid, at)
     except Exception:  # no network, no clone: the session keeps its release and says nothing
         return []
-    return [f"At this turn's start the harness took the newest main: {before[:12]} -> {after[:12]}. "
-            f"{LEFT if source else ''}{text}"]
 
 
 def pin(home: str | Path) -> str:
@@ -284,6 +330,7 @@ def session_began(home: str | Path, payload: str) -> None:
             from harness.assemble.engine.ports import LedgerPort  # the port reads this module's siblings
             port = LedgerPort(home)
             port.session_started(sid, str(data.get("source") or ""))
+            began(home, str(data.get("source") or ""))  # a compaction or a new session: the tool list is read afresh
             port.upkeep()  # roll up, prune, back up: once a day in effect
     except Exception as e:
         sys.stderr.write(f"harness: the session start was not recorded ({type(e).__name__}: {e})\n")

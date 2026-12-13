@@ -164,7 +164,7 @@ class Act:
             notes += lanes.launched(self.port, event)  # the parent's Agent call of a lane's brief
         if event.kind == "UserPromptSubmit" and event.session:
             from harness.assemble.engine.cli_live import turn_update  # cli_live imports build, which imports this
-            notes += turn_update(Path(self.port.path).parent.parent)  # merged main at a turn's start
+            notes += turn_update(Path(self.port.path).parent.parent, port=self.port, sid=event.session)  # a turn's start
             text = str(event.input.get("prompt") or "")
             waiting = self.port.prompt(event.session, text)
             if waiting:

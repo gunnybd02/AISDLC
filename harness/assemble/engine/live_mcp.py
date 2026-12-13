@@ -6,6 +6,7 @@ force goes on answering) and is not checked again. Run without boot (no HARNESS_
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import subprocess
 import sys
@@ -14,12 +15,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
 from harness.assemble.engine.build import CODE_ENV
-from harness.utils.gateway.release import current, entry_of, release_dir
+from harness.utils.gateway.release import current, entry_of, read_live, release_dir
 
 if TYPE_CHECKING:
     from harness.assemble.engine.wire_mcp import McpServer
 
 CHECK_TIMEOUT = 120
+OWED = "owed"  # in state/live: a tool list change the client was not told (its cache was warm): the sha it holds
+ANNOUNCE = "announce"  # in state/live: a notice to send: read the tool list again (a value that changes each time)
 
 
 def healthy(home: str | Path, code: str | Path) -> bool:
@@ -54,6 +57,28 @@ def listing_of(server: McpServer) -> list[dict[str, Any]] | None:
     return listing() if callable(listing) else None
 
 
+def release_listing(home: str | Path, code: str | Path) -> list[dict[str, Any]] | None:
+    """The tool listing a release's own MCP server gives (tools/list), asked in a process of its own.
+
+    Args:
+        home: the home, the .claude folder (HARNESS_HOME of the server).
+        code: the release folder whose server is asked.
+
+    Returns:
+        The tools as tools/list shows them; None when the release is gone, does not answer or answers wrongly.
+    """
+    env = {k: v for k, v in os.environ.items() if k != CODE_ENV}
+    env["HARNESS_HOME"] = str(home)
+    request = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}) + "\n"
+    try:
+        done = subprocess.run([sys.executable, str(entry_of(code, "mcp_server"))], input=request.encode("utf-8"), env=env,
+                              capture_output=True, timeout=CHECK_TIMEOUT)
+        tools = json.loads(done.stdout.decode("utf-8").splitlines()[0])["result"]["tools"]
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, IndexError, TypeError):
+        return None
+    return tools if isinstance(tools, list) else None
+
+
 def load(home: str | Path, code: str | Path) -> McpServer:
     """The MCP server of the code folder, imported afresh: every harness module is dropped and read again from it.
 
@@ -85,6 +110,7 @@ def serve_live(instream: Iterable[str], outstream: TextIO, home: str | Path) -> 
     live = bool(os.environ.get(CODE_ENV))  # started by the anchor: it follows the releases
     from harness.assemble.engine.wire_mcp import build_server
     server, running, refused = build_server(home), current(home) if live else None, set()
+    told = read_live(home, ANNOUNCE)  # the notice this process has seen already: a new process starts with it
     for line in instream:
         sha = current(home) if live else None
         if sha and sha != running and sha not in refused:
@@ -92,9 +118,15 @@ def serve_live(instream: Iterable[str], outstream: TextIO, home: str | Path) -> 
             if healthy(home, code):
                 before = listing_of(server)
                 server, running = load(home, code), sha
-                if before is not None and before != listing_of(server):  # a client asks for the list once: tell it
+                # a client asks for the list once: tell it, unless the turn kept the change back (owed) while its cache is warm
+                if before is not None and before != listing_of(server) and not read_live(home, OWED):
                     outstream.write(server.list_changed_line())
                     outstream.flush()
             else:
                 refused.add(sha)
+        notice = read_live(home, ANNOUNCE) if live else ""
+        if notice and notice != told:  # a turn with a cold cache says the owed change is to be read now
+            told = notice
+            outstream.write(server.list_changed_line())
+            outstream.flush()
         server.serve_line(line, outstream)
