@@ -86,6 +86,7 @@ def entry_of(code: str | Path, name: str) -> Path:
     moved = Path(code) / "harness" / "entry" / f"{name}.py"
     return moved if moved.is_file() else Path(code) / "entry" / f"{name}.py"
 SKIP = ("__pycache__",)
+NEXT = "next"  # state/live/next: a built release that waits for a safe turn
 ALLOW_LABEL, NO_LABEL = "Allow", "Deny"
 QUESTION = re.compile("^Allow publishing harness release (?P<sha>[0-9a-f]{12})\\?$")
 
@@ -212,6 +213,58 @@ def write_live(home: str | Path, name: str, text: str) -> None:
     tmp = live_dir(home) / f".{name}-{os.getpid()}"
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, live_dir(home) / name)
+
+
+def read_live(home: str | Path, name: str) -> str:
+    """The text of one file of state/live/, stripped.
+
+    Args:
+        home: the harness home.
+        name: the file (next, main, owed...).
+
+    Returns:
+        Its text; "" when there is no such file.
+    """
+    try:
+        return (live_dir(home) / name).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def drop_live(home: str | Path, name: str) -> None:
+    """Delete one file of state/live/ (nothing when it is not there).
+
+    Args:
+        home: the harness home.
+        name: the file.
+    """
+    (live_dir(home) / name).unlink(missing_ok=True)
+
+
+def waiting(home: str | Path) -> Optional[str]:
+    """The release prepared to go in force at a safe turn (state/live/next), when it is built and not in force yet.
+
+    Args:
+        home: the harness home.
+
+    Returns:
+        Its sha; None when none waits, it is gone, or it is the one in force.
+    """
+    sha = read_live(home, NEXT)
+    if sha and sha != current(home) and (release_dir(home, sha) / "harness").is_dir():
+        return sha
+    return None
+
+
+def wait_for(home: str | Path, sha: str) -> None:
+    """Name a built release as the next one to put in force.
+
+    Args:
+        home: the harness home.
+        sha: a release built under state/live/.
+    """
+    live_dir(home).mkdir(parents=True, exist_ok=True)
+    write_live(home, NEXT, sha)
 
 
 def previous(home: str | Path) -> Optional[str]:

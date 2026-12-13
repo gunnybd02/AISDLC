@@ -2,16 +2,18 @@
 code that runs now, fast-forwards the clone, and the new code goes in force only with the user's Allow of
 exactly its sha; an update over local changes, or off main, is refused."""
 import json
+import os
 import re
 import shutil
 import subprocess
 import unittest
+from unittest import mock
 
 from harness.assemble.engine.cli_live import session_update, update_door
 from harness.assemble.engine.ports import LedgerPort
 from harness.assemble.engine.runner import Act
 from harness.utils.contracts import Event, Verdict
-from harness.utils.gateway.release import build, current, previous, stamp
+from harness.utils.gateway.release import build, current, previous, stamp, waiting
 from harness.tests import anchor_of, tree
 from harness.tests.e2e import copy_tree, run
 
@@ -41,6 +43,9 @@ class LiveUpdateTest(unittest.TestCase):
         subprocess.run(["git", "clone", "-q", str(self.origin), str(clone)], check=True, capture_output=True)
         self.home = clone / ".claude"
         self.port = LedgerPort(self.home)
+        patch = mock.patch.dict(os.environ, {"HARNESS_WATCH": "off"})  # no real watcher from a test
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def merge_on_origin(self):
         """A change merged on the origin's main: the health block's summary."""
@@ -104,9 +109,9 @@ class LiveUpdateTest(unittest.TestCase):
         owner, repo = self.origin.parent.name, self.origin.name
         notes = Act(self.port).run(self.merge_event(owner, repo, {"merged": True, "sha": "abc"}), {},
                                    Verdict("allow"))
-        self.assertTrue(any("After the merge" in n and "is in force" in n for n in notes), notes)
-        self.assertEqual(current(self.home), stamp(self.home))
-        self.assertNotEqual(current(self.home), running)
+        self.assertTrue(any("After the merge" in n and "is prepared" in n for n in notes), notes)
+        self.assertEqual(current(self.home), running)  # a merge only prepares: a turn's start puts it in force
+        self.assertIsNotNone(waiting(self.home))
 
     def test_another_repo_or_a_failed_merge_changes_nothing(self):
         running = stamp(self.home)
@@ -213,10 +218,11 @@ class LiveUpdateTest(unittest.TestCase):
         self.change_on_origin(HEALTH, NEW, NEW + " now", "Say it once more")
         notes = turn_update(self.home, now=10 ** 6 + 3 * TURN_EVERY)  # off main, main moved: taken from origin
         self.assertEqual(len(notes), 1, notes)
-        self.assertIn("left as it is", notes[0])
+        self.assertIn("is in force", notes[0])  # taken from origin; the clone itself is left as it is
         self.assertNotEqual(current(self.home), taken)
         self.assertEqual(turn_update(self.home, now=10 ** 6 + 4 * TURN_EVERY), [])  # the same main: no note again
         git(self.home.parent, "checkout", "-q", "main")
+        self.change_on_origin(HEALTH, NEW + " now", NEW + " again", "Say it a third time")
         (self.home / "state" / "live-turn-check").unlink()  # the wait starts again: Act runs it at the real time
         notes = Act(self.port).run(Event("UserPromptSubmit", "", {"prompt": "go on"}, "s1", "/tmp"), {}, Verdict("allow"))
         self.assertTrue(any("At this turn's start the harness took the newest main" in n for n in notes), notes)

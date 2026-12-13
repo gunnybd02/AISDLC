@@ -50,6 +50,24 @@ class ReleaseTest(unittest.TestCase):
         self.assertNotEqual(sha, stamp(home / ".claude"))
         self.assertEqual((release_dir(home / ".claude", sha) / "harness" / "a.py").read_text(), "A = 9\n")
 
+    def test_next_names_a_built_release_that_waits_and_is_not_the_one_in_force(self):
+        """s2.next: waiting gives the sha named next when its release is built and not in force; a gone or current one
+        is none; read_live and drop_live read and delete a file of state/live."""
+        from harness.utils.gateway.release import drop_live, read_live, wait_for, waiting
+        code = {k: v for k, v in CODE.items() if k.startswith("harness/")}
+        home = tree(self, {**code, ".claude/project.json": "{}"}) / ".claude"
+        sha = build(home)
+        self.assertIsNone(waiting(home))
+        wait_for(home, sha)
+        self.assertEqual(waiting(home), sha)
+        publish(home, sha)
+        self.assertIsNone(waiting(home))  # in force now
+        wait_for(home, "0" * 12)
+        self.assertIsNone(waiting(home))  # not built
+        self.assertEqual(read_live(home, "next"), "0" * 12)
+        drop_live(home, "next")
+        self.assertEqual(read_live(home, "next"), "")
+
     def test_leftover_bytecode_of_the_old_place_never_decides_the_layout(self):
         """s2.layout.init: a pull of the move leaves ignored __pycache__ folders in .claude/harness/; the code is still
         the root's harness/, and a release built from it holds that code."""
